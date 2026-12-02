@@ -24,6 +24,13 @@ build/
 *.log
 npm-debug.log*
 
+# Local database backups contain customer and order data.
+database/backups/
+
+# Runtime files must live outside the repository when deployed.
+backend/private-documents/
+backend/uploads/
+
 # Operating system and editor files
 .DS_Store
 Thumbs.db
