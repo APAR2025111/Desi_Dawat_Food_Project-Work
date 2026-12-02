@@ -1,5 +1,18 @@
 // Receipt payment request: list all three choices on a separate, clearly divided second page.
 export function buildReceiptPaymentDetails(order, formatMoney) {
+  if (order.payment_method === "stripe") {
+    if (order.payment_status === "paid") {
+      const brand = order.stripe_card_brand
+        ? `${order.stripe_card_brand.charAt(0).toUpperCase()}${order.stripe_card_brand.slice(1)}`
+        : "card";
+      const card = order.stripe_card_last4 ? ` ···· ${order.stripe_card_last4}` : "";
+      return `<p class="receipt-paid-summary"><strong>Payment successful / Maksu suoritettu:</strong> ${brand}${card}</p>`;
+    }
+    const status = order.payment_status === "expired" ? "Online checkout expired / Maksuistunto vanhentunut"
+      : order.payment_status === "failed" ? "Online payment failed / Verkkomaksu epäonnistui"
+        : "Awaiting online payment / Odottaa verkkomaksua";
+    return `<p class="receipt-paid-summary"><strong>Payment / Maksu:</strong> ${status}</p>`;
+  }
   const amount = `€${formatMoney(order.total_amount)}`;
   const pickupOrDelivery = order.order_type === "delivery" ? "delivery" : "pickup";
   const receiptNumber = order.receipt_number || order.order_id || "—";

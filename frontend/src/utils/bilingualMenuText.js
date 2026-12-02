@@ -2,7 +2,11 @@ const finnishClues = /[äöå]|\b(?:ja|sekä|kpl|päivän|pähkin|kuivattujen|he
 
 const isFinnishText = (text) => finnishClues.test(text);
 
-/** Return display lines as English first, Finnish second when both are present. */
+export function isFinnishMenuText(value) {
+  return isFinnishText(String(value || ""));
+}
+
+/** Return display lines as Finnish first, English second when both are present. */
 export function getBilingualMenuLines(value) {
   const text = String(value || "").trim();
   if (!text) return [];
@@ -12,16 +16,16 @@ export function getBilingualMenuLines(value) {
     const firstIsFinnish = isFinnishText(parts[0]);
     const secondIsFinnish = isFinnishText(parts[1]);
     if (firstIsFinnish !== secondIsFinnish) {
-      return firstIsFinnish ? [parts[1], parts[0]] : [parts[0], parts[1]];
+      return firstIsFinnish ? [parts[0], parts[1]] : [parts[1], parts[0]];
     }
-    // If the language detector is inconclusive, keep the saved English-first order.
+    // If the language detector is inconclusive, preserve the saved order.
   }
 
   const sentences = text.match(/[^.!?]+[.!?]*/g)?.map((part) => part.trim()).filter(Boolean) || [];
   const finnishSentences = sentences.filter(isFinnishText);
   const englishSentences = sentences.filter((sentence) => !isFinnishText(sentence));
   if (finnishSentences.length && englishSentences.length) {
-    return [englishSentences.join(" "), finnishSentences.join(" ")];
+    return [finnishSentences.join(" "), englishSentences.join(" ")];
   }
 
   return [text];

@@ -27,15 +27,20 @@ export default function OrderConfirmation() {
 
         <div className="confirmation-success">🎉 😊 ❤️</div>
         {/* Delivery review: make a manually quoted delivery charge clear to the customer. */}
-        <h1>{confirmation?.deliveryChargePendingManualReview ? "Your order is saved; delivery fee pending" : "Your order has been placed"}</h1>
-        <h2>{confirmation?.deliveryChargePendingManualReview ? "Tilaus tallennettu; toimitusmaksu vahvistetaan" : "Tilauksesi on vastaanotettu"}</h2>
+        <h1>Your order has been placed</h1>
+        <h2>Tilauksesi on vastaanotettu</h2>
 
         {confirmation?.deliveryChargePendingManualReview && (
-          <p className="notice">We saved your order. The restaurant will verify the delivery address and confirm the delivery charge and final total before accepting it.<br /><em>Tallensimme tilauksesi. Ravintola tarkistaa toimitusosoitteen ja vahvistaa toimitusmaksun sekä loppusumman ennen tilauksen hyväksymistä.</em></p>
+          <p className="notice">Please pay your applicable delivery fees at the time of pickup/delivery.<br /><em>Maksa mahdollinen toimitusmaksu noudon tai toimituksen yhteydessä.</em></p>
         )}
         {orderId && (
           <p className="confirmation-order-number">
             Order number: {orderId}
+          </p>
+        )}
+        {confirmation?.preferredDate && (
+          <p className="confirmation-schedule">
+            Requested {confirmation.orderType === "delivery" ? "delivery" : "pickup"}: {new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Helsinki" }).format(new Date(`${confirmation.preferredDate}T12:00:00Z`))} at {confirmation.preferredTime}
           </p>
         )}
 

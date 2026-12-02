@@ -122,26 +122,42 @@ export async function downloadBusinessDocumentPdf(title, documentType, content) 
   let y = 0;
 
   const addLetterhead = (firstPage) => {
-    const logoX = LEFT;
-    const logoY = 13;
+    const headerX = LEFT;
+    const headerY = 13;
+    const headerHeight = 35;
+    const hoursWidth = 75;
+    const logoX = LEFT + 83;
+    const logoY = 17;
     pdf.setDrawColor(199, 155, 53);
     pdf.setLineWidth(0.7);
+    pdf.roundedRect(headerX, headerY, BODY_WIDTH, headerHeight, 2, 2, "S");
+    pdf.setFillColor(255, 241, 207);
+    pdf.roundedRect(headerX + 3, headerY + 3, hoursWidth, headerHeight - 6, 2, 2, "FD");
+    pdf.setTextColor(121, 29, 42);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(10);
+    pdf.text("Aukioloajat / Opening hours", headerX + 7, headerY + 11);
+    pdf.setTextColor(87, 32, 40);
+    pdf.setFontSize(8);
+    LETTERHEAD.openingHours.forEach(({ days, hours }, index) => {
+      pdf.text(`${days}: ${hours}`, headerX + 7, headerY + 20 + index * 8);
+    });
     pdf.circle(logoX + 12, logoY + 12, 12);
     pdf.addImage(logo, "JPEG", logoX + 1.2, logoY + 1.2, 21.6, 21.6, undefined, "FAST");
 
-    const textX = LEFT + 30;
+    const textX = LEFT + 111;
     pdf.setTextColor(121, 29, 42);
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(17);
-    pdf.text(LETTERHEAD.name, textX, 20);
-    pdf.setFontSize(9.5);
-    pdf.text(LETTERHEAD.finnish, textX, 26);
-    pdf.text(LETTERHEAD.english, textX, 31);
+    pdf.setFontSize(15);
+    pdf.text(LETTERHEAD.name, textX, 21);
+    pdf.setFontSize(8);
+    pdf.text(LETTERHEAD.finnish, textX, 27);
+    pdf.text(LETTERHEAD.english, textX, 32);
     pdf.setTextColor(67, 53, 45);
     pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(8.5);
-    pdf.text(`${LETTERHEAD.address}, Finland`, textX, 36);
-    pdf.text(`Tel. ${LETTERHEAD.phone}  |  ${LETTERHEAD.email}`, textX, 41);
+    pdf.setFontSize(7.5);
+    pdf.text(`${LETTERHEAD.address}, Finland`, textX, 37);
+    pdf.text(`Tel. ${LETTERHEAD.phone}  |  ${LETTERHEAD.email}`, textX, 42);
     pdf.setDrawColor(199, 155, 53);
     pdf.setLineWidth(0.45);
     pdf.line(LEFT, 48, PAGE_WIDTH - RIGHT, 48);

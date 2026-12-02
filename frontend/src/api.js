@@ -61,11 +61,50 @@ async function request(path, options = {}) {
 }
 
 export const getMenu = () => request("/menu");
-export const submitOrder = (order, customerToken) =>
-  request("/orders", {
+export const getAllergens = () => request("/allergens");
+const STRIPE_ORDER_KEY_STORAGE = "desiDawatStripeOrderAttempt";
+
+function stripeOrderAttemptKey(order, customerToken) {
+  const fingerprint = JSON.stringify({ order, customer: customerToken ? "signed-in" : "guest" });
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STRIPE_ORDER_KEY_STORAGE) || "null");
+    if (saved?.fingerprint === fingerprint && saved.key) return saved.key;
+    const key = crypto.randomUUID();
+    sessionStorage.setItem(STRIPE_ORDER_KEY_STORAGE, JSON.stringify({ fingerprint, key }));
+    return key;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+export const submitOrder = async (order, customerToken) => {
+  const idempotencyKey = order.payment_method === "stripe" ? stripeOrderAttemptKey(order, customerToken) : null;
+  const result = await request("/orders", {
     method: "POST",
-    headers: customerToken ? { Authorization: `Bearer ${customerToken}` } : {},
+    headers: {
+      ...(customerToken ? { Authorization: `Bearer ${customerToken}` } : {}),
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+    },
     body: JSON.stringify(order),
+  });
+  if (idempotencyKey) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(STRIPE_ORDER_KEY_STORAGE) || "null");
+      if (saved?.key === idempotencyKey) sessionStorage.removeItem(STRIPE_ORDER_KEY_STORAGE);
+    } catch { /* Session storage can be unavailable in privacy-restricted browsers. */ }
+  }
+  return result;
+};
+export const verifyStripeCheckoutSession = (sessionId, orderId) =>
+  request("/stripe/checkout/verify", {
+    method: "POST",
+    body: JSON.stringify({ session_id: sessionId, order_id: Number(orderId) }),
+  });
+export const refreshStripeOrderPayments = (token) =>
+  request("/admin/orders/refresh-stripe-payments", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({}),
   });
 // Checkout delivery quote: let the backend apply the restaurant's distance and order-total rules.
 export const getDeliveryQuote = (deliveryAddress, foodSubtotal) =>
@@ -81,10 +120,10 @@ export const registerCustomer = (customer) =>
     method: "POST",
     body: JSON.stringify(customer),
   });
-export const loginCustomer = (email, password) =>
+export const loginCustomer = (email, password, turnstileToken) =>
   request("/customer-auth/login", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, turnstileToken }),
   });
 export const getCustomerSession = (token, signal) =>
   request("/customer-auth/session", {
@@ -172,6 +211,7 @@ export const deleteMenuItem = (token, id) =>
 
 export const getAdminOrders = (token) =>
   request("/admin/orders", {
+    cache: "no-store",
     headers: { Authorization: `Bearer ${token}` },
   });
 
@@ -196,6 +236,12 @@ export const archiveAdminCustomer = (token, customerId) =>
 export const restoreAdminCustomer = (token, customerId) =>
   request(`/admin/customers/${customerId}/restore`, {
     method: "PUT",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+export const deleteAdminCustomer = (token, customerId) =>
+  request(`/admin/customers/${customerId}`, {
+    method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
 

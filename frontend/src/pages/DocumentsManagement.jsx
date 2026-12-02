@@ -90,6 +90,7 @@ export default function DocumentsManagement({ token }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
+  const [activeDocumentSection, setActiveDocumentSection] = useState("");
 
   const loadDocuments = useCallback(async () => {
     const result = await getAdminDocuments(token);
@@ -140,6 +141,7 @@ export default function DocumentsManagement({ token }) {
       setSelectedFile(null);
       await loadDocuments();
       setMessage("Document uploaded and stored privately.");
+      setActiveDocumentSection("saved");
     } catch (uploadError) {
       setError(uploadError.message || "Could not upload this document.");
     } finally {
@@ -186,6 +188,7 @@ export default function DocumentsManagement({ token }) {
       setDraftText("");
       setDraftModel("");
       setMessage("AI draft saved to Document Management.");
+      setActiveDocumentSection("saved");
     } catch (saveError) {
       setError(saveError.message || "Could not save this draft.");
     } finally {
@@ -301,16 +304,25 @@ export default function DocumentsManagement({ token }) {
 
   return (
     <div className="documents-management">
-      <p className="documents-private-note">
-        Business files are stored in a private server folder and served only to signed-in admins. The local AI receives only the title, context, and instructions you enter; uploaded files are not sent to it.
-      </p>
-
       {error && <p className="form-error" role="alert">{error}</p>}
       {message && <p className="form-success" role="status">{message}</p>}
 
-      <section className="panel documents-panel">
+      <div className="panel-heading admin-list-heading documents-section-list-heading"><h3>Document sections <span className="count-pill">{documents.length}</span></h3></div>
+      <div className="documents-section-cards" role="group" aria-label="Document management sections">
+        <button type="button" className={`documents-section-card${activeDocumentSection === "upload" ? " is-active" : ""}`} aria-pressed={activeDocumentSection === "upload"} onClick={() => setActiveDocumentSection((current) => current === "upload" ? "" : "upload")}>
+          <span className="documents-section-icon" aria-hidden="true">⇧</span><span className="documents-section-copy"><strong>Upload Documents</strong><small>Store private business files / Tallenna yritysasiakirjoja</small></span><span className="documents-section-count">＋</span><span className="documents-section-arrow" aria-hidden="true">→</span>
+        </button>
+        <button type="button" className={`documents-section-card${activeDocumentSection === "create" ? " is-active" : ""}`} aria-pressed={activeDocumentSection === "create"} onClick={() => setActiveDocumentSection((current) => current === "create" ? "" : "create")}>
+          <span className="documents-section-icon" aria-hidden="true">✧</span><span className="documents-section-copy"><strong>Create AI Documents</strong><small>Draft documents with local AI / Luo luonnoksia paikallisella tekoälyllä</small></span><span className="documents-section-count">✧</span><span className="documents-section-arrow" aria-hidden="true">→</span>
+        </button>
+        <button type="button" className={`documents-section-card${activeDocumentSection === "saved" ? " is-active" : ""}`} aria-pressed={activeDocumentSection === "saved"} onClick={() => setActiveDocumentSection((current) => current === "saved" ? "" : "saved")}>
+          <span className="documents-section-icon" aria-hidden="true">▤</span><span className="documents-section-copy"><strong>Saved Documents</strong><small>Browse and manage saved files / Selaa ja hallitse tallennettuja</small></span><span className="documents-section-count">{documents.length}</span><span className="documents-section-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+
+      {activeDocumentSection === "upload" && <section className="panel documents-panel">
         <div className="panel-heading">
-          <div><h2>Store a business document</h2><p className="muted">PDF, Word, OpenDocument, or plain text · up to 25 MB</p></div>
+          <div><h2>Store a business document</h2><p className="muted">PDF, Word, OpenDocument, or plain text · up to 25 MB</p><p className="muted documents-privacy-note">Stored privately and visible only to signed-in admins.</p></div>
         </div>
         <form className="documents-form" onSubmit={handleUpload}>
           <label>Document name<input required maxLength={200} value={upload.title} onChange={(event) => setUpload({ ...upload, title: event.target.value })} placeholder="e.g. Kitchen self-monitoring plan" /></label>
@@ -319,11 +331,11 @@ export default function DocumentsManagement({ token }) {
           <label className="documents-wide-field">Choose file<input required type="file" accept=".pdf,.doc,.docx,.odt,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} /></label>
           <button className="button button-primary" type="submit" disabled={busy !== ""}>{busy === "upload" ? "Uploading…" : "Upload and save"}</button>
         </form>
-      </section>
+      </section>}
 
-      <section className="panel documents-panel">
+      {activeDocumentSection === "create" && <section className="panel documents-panel">
         <div className="panel-heading">
-          <div><h2>Create a document draft with local AI</h2><p className="muted">Generated text stays on this computer and remains editable before you save it.</p></div>
+          <div><h2>Create a document draft with local AI</h2><p className="muted">Draft text stays on this computer. Local AI uses only the title and instructions you enter; uploaded files are not sent to it.</p></div>
           <div className="documents-ai-controls"><span className={`documents-ai-status ${models.length ? "is-ready" : ""}`} role="status">{aiStatus}</span><button className="button button-outline" type="button" disabled={busy !== ""} onClick={handleCheckLocalAi}>Check local AI</button></div>
         </div>
         <form className="documents-form" onSubmit={handleGenerate}>
@@ -344,9 +356,9 @@ export default function DocumentsManagement({ token }) {
             <button className="button button-primary" type="button" disabled={busy !== ""} onClick={handleSaveDraft}>{busy === "save-draft" ? "Saving…" : "Save draft to documents"}</button>
           </div>
         )}
-      </section>
+      </section>}
 
-      <section className="panel documents-panel">
+      {activeDocumentSection === "saved" && <section className="panel documents-panel">
         <div className="panel-heading"><div><h2>Stored business documents</h2><p className="muted">Private files and saved AI drafts · grouped by document type</p></div><span className="documents-count">{documents.length}</span></div>
         {loading ? <p>Loading documents…</p> : documents.length ? (
           <div className="documents-categories">
@@ -386,7 +398,7 @@ export default function DocumentsManagement({ token }) {
             ))}
           </div>
         ) : <p>No business documents saved yet.</p>}
-      </section>
+      </section>}
     </div>
   );
 }

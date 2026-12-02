@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { API_BASE, deleteOrder, getAdminCustomers, getAdminMenu, getAdminOrders, submitOrder, updateAdminOrderReceipt, updateDeliveryCharge, updateOrderDiscount, updateOrderRemark, updateOrderStatus } from "../api.js";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { API_BASE, deleteOrder, getAdminCustomers, getAdminMenu, getAdminOrders, refreshStripeOrderPayments, submitOrder, updateAdminOrderReceipt, updateDeliveryCharge, updateOrderDiscount, updateOrderRemark, updateOrderStatus } from "../api.js";
 import { buildReceiptPaymentDetails } from "../utils/receiptPayment.js";
 import { getCustomerNoteForReceipt } from "../utils/orderNotes.js";
 import { renderLetterheadHtml, letterheadStyles } from "../../../shared/letterhead.js";
@@ -7,6 +7,23 @@ import { downloadReceiptFirstPageImage } from "../utils/receiptImage.js";
 
 // Reports dashboard: provide date/status-filtered order summaries and printable customer receipts.
 const money = (value) => Number(value || 0).toFixed(2);
+const paymentLabel = (order) => {
+  if (order.payment_method === "iban_transfer") return "Bank transfer";
+  if (order.payment_method === "mobile_scan_pay") return "MobilePay QR";
+  if (order.payment_method !== "stripe") return "Pay on delivery or pickup";
+  if (order.payment_status === "refunded") return `Refunded · €${money(order.refunded_amount)}`;
+  if (order.payment_status === "partially_refunded") return `Partially refunded · €${money(order.refunded_amount)}`;
+  if (order.payment_status === "paid") {
+    if (!order.stripe_card_last4) return "Paid online";
+    const brand = order.stripe_card_brand
+      ? `${order.stripe_card_brand.charAt(0).toUpperCase()}${order.stripe_card_brand.slice(1)}`
+      : "Card";
+    return `Paid · ${brand} •••• ${order.stripe_card_last4}`;
+  }
+  if (order.payment_status === "expired") return "Checkout expired";
+  if (order.payment_status === "failed") return "Payment failed";
+  return "Awaiting online payment";
+};
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const localDateKey = (value) => {
   const date = value ? new Date(value) : null;
@@ -19,11 +36,62 @@ const EMPTY_MANUAL_ORDER = {
   manual_delivery_charge: false, delivery_charge: "", discount_type: "percent", discount_value: "",
 };
 
+function playOrderAlertTone() {
+  try {
+    if ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window) {
+      window.speechSynthesis.cancel();
+      const announcement = new SpeechSynthesisUtterance("Order in queue. Order awaited.");
+      const voices = window.speechSynthesis.getVoices();
+      const indianEnglishVoices = voices.filter((voice) => /^en[-_]IN$/i.test(voice.lang) || /english\s*\(india\)|india/i.test(voice.name));
+      const preferredVoice = indianEnglishVoices.find((voice) => /(?:^|[\s_-])male(?:$|[\s_-])|prabhat|rishi/i.test(voice.name))
+        || indianEnglishVoices[0]
+        || voices.find((voice) => /(?:^|[\s_-])male(?:$|[\s_-])|prabhat|rishi/i.test(voice.name));
+      announcement.lang = preferredVoice?.lang || "en-IN";
+      if (preferredVoice) announcement.voice = preferredVoice;
+      announcement.rate = 0.9;
+      announcement.pitch = 0.82;
+      announcement.volume = 1;
+      window.speechSynthesis.speak(announcement);
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    const context = new AudioContextClass();
+    const startAt = context.currentTime + 0.03;
+    const notes = [
+      { frequency: 392, start: 0, duration: 0.2 },
+      { frequency: 494, start: 0.22, duration: 0.2 },
+      { frequency: 659, start: 0.44, duration: 0.38 },
+    ];
+
+    notes.forEach(({ frequency, start, duration }) => {
+      [[frequency, 0.26], [frequency * 2, 0.11], [frequency * 3, 0.035]].forEach(([pitch, volume]) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(pitch, startAt + start);
+        gain.gain.setValueAtTime(0.0001, startAt + start);
+        gain.gain.exponentialRampToValueAtTime(volume, startAt + start + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + start + duration);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(startAt + start);
+        oscillator.stop(startAt + start + duration + 0.015);
+      });
+    });
+    window.setTimeout(() => context.close().catch(() => {}), 1200);
+  } catch {
+    // Audio is optional; browsers may block it until the admin enables sound.
+  }
+}
+
 export default function ReportsManagement({ token }) {
+  const customerSearchRef = useRef(null);
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [customerChoice, setCustomerChoice] = useState("new");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [manualOrder, setManualOrder] = useState(EMPTY_MANUAL_ORDER);
   const [manualItems, setManualItems] = useState({});
   const [activeMenuCategory, setActiveMenuCategory] = useState("");
@@ -43,12 +111,53 @@ export default function ReportsManagement({ token }) {
   const [receiptRemarks, setReceiptRemarks] = useState({});
   const [savingRemarks, setSavingRemarks] = useState({});
   const [updatingStatuses, setUpdatingStatuses] = useState({});
+  const [newOrderIds, setNewOrderIds] = useState(() => new Set());
+  const [orderManagementView, setOrderManagementView] = useState("live");
+  const [liveLastChecked, setLiveLastChecked] = useState(null);
+  const [liveConnection, setLiveConnection] = useState("connecting");
+  const [soundAlerts, setSoundAlerts] = useState(() => localStorage.getItem("desiDawatOrderSound") === "on");
+  const [desktopAlerts, setDesktopAlerts] = useState(() => localStorage.getItem("desiDawatDesktopAlerts") === "on");
+  const knownOrderIds = useRef(null);
+  const liveRefreshInProgress = useRef(false);
+  const soundAlertsRef = useRef(soundAlerts);
+  const desktopAlertsRef = useRef(desktopAlerts);
 
   const menuCategories = useMemo(() => [...new Set(menuItems.map((item) => item.main_category).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [menuItems]);
   const manualFoodSubtotal = useMemo(() => menuItems.reduce((sum, item) => {
     const quantity = Number(manualItems[item.item_id] || 0);
     return sum + Number(item.price_eur || 0) * (Number.isInteger(quantity) ? quantity : 0);
   }, 0), [menuItems, manualItems]);
+
+  function announceNewOrders(freshOrders) {
+    if (!freshOrders.length) return;
+    if (soundAlertsRef.current) playOrderAlertTone();
+    if (desktopAlertsRef.current && "Notification" in window && Notification.permission === "granted") {
+      freshOrders.slice(0, 3).forEach((order) => {
+        try {
+          const receipt = order.receipt_number || order.order_id;
+          new Notification(`New Desi Dawat order #${receipt}`, {
+            body: `${order.customer_name || "Customer"} · €${money(order.total_amount)} · ${order.order_type === "delivery" ? "Home delivery" : "Pickup"}`,
+            tag: `desi-dawat-order-${order.order_id}`,
+          });
+        } catch { /* Desktop alerts may be restricted by browser or operating-system settings. */ }
+      });
+    }
+  }
+
+  function applyOrderRows(orderRows, detectNewOrders = false) {
+    const previousIds = knownOrderIds.current;
+    const freshOrders = detectNewOrders && previousIds
+      ? orderRows.filter((order) => !previousIds.has(String(order.order_id)))
+      : [];
+    knownOrderIds.current = new Set(orderRows.map((order) => String(order.order_id)));
+    setOrders(orderRows);
+    if (freshOrders.length) {
+      setNewOrderIds((current) => new Set([...current, ...freshOrders.map((order) => String(order.order_id))]));
+      announceNewOrders(freshOrders);
+    }
+    setLiveLastChecked(new Date());
+    setLiveConnection("online");
+  }
 
   async function loadOrders() {
     if (!token) {
@@ -59,9 +168,10 @@ export default function ReportsManagement({ token }) {
     setLoading(true);
     setError("");
     try {
+      await refreshStripeOrderPayments(token).catch(() => null);
       const data = await getAdminOrders(token);
       const orderRows = Array.isArray(data) ? data : data?.orders || [];
-      setOrders(orderRows);
+      applyOrderRows(orderRows, knownOrderIds.current !== null);
       setReceiptRemarks(Object.fromEntries(orderRows.map((order) => [order.order_id, order.admin_remark || ""])));
     } catch (loadError) {
       setError(loadError.message || "Could not load orders for the report.");
@@ -71,6 +181,77 @@ export default function ReportsManagement({ token }) {
   }
 
   useEffect(() => { loadOrders(); }, [token]);
+
+  useEffect(() => {
+    const closeCustomerSuggestions = (event) => {
+      if (customerSearchRef.current && !customerSearchRef.current.contains(event.target)) {
+        setCustomerSearchOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeCustomerSuggestions);
+    return () => document.removeEventListener("pointerdown", closeCustomerSuggestions);
+  }, []);
+
+  const hasUnresolvedStripePayments = orders.some((order) => order.payment_method === "stripe" && (
+    order.payment_status === "pending" || (order.payment_status === "paid" && (!order.stripe_card_brand || !order.stripe_card_last4))
+  ));
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    async function pollForOrders() {
+      if (liveRefreshInProgress.current) return;
+      liveRefreshInProgress.current = true;
+      try {
+        if (hasUnresolvedStripePayments) await refreshStripeOrderPayments(token).catch(() => null);
+        const data = await getAdminOrders(token);
+        if (active) applyOrderRows(Array.isArray(data) ? data : data?.orders || [], true);
+      } catch {
+        if (active) setLiveConnection("retrying");
+      } finally {
+        liveRefreshInProgress.current = false;
+      }
+    }
+    const refreshTimer = window.setInterval(pollForOrders, 10000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") pollForOrders();
+    };
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [token, hasUnresolvedStripePayments]);
+
+  useEffect(() => { soundAlertsRef.current = soundAlerts; }, [soundAlerts]);
+  useEffect(() => { desktopAlertsRef.current = desktopAlerts; }, [desktopAlerts]);
+
+  function toggleSoundAlerts() {
+    setSoundAlerts((enabled) => {
+      const next = !enabled;
+      localStorage.setItem("desiDawatOrderSound", next ? "on" : "off");
+      if (next) playOrderAlertTone();
+      return next;
+    });
+  }
+
+  async function toggleDesktopAlerts() {
+    if (!("Notification" in window)) {
+      setError("This browser does not support desktop notifications.");
+      return;
+    }
+    let permission = Notification.permission;
+    if (permission === "default") {
+      try { permission = await Notification.requestPermission(); }
+      catch { permission = "denied"; }
+    }
+    const enabled = permission === "granted";
+    setDesktopAlerts(enabled);
+    desktopAlertsRef.current = enabled;
+    localStorage.setItem("desiDawatDesktopAlerts", enabled ? "on" : "off");
+    if (!enabled) setError(permission === "denied" ? "Desktop alerts are blocked in browser settings." : "Desktop alerts were not enabled.");
+    else setError("");
+  }
 
   async function saveReceiptRemark(order) {
     setSavingRemarks((current) => ({ ...current, [order.order_id]: true }));
@@ -94,7 +275,14 @@ export default function ReportsManagement({ token }) {
     try {
       await updateOrderStatus(token, order.order_id, newStatus);
       setOrders((current) => current.map((item) => item.order_id === order.order_id ? { ...item, order_status: newStatus } : item));
-      setMessage(`Order #${order.receipt_number || order.order_id} status updated.`);
+      setNewOrderIds((current) => {
+        const next = new Set(current);
+        next.delete(String(order.order_id));
+        return next;
+      });
+      setMessage(newStatus === "completed"
+        ? `Order #${order.receipt_number || order.order_id} completed. Its receipt is available below in Receipts and orders.`
+        : `Order #${order.receipt_number || order.order_id} status updated.`);
     } catch (statusError) {
       setError(statusError.message || "Could not update the order status.");
     } finally {
@@ -109,6 +297,12 @@ export default function ReportsManagement({ token }) {
     try {
       const result = await deleteOrder(token, order.order_id);
       setOrders((current) => current.filter((item) => item.order_id !== order.order_id));
+      knownOrderIds.current?.delete(String(order.order_id));
+      setNewOrderIds((current) => {
+        const next = new Set(current);
+        next.delete(String(order.order_id));
+        return next;
+      });
       if (Number(createdOrder?.order_id) === Number(order.order_id)) {
         setCreatedOrder(null);
         setEditingReceipt(false);
@@ -174,6 +368,8 @@ export default function ReportsManagement({ token }) {
   function chooseCustomer(value) {
     setCustomerChoice(value);
     const customer = customers.find((entry) => String(entry.customer_id) === value);
+    setCustomerSearch(customer ? `${customer.customer_name} · ${customer.customer_phone}` : "");
+    setCustomerSearchOpen(false);
     setManualOrder((current) => ({
       ...current,
       customer_name: customer?.customer_name || "",
@@ -228,6 +424,7 @@ export default function ReportsManagement({ token }) {
       const savedOrder = orderRows.find((order) => Number(order.order_id) === Number(createdOrder.order_id));
       if (!savedOrder) throw new Error("Edits were saved, but the updated receipt could not be reloaded. Refresh orders to see it.");
       setOrders(orderRows);
+      knownOrderIds.current = new Set(orderRows.map((order) => String(order.order_id)));
       setCreatedOrder(savedOrder);
       setEditingReceipt(false);
       setReceiptEdit(null);
@@ -298,9 +495,10 @@ export default function ReportsManagement({ token }) {
       const savedOrder = orderRows.find((order) => Number(order.order_id) === Number(savedResponse.order_id));
       if (!savedOrder) throw new Error("The order was saved, but its receipt details could not be loaded. Use Refresh orders and print it from the list.");
       setOrders(orderRows);
+      knownOrderIds.current = new Set(orderRows.map((order) => String(order.order_id)));
       setCreatedOrder(savedOrder);
       setEditingReceipt(false);
-      setMessage(`Order saved as receipt #${savedOrder.receipt_number || savedOrder.order_id}. ${savedResponse.order_status === "pending" ? "It is pending restaurant review." : "It is confirmed."}`);
+      setMessage(`Order saved as receipt #${savedOrder.receipt_number || savedOrder.order_id}. ${savedResponse.accepted ? "It was accepted and starts as pending." : "It is pending restaurant review."}`);
       if (deliveryFeeError) setManualError(`The order and receipt were created, but the manual delivery charge was not saved: ${deliveryFeeError}. Edit the receipt in Receipts & Reports to update the charge.`);
       if (adjustmentError) setManualError(`The order and receipt were created, but the discount was not saved: ${adjustmentError}. Edit the receipt to apply it.`);
     } catch (saveError) {
@@ -333,15 +531,71 @@ export default function ReportsManagement({ token }) {
     };
   }, [filteredOrders]);
 
+  const salesData = useMemo(() => {
+    const salesOrders = filteredOrders.filter((order) => String(order.order_status || "").toLowerCase() === "completed");
+    const soldItems = new Map();
+    const salesByDate = new Map();
+    salesOrders.forEach((order) => (order.items || []).forEach((item) => {
+      const name = String(item.item_name || "Menu item").trim();
+      const key = String(item.item_id || name.toLowerCase());
+      const existing = soldItems.get(key) || { name, quantity: 0, revenue: 0 };
+      existing.quantity += Number(item.quantity || 0);
+      existing.revenue += Number(item.line_total ?? Number(item.unit_price || 0) * Number(item.quantity || 0));
+      soldItems.set(key, existing);
+    }));
+    salesOrders.forEach((order) => {
+      const date = localDateKey(order.created_at);
+      if (date) salesByDate.set(date, (salesByDate.get(date) || 0) + Number(order.total_amount || 0));
+    });
+    const items = [...soldItems.values()].filter((item) => item.quantity > 0).sort((first, second) => second.quantity - first.quantity || second.revenue - first.revenue || first.name.localeCompare(second.name));
+    const revenue = salesOrders.reduce((total, order) => total + Number(order.total_amount || 0), 0);
+    const dailySales = [...salesByDate.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([date, value]) => ({ date, value }));
+    return { orders: salesOrders.length, revenue, discounts: salesOrders.reduce((total, order) => total + Number(order.discount_amount || 0), 0), dishes: items.reduce((total, item) => total + item.quantity, 0), items, dailySales, winner: items[0] || null };
+  }, [filteredOrders]);
+
+  const salesLineChart = useMemo(() => {
+    const width = 900;
+    const height = 330;
+    const padding = { top: 24, right: 28, bottom: 54, left: 76 };
+    const innerWidth = width - padding.left - padding.right;
+    const innerHeight = height - padding.top - padding.bottom;
+    const maximum = Math.max(1, ...salesData.dailySales.map((point) => point.value));
+    const scale = 10 ** Math.floor(Math.log10(maximum));
+    const yMaximum = Math.max(scale, Math.ceil(maximum / scale * 1.15) * scale);
+    const points = salesData.dailySales.map((point, index) => ({
+      ...point,
+      x: padding.left + (salesData.dailySales.length > 1 ? index / (salesData.dailySales.length - 1) : .5) * innerWidth,
+      y: padding.top + innerHeight - (point.value / yMaximum) * innerHeight,
+    }));
+    const labelIndexes = points.length <= 7 ? points.map((_, index) => index) : [...new Set(Array.from({ length: 7 }, (_, index) => Math.round(index * (points.length - 1) / 6)))];
+    return { width, height, padding, innerWidth, innerHeight, yMaximum, points, labelIndexes, path: points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ") };
+  }, [salesData.dailySales]);
+
+  const liveOrders = useMemo(() => orders
+    .filter((order) => localDateKey(order.created_at) === localDateKey(new Date()))
+    .filter((order) => !["cancelled", "canceled"].includes(String(order.order_status || "").toLowerCase()))
+    .map((order) => {
+      const storedStatus = String(order.order_status || "pending").toLowerCase();
+      const orderStatus = storedStatus === "ready" ? "preparing" : ["pending", "preparing", "completed"].includes(storedStatus) ? storedStatus : "pending";
+      return { ...order, order_status: orderStatus };
+    })
+    .sort((first, second) => new Date(first.created_at || 0) - new Date(second.created_at || 0) || Number(first.order_id) - Number(second.order_id)), [orders]);
+  const openLiveOrders = liveOrders.filter((order) => order.order_status !== "completed");
+  const liveOrderGroups = [
+    { status: "pending", title: "Pending / Odottaa", orders: liveOrders.filter((order) => order.order_status === "pending") },
+    { status: "preparing", title: "Preparing / Valmistetaan", orders: liveOrders.filter((order) => order.order_status === "preparing") },
+    { status: "completed", title: "Completed / Valmis", orders: liveOrders.filter((order) => order.order_status === "completed") },
+  ];
+
   function printReport() {
     const reportWindow = window.open("", "_blank", "width=1000,height=800");
     if (!reportWindow) {
       setError("Please allow pop-ups to print or save the report.");
       return;
     }
-    const rows = filteredOrders.map((order) => `<tr><td>#${escapeHtml(order.receipt_number || order.order_id)}</td><td>${escapeHtml(order.created_at ? new Date(order.created_at).toLocaleString() : "—")}</td><td>${escapeHtml(order.customer_name)}${order.admin_remark ? `<br><small>Remark: ${escapeHtml(order.admin_remark)}</small>` : ""}</td><td>${order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</td><td>${escapeHtml(order.order_status)}</td><td>${money(order.discount_percent)}% / −€${money(order.discount_amount)}</td><td>€${money(order.total_amount)}</td></tr>`).join("");
+    const rows = filteredOrders.map((order) => `<tr><td>#${escapeHtml(order.receipt_number || order.order_id)}</td><td>${escapeHtml(order.created_at ? new Date(order.created_at).toLocaleString() : "—")}</td><td>${escapeHtml(order.customer_name)}${order.admin_remark ? `<br><small>Remark: ${escapeHtml(order.admin_remark)}</small>` : ""}</td><td>${order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</td><td>${escapeHtml(paymentLabel(order))}</td><td>${escapeHtml(order.order_status)}</td><td>${money(order.discount_percent)}% / −€${money(order.discount_amount)}</td><td>€${money(order.total_amount)}</td></tr>`).join("");
     const range = `${fromDate ? escapeHtml(fromDate) : "All dates"} – ${toDate ? escapeHtml(toDate) : "All dates"}`;
-    reportWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Desi Dawat Order Report</title><style>body{font:13px Arial,sans-serif;color:#30150e;padding:10mm}h1,h2{color:#791d2a}.report-heading{text-align:center;margin:0 0 14px;color:#791d2a}.summary{display:flex;gap:12px;margin:16px 0}.summary div{flex:1;border:1px solid #c79b35;padding:10px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border:1px solid #aaa}th{background:#fff0c2}${letterheadStyles()}@page{size:A4 landscape;margin:10mm}</style></head><body>${renderLetterheadHtml()}<h2 class="report-heading">Order Report / Tilausraportti</h2><p><strong>Period:</strong> ${range}</p><div class="summary"><div>Orders: <strong>${summary.count}</strong></div><div>Order value (excluding cancelled): <strong>€${money(summary.value)}</strong></div><div>Discounts given: <strong>€${money(summary.discounts)}</strong></div><div>Delivery orders: <strong>${summary.delivery}</strong></div><div>Cancelled: <strong>${summary.cancelled}</strong></div></div><table><thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Order type</th><th>Status</th><th>Discount</th><th>Final total</th></tr></thead><tbody>${rows || '<tr><td colspan="7">No orders in this report period.</td></tr>'}</tbody></table></body></html>`);
+    reportWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Desi Dawat Order Report</title><style>body{font:13px Arial,sans-serif;color:#30150e;padding:10mm}h1,h2{color:#791d2a}.report-heading{text-align:center;margin:0 0 14px;color:#791d2a}.summary{display:flex;gap:12px;margin:16px 0}.summary div{flex:1;border:1px solid #c79b35;padding:10px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border:1px solid #aaa}th{background:#fff0c2}${letterheadStyles()}@page{size:A4 landscape;margin:10mm}</style></head><body>${renderLetterheadHtml()}<h2 class="report-heading">Order Report / Tilausraportti</h2><p><strong>Period:</strong> ${range}</p><div class="summary"><div>Orders: <strong>${summary.count}</strong></div><div>Order value (excluding cancelled): <strong>€${money(summary.value)}</strong></div><div>Discounts given: <strong>€${money(summary.discounts)}</strong></div><div>Delivery orders: <strong>${summary.delivery}</strong></div><div>Cancelled: <strong>${summary.cancelled}</strong></div></div><table><thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Order type</th><th>Payment</th><th>Status</th><th>Discount</th><th>Final total</th></tr></thead><tbody>${rows || '<tr><td colspan="8">No orders in this report period.</td></tr>'}</tbody></table></body></html>`);
     reportWindow.document.close();
     reportWindow.focus();
     reportWindow.onload = () => reportWindow.print();
@@ -403,30 +657,120 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
 
   return (
     <div className="time-management receipts-reports">
-      <div className="panel-heading">
-        <div><h2>Receipts &amp; Reports / Kuitit ja raportit</h2><p>Filter orders, review totals, print the report, or print an individual receipt.</p></div>
-        <button type="button" className="button button-outline" onClick={loadOrders} disabled={loading}>{loading ? "Loading..." : "Refresh orders"}</button>
+      <div className="order-management-navigation" role="group" aria-label="Order management views">
+        <div className="order-management-primary-actions">
+          <button type="button" className={`order-management-view-card${orderManagementView === "live" ? " is-active" : ""}`} aria-pressed={orderManagementView === "live"} onClick={() => setOrderManagementView((current) => current === "live" ? "" : "live")}>
+            <span className="order-management-view-icon" aria-hidden="true">●</span><span className="order-management-view-copy"><strong>Live Orders / Live-tilaukset</strong><small>Open queue / Avoimet tilaukset</small></span><span className="order-management-view-count">{openLiveOrders.length}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+          </button>
+          <button type="button" className={`order-management-view-card${orderManagementView === "history" ? " is-active" : ""}`} aria-pressed={orderManagementView === "history"} onClick={() => setOrderManagementView((current) => current === "history" ? "" : "history")}>
+            <span className="order-management-view-icon" aria-hidden="true">▤</span><span className="order-management-view-copy"><strong>Order History / Tilaushistoria</strong><small>Receipts and orders / Kuitit ja tilaukset</small></span><span className="order-management-view-count">{orders.length}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+          </button>
+          <button type="button" className={`order-management-view-card${orderManagementView === "sales" ? " is-active" : ""}`} aria-pressed={orderManagementView === "sales"} onClick={() => setOrderManagementView((current) => current === "sales" ? "" : "sales")}>
+            <span className="order-management-view-icon" aria-hidden="true">▥</span><span className="order-management-view-copy"><strong>Sales Report / Myyntiraportti</strong><small>Sales totals and best-selling dishes / Myynti ja suosituimmat annokset</small></span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+        <button type="button" className={`order-management-create-card${orderManagementView === "create" ? " is-active" : ""}`} aria-pressed={orderManagementView === "create"} onClick={() => setOrderManagementView((current) => current === "create" ? "" : "create")}>
+          <span className="order-management-view-icon" aria-hidden="true">＋</span><span className="order-management-view-copy"><strong>Create Order Receipt / Luo tilauskuitti</strong><small>Create a manual order and receipt / Luo manuaalinen tilaus ja kuitti</small></span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+        </button>
       </div>
 
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && <p className="form-success" role="status">{message}</p>}
+
+      {orderManagementView === "live" && <section className="live-orders-panel" aria-labelledby="live-orders-heading">
+        <div className="live-orders-heading">
+          <div>
+            <div className="live-orders-title-line"><span className={`live-orders-indicator ${liveConnection === "online" ? "is-online" : ""}`} aria-hidden="true" /><h3 id="live-orders-heading">Live Orders / Live-tilaukset</h3><span className="live-orders-count">{openLiveOrders.length} open</span></div>
+            <p>New orders appear automatically while this admin page is open. Checks every 10 seconds{liveLastChecked ? ` · Last checked ${liveLastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}{liveConnection === "retrying" ? " · Reconnecting…" : ""}</p>
+          </div>
+          <div className="live-orders-controls">
+            <button type="button" className={`button ${soundAlerts ? "button-primary" : "button-outline"}`} aria-pressed={soundAlerts} onClick={toggleSoundAlerts}>{soundAlerts ? "♫ Sound on" : "♫ Sound off"}</button>
+            <button type="button" className={`button ${desktopAlerts ? "button-primary" : "button-outline"}`} aria-pressed={desktopAlerts} onClick={toggleDesktopAlerts}>{desktopAlerts ? "▣ Desktop alerts on" : "▣ Enable desktop alerts"}</button>
+            <button type="button" className="button button-outline" onClick={loadOrders} disabled={loading}>{loading ? "Refreshing…" : "Refresh now"}</button>
+          </div>
+        </div>
+        {liveOrders.length === 0 ? <div className="live-orders-empty"><span aria-hidden="true">✓</span><strong>All caught up</strong><p>New customer orders will show here as soon as they arrive.</p></div> : (
+          <div className="live-order-board" aria-live="polite">
+            {liveOrderGroups.map((group) => <section key={group.status} className={`live-order-column live-order-column-${group.status}`} aria-labelledby={`live-order-column-${group.status}`}>
+              <header className="live-order-column-heading">
+                <strong id={`live-order-column-${group.status}`}>{group.title}</strong>
+                <span>{group.orders.length}</span>
+              </header>
+              <div className="live-order-column-list">
+            {group.orders.map((order) => {
+              const status = group.status;
+              const waitingForPayment = order.payment_method === "stripe" && order.payment_status !== "paid";
+              const isNew = newOrderIds.has(String(order.order_id));
+              return <article className={`live-order-card live-order-card-${status}${isNew ? " is-new" : ""}`} key={order.order_id}>
+                <div className="live-order-card-top">
+                  <strong>Serial #{order.receipt_number || order.order_id}</strong>
+                  {isNew ? <span className="live-order-new-badge">NEW</span> : <span className={`live-order-status status-${status}`}>{status}</span>}
+                </div>
+                <div className="live-order-customer"><strong>{order.customer_name || "Customer"}</strong><a href={`tel:${String(order.customer_phone || "").replace(/[^+\d]/g, "")}`}>{order.customer_phone || "No phone number"}</a></div>
+                <div className="live-order-meta"><span>{order.order_type === "delivery" ? "⌂ Home delivery" : "↗ Pickup"}</span><span>{order.created_at ? new Date(order.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</span><strong>€{money(order.total_amount)}</strong></div>
+                {order.order_type === "delivery" && order.delivery_address && <p className="live-order-address">{order.delivery_address}</p>}
+                <ul className="live-order-items">{(order.items || []).map((item, index) => <li key={`${item.item_id || item.item_name}-${index}`}><span>{item.item_name}</span><strong>× {item.quantity}</strong></li>)}</ul>
+                {order.customer_notes && <p className="live-order-note"><strong>Customer note:</strong> {order.customer_notes}</p>}
+                <div className="live-order-footer"><span className={waitingForPayment ? "live-payment-waiting" : "live-payment-ok"}>{waitingForPayment ? `Payment: ${paymentLabel(order)}` : paymentLabel(order)}</span>
+                  <label className="live-order-status-control">Order status
+                    <select aria-label={`Status for live order ${order.receipt_number || order.order_id}`} value={status} disabled={Boolean(updatingStatuses[order.order_id]) || waitingForPayment} onChange={(event) => changeReceiptStatus(order, event.target.value)}>
+                      {["pending", "preparing", "completed"].map((orderStatus) => <option key={orderStatus} value={orderStatus}>{orderStatus === "pending" && order.payment_method === "stripe" && order.payment_status === "paid" ? "Pending · awaiting restaurant confirmation" : orderStatus.charAt(0).toUpperCase() + orderStatus.slice(1)}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </article>;
+            })}
+              {!group.orders.length && <p className="live-order-column-empty">No {group.status} orders</p>}
+              </div>
+            </section>)}
+          </div>
+        )}
+      </section>}
+
       {/* Report controls: filter the report and totals by date range. */}
+      {orderManagementView === "history" && <>
       <div className="form-grid report-filters">
         <label>From date<input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
         <label>To date<input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
       </div>
       <div className="form-actions"><button type="button" className="button button-primary" onClick={printReport} disabled={loading}>Print / Save report</button><button type="button" className="button button-outline" onClick={() => { setFromDate(""); setToDate(""); }}>Clear filters</button></div>
-      {error && <p className="form-error">{error}</p>}
-      {message && <p className="form-success">{message}</p>}
+      </>}
+      {orderManagementView === "create" && <>
       <section className="manual-receipt-panel" aria-labelledby="manual-receipt-heading">
         <div className="panel-heading"><div><h3 id="manual-receipt-heading">Create a receipt / order</h3><p>Use a saved customer or enter a new one. Prices and receipt details come from the same checkout and receipt flow as customer orders.</p></div></div>
         {manualError && <p className="form-error" role="alert">{manualError}</p>}
         {manualLoading ? <p>Loading customers and available menu items...</p> : (
           <form onSubmit={createAdminReceipt}>
             <div className="form-grid manual-receipt-grid">
-              <label>Customer
-                <select value={customerChoice} onChange={(event) => chooseCustomer(event.target.value)}>
-                  <option value="new">New customer</option>
-                  {customers.map((customer) => <option key={customer.customer_id} value={String(customer.customer_id)}>{customer.customer_name} · {customer.customer_phone}</option>)}
-                </select>
+              <label className="manual-customer-search" ref={customerSearchRef}>Customer
+                <input
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={customerSearchOpen}
+                  aria-controls="manual-customer-options"
+                  autoComplete="off"
+                  placeholder="Search by customer name or phone"
+                  value={customerSearch}
+                  onFocus={() => setCustomerSearchOpen(true)}
+                  onChange={(event) => {
+                    setCustomerSearch(event.target.value);
+                    setCustomerChoice("new");
+                    setManualOrder((current) => ({ ...current, customer_name: "", customer_phone: "", delivery_address: "" }));
+                    setCustomerSearchOpen(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setCustomerSearchOpen(false);
+                    if (event.key === "Enter" && customerSearchOpen) event.preventDefault();
+                  }}
+                />
+                {customerSearchOpen && <div className="manual-customer-options" id="manual-customer-options" role="listbox">
+                  <button type="button" role="option" aria-selected={customerChoice === "new"} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseCustomer("new")}>New customer</button>
+                  {customers
+                    .filter((customer) => `${customer.customer_name || ""} ${customer.customer_phone || ""}`.toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase()))
+                    .map((customer) => <button type="button" role="option" aria-selected={customerChoice === String(customer.customer_id)} key={customer.customer_id} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseCustomer(String(customer.customer_id))}>{customer.customer_name} · {customer.customer_phone}</button>)}
+                  {customers.length > 0 && !customers.some((customer) => `${customer.customer_name || ""} ${customer.customer_phone || ""}`.toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase())) && <span className="manual-customer-no-results">No saved customers match.</span>}
+                </div>}
               </label>
               <label>Customer name *<input required minLength={2} maxLength={120} value={manualOrder.customer_name} onChange={(event) => updateManualOrder("customer_name", event.target.value)} /></label>
               <label>Phone *<input required type="tel" maxLength={30} value={manualOrder.customer_phone} onChange={(event) => updateManualOrder("customer_phone", event.target.value)} /></label>
@@ -477,19 +821,12 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
           <div className="form-actions"><button type="submit" className="button button-primary" disabled={manualSaving}>{manualSaving ? "Saving edits..." : "Save receipt edits"}</button></div>
         </form>}
       </section>
-      {loading ? <p>Loading orders...</p> : <>
-        {/* Report totals: include the discounts applied by admins in the filtered period. */}
-        <div className="report-summary-grid">
-          <div><span>Orders in report</span><strong>{summary.count}</strong></div>
-          <div><span>Order value, excluding cancelled</span><strong>€{money(summary.value)}</strong></div>
-          <div><span>Discounts given</span><strong>€{money(summary.discounts)}</strong></div>
-          <div><span>Home delivery</span><strong>{summary.delivery}</strong></div>
-          <div><span>Cancelled</span><strong>{summary.cancelled}</strong></div>
-        </div>
+      </>}
+      {orderManagementView === "history" && (loading ? <p>Loading orders...</p> : <>
         <div className="panel-heading admin-list-heading"><h3>Receipts and orders <span className="count-pill">{filteredOrders.length}</span></h3></div>
         {!filteredOrders.length ? <p className="notice">No orders match these filters.</p> : <div className="table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Items</th><th>Order type</th><th>Discount</th><th>Final total</th><th>Status</th><th>Receipt remark</th><th>Receipt actions</th></tr></thead>
+            <thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Items</th><th>Order type</th><th>Discount</th><th>Final total</th><th>Payment</th><th>Status</th><th>Receipt remark</th><th>Receipt actions</th></tr></thead>
             <tbody>{filteredOrders.map((order) => <tr key={order.order_id}>
               <td>#{order.receipt_number || order.order_id}</td>
               <td>{order.created_at ? new Date(order.created_at).toLocaleString() : "—"}</td>
@@ -498,13 +835,61 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
               <td>{order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</td>
               <td>{Number(order.discount_percent) > 0 ? `${money(order.discount_percent)}%` : Number(order.discount_amount) > 0 ? "Flat" : "—"} / −€{money(order.discount_amount)}</td>
               <td>€{money(order.total_amount)}</td>
-              <td><select aria-label={`Status for order ${order.receipt_number || order.order_id}`} value={order.order_status} disabled={Boolean(updatingStatuses[order.order_id])} onChange={(event) => changeReceiptStatus(order, event.target.value)}>{["pending", "confirmed", "preparing", "ready", "completed", "cancelled"].map((orderStatus) => <option key={orderStatus} value={orderStatus}>{orderStatus}</option>)}</select></td>
+              <td>{paymentLabel(order)}</td>
+              <td><span className={`receipt-order-status status-${String(order.order_status || "pending").toLowerCase()}`}>{String(order.order_status || "pending").replace(/^./, (letter) => letter.toUpperCase())}</span></td>
               <td><div className="receipt-remark-editor"><textarea aria-label={`Receipt remark for order ${order.receipt_number || order.order_id}`} rows={2} maxLength={1000} value={receiptRemarks[order.order_id] ?? ""} onChange={(event) => setReceiptRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-outline" disabled={Boolean(savingRemarks[order.order_id])} onClick={() => saveReceiptRemark(order)}>{savingRemarks[order.order_id] ? "Saving…" : "Save remark"}</button></div></td>
               <td><div className="order-action-buttons"><button type="button" className="button" onClick={() => printPdfReceipt(order)}>Print PDF receipt</button><button type="button" className="button button-outline" onClick={() => printReceipt(order, true)}>Download first-page image</button><button type="button" className="button button-outline" onClick={() => openReceiptEditor(order)}>Edit receipt</button><button type="button" className="button button-outline" onClick={() => removeReceiptOrder(order)}>Delete order</button></div></td>
             </tr>)}</tbody>
           </table>
         </div>}
-      </>}
+      </>)}
+      {orderManagementView === "sales" && <section className="sales-report-panel" aria-labelledby="sales-report-heading">
+        <div className="sales-report-heading">
+          <div><span className="sales-report-eyebrow">DESI DAWAT · SALES INSIGHTS</span><h2 id="sales-report-heading">Sales Report / Myyntiraportti</h2><p>Sales totals and dish popularity from completed orders.</p></div>
+          <span className="sales-report-period">{fromDate || toDate ? `${fromDate || "All time"} — ${toDate || "Today"}` : "All recorded orders"}</span>
+        </div>
+        <div className="form-grid report-filters sales-report-filters">
+          <label>From date<input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
+          <label>To date<input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
+        </div>
+        <div className="sales-report-metrics">
+          <article className="sales-report-metric sales-report-metric-primary"><span>Total sales</span><strong>€{money(salesData.revenue)}</strong><small>completed orders only</small></article>
+          <article className="sales-report-metric"><span>Orders</span><strong>{salesData.orders}</strong><small>in selected period</small></article>
+          <article className="sales-report-metric"><span>Dishes sold</span><strong>{salesData.dishes}</strong><small>total item quantity</small></article>
+          <article className="sales-report-metric"><span>Discounts</span><strong>€{money(salesData.discounts)}</strong><small>given in selected period</small></article>
+        </div>
+        <div className="sales-chart-card sales-daily-chart-card">
+          <div className="sales-chart-heading"><div><h3>Daily sales / Päivittäinen myynti</h3><p>Completed-order value by date</p></div><span>€{money(salesData.revenue)} total</span></div>
+          {!salesLineChart.points.length ? <p className="sales-report-empty">No completed sales in this period to plot.</p> : <div className="sales-line-chart-wrap">
+            <svg className="sales-line-chart" viewBox={`0 0 ${salesLineChart.width} ${salesLineChart.height}`} role="img" aria-label={`Daily completed sales from ${salesData.dailySales.map((point) => `${point.date}: €${money(point.value)}`).join("; ")}`}>
+              {[0, 1, 2, 3, 4].map((tick) => {
+                const value = salesLineChart.yMaximum * tick / 4;
+                const y = salesLineChart.padding.top + salesLineChart.innerHeight * (1 - tick / 4);
+                return <g key={tick}><line x1={salesLineChart.padding.left} x2={salesLineChart.width - salesLineChart.padding.right} y1={y} y2={y} className="sales-line-gridline" /><text x={salesLineChart.padding.left - 12} y={y + 4} textAnchor="end" className="sales-line-axis-label">€{money(value)}</text></g>;
+              })}
+              <line x1={salesLineChart.padding.left} x2={salesLineChart.padding.left} y1={salesLineChart.padding.top} y2={salesLineChart.height - salesLineChart.padding.bottom} className="sales-line-axis" />
+              <line x1={salesLineChart.padding.left} x2={salesLineChart.width - salesLineChart.padding.right} y1={salesLineChart.height - salesLineChart.padding.bottom} y2={salesLineChart.height - salesLineChart.padding.bottom} className="sales-line-axis" />
+              {salesLineChart.path && <path d={salesLineChart.path} className="sales-line-path" />}
+              {salesLineChart.points.map((point) => <circle key={point.date} cx={point.x} cy={point.y} r="5" className="sales-line-point"><title>{point.date}: €{money(point.value)}</title></circle>)}
+              {salesLineChart.labelIndexes.map((index) => {
+                const point = salesLineChart.points[index];
+                const label = new Date(`${point.date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+                return <text key={point.date} x={point.x} y={salesLineChart.height - 18} textAnchor="middle" className="sales-line-axis-label">{label}</text>;
+              })}
+            </svg>
+          </div>}
+        </div>
+        <div className="sales-chart-card">
+          <div className="sales-chart-heading"><div><h3>Menu favourites / Suosituimmat annokset</h3><p>Items ranked by quantity sold</p></div><span>{salesData.items.length} dishes</span></div>
+          {salesData.winner && <article className="sales-report-winner"><span className="sales-report-winner-icon" aria-hidden="true">♛</span><div><span>BEST-SELLING DISH · WINNER</span><strong>{salesData.winner.name}</strong><small>{salesData.winner.quantity} sold · €{money(salesData.winner.revenue)} item sales</small></div><span className="sales-report-winner-crown" aria-hidden="true">✦</span></article>}
+          {!salesData.items.length ? <p className="sales-report-empty">No item sales in this period yet. Choose another date range to explore past sales.</p> : <div className="sales-bar-chart" role="img" aria-label={`Top selling dishes by quantity: ${salesData.items.map((item) => `${item.name}, ${item.quantity} sold`).join("; ")}`}>
+            {salesData.items.map((item, index) => <div className={`sales-bar-row${index === 0 ? " is-winner" : ""}`} key={item.name}>
+              <div className="sales-bar-label"><span>{index === 0 ? "🏆 " : ""}{item.name}</span><small>{item.quantity} sold</small></div>
+              <div className="sales-bar-track"><span style={{ width: `${Math.max(3, (item.quantity / salesData.items[0].quantity) * 100)}%` }} /></div>
+            </div>)}
+          </div>}
+        </div>
+      </section>}
     </div>
   );
 }

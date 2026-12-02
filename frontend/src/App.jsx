@@ -1,6 +1,6 @@
 
 import React from "react";
-import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import MenuPage from "./pages/MenuPage.jsx";
 import OrderConfirmation from "./pages/OrderReceiptConfirmation.jsx";
 import AdminPage from "./pages/AdminPage.jsx";
@@ -13,13 +13,17 @@ import AboutPage from "./pages/AboutPage.jsx";
 import AboutManagementPage from "./pages/AboutManagementPage.jsx";
 import FlyerManagement from "./pages/FlyerManagement.jsx";
 import OrderNowPage from "./pages/OrderNowPage.jsx";
+import WhatsAppOrderFormPage from "./pages/WhatsAppOrderFormPage.jsx";
 import MyOrdersPage from "./pages/MyOrdersPage.jsx";
-import CustomerAccountPage, { CustomerOffers, MemberRewards } from "./pages/CustomerAccountPage.jsx";
+import CustomerAccountPage, { CustomerOffers, CustomerProfile, MemberRewards } from "./pages/CustomerAccountPage.jsx";
 import { CustomerAccountProvider, useCustomerAccount } from "./CustomerAccount.jsx";
 import { LETTERHEAD } from "../../shared/letterhead.js";
 
 function Header() {
   const { customer, signOut } = useCustomerAccount();
+  const { pathname } = useLocation();
+
+  if (pathname === "/order-form") return null;
 
   return (
     <header className="site-header">
@@ -45,39 +49,21 @@ function Header() {
 
       <nav aria-label="Main navigation" className={customer ? "signed-in-navigation" : undefined}>
         <NavLink to="/" end>
-          Menu
+          Etusivu / Home
         </NavLink>
 
         {!customer && (
           <NavLink to="/order-now">
-            Order Now
+            Rekisteröitynyt asiakas / Registered User
           </NavLink>
         )}
 
         {customer && (
-          <details
-            className="customer-account-menu"
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && event.currentTarget.open) {
-                event.preventDefault();
-                event.currentTarget.querySelector("summary").focus();
-                event.currentTarget.open = false;
-              }
-            }}
-          >
-            <summary className="customer-account-trigger">{customer.customer_name}</summary>
-            <div className="customer-account-options">
-              <Link to="/order-now/offers" onClick={(event) => {
-                const menu = event.currentTarget.closest("details");
-                menu.querySelector("summary").focus();
-                menu.open = false;
-              }}>My Account</Link>
-              <button type="button" onClick={signOut}>Log out</button>
-            </div>
-          </details>
+          <>
+            <span className="customer-header-greeting">Hi, {customer.customer_name}</span>
+            <NavLink className="customer-header-profile" to="/order-now/profile">Profile</NavLink>
+            <button className="customer-header-logout" type="button" onClick={signOut}>Log out</button>
+          </>
         )}
 
         <NavLink to="/admin">
@@ -105,6 +91,7 @@ function Storefront() {
           />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/menu-card" element={<FlyerManagement publicMode />} />
+          <Route path="/order-form" element={<WhatsAppOrderFormPage />} />
           <Route path="/order-now" element={<OrderNowPage />} />
           <Route path="/order-now/guest" element={<Navigate to="/" replace state={{ checkoutAsGuest: true }} />} />
           <Route path="/order-now/login" element={<OrderNowPage mode="login" />} />
@@ -112,6 +99,7 @@ function Storefront() {
           <Route element={<CustomerAccountPage />}>
             <Route path="/order-now/account" element={<Navigate to="/order-now/offers" replace />} />
             <Route path="/order-now/offers" element={<CustomerOffers />} />
+            <Route path="/order-now/profile" element={<CustomerProfile />} />
             <Route path="/order-now/rewards" element={<MemberRewards />} />
             <Route path="/order-now/my-orders" element={<MyOrdersPage />} />
           </Route>
@@ -153,39 +141,48 @@ function Storefront() {
 
       <footer className="site-footer">
         <div className="site-footer-main">
-          <section className="site-footer-brand" aria-label="About Desi Dawat">
+          <section className="site-footer-brand" aria-label="Tietoa Desi Dawatista / About Desi Dawat">
             <Link to="/" className="site-footer-brand-link">
               <img src={LETTERHEAD.logo} alt="" />
               <span>{LETTERHEAD.name}</span>
             </Link>
             <p>Perinteinen intialainen perhekeittiö Oulussa.</p>
             <p>Traditional Indian family kitchen in Oulu.</p>
+            <p className="site-footer-business-details">
+              Myyjä / Seller: Ruchi Srivastava<br />
+              Y-tunnus / Business ID: 3642889-3
+            </p>
           </section>
 
-          <nav className="site-footer-column" aria-label="Footer navigation">
-            <h2>Explore</h2>
-            <Link to="/menu-card" target="_blank" rel="noopener noreferrer">Menu Card</Link>
-            <Link to="/about">About us</Link>
+          <nav className="site-footer-column" aria-label="Tutustu / Explore">
+            <h2>Tutustu / Explore</h2>
+            <Link to="/menu-card" target="_blank" rel="noopener noreferrer">Ruokalista / Menu card</Link>
+            <Link to="/about">Meistä / About us</Link>
+            <Link to="/#allergens">Allergeeniopas / Allergen guide</Link>
           </nav>
 
-          <section className="site-footer-column" aria-label="Contact Desi Dawat">
-            <h2>Contact</h2>
-            <a href={`tel:${LETTERHEAD.phone.replaceAll(" ", "")}`}>Call {LETTERHEAD.phone}</a>
-            <a href={`mailto:${LETTERHEAD.email}`}>{LETTERHEAD.email}</a>
-            <p>{LETTERHEAD.address}, Finland</p>
+          <section className="site-footer-column" aria-label="Yhteystiedot / Contact Desi Dawat">
+            <h2>Yhteystiedot / Contact</h2>
+            <a href={`tel:${LETTERHEAD.phone.replaceAll(" ", "")}`}>Soita / Call {LETTERHEAD.phone}</a>
+            <a href={`mailto:${LETTERHEAD.email}`}>Sähköposti / Email: {LETTERHEAD.email}</a>
+            <p>{LETTERHEAD.address}, Suomi / Finland</p>
           </section>
 
           <section className="site-footer-order">
-            <h2>Ready to order?</h2>
-            <p>Contact us on WhatsApp for pickup or home delivery.</p>
-            <a className="site-footer-order-link" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">
-              Order on WhatsApp <span aria-hidden="true">↗</span>
-            </a>
+            <h2>Tilaa nyt / Ready to order?</h2>
+            <p>Ota yhteyttä WhatsAppilla noutoa tai kotiinkuljetusta varten. / Contact us on WhatsApp for pickup or home delivery.</p>
+            <Link className="site-footer-order-link" to="/order-form">
+              <svg className="whatsapp-brand-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+                <path fill="currentColor" d="M16 2.5A13.4 13.4 0 0 0 4.45 22.7L2.6 29.45l6.92-1.81A13.4 13.4 0 1 0 16 2.5Zm0 24.3a10.8 10.8 0 0 1-5.5-1.5l-.4-.24-4.1 1.07 1.1-4-.27-.42A10.85 10.85 0 1 1 16 26.8Zm5.95-8.13c-.33-.17-1.93-.95-2.23-1.06-.3-.11-.51-.17-.72.17-.22.33-.83 1.05-1.01 1.27-.19.22-.37.25-.7.08-.33-.17-1.39-.51-2.65-1.62-.98-.87-1.63-1.94-1.82-2.27-.19-.33-.02-.51.14-.68.15-.15.33-.39.5-.58.16-.2.22-.33.33-.55.11-.22.06-.42-.03-.59-.08-.17-.72-1.74-.99-2.39-.26-.63-.53-.54-.72-.55h-.62c-.22 0-.58.08-.88.42-.3.33-1.16 1.13-1.16 2.76 0 1.63 1.19 3.2 1.35 3.42.17.22 2.34 3.58 5.67 5.02.79.34 1.41.55 1.89.7.79.25 1.51.21 2.08.13.63-.1 1.93-.79 2.2-1.55.28-.77.28-1.43.2-1.57-.08-.14-.3-.22-.63-.39Z"/>
+              </svg>
+              <span>Tilaa WhatsAppilla / Order on WhatsApp</span>
+              <span className="site-footer-order-arrow" aria-hidden="true">↗</span>
+            </Link>
           </section>
         </div>
         <div className="site-footer-bottom">
-          <span>© {new Date().getFullYear()} Desi Dawat. All rights reserved.</span>
-          <span>Vegetarian Indian Kitchen · Oulu, Finland</span>
+          <span>© {new Date().getFullYear()} Desi Dawat. Kaikki oikeudet pidätetään / All rights reserved.</span>
+          <span>Kasvisintialainen keittiö · Oulu, Suomi / Vegetarian Indian Kitchen · Oulu, Finland</span>
         </div>
       </footer>
     </div>

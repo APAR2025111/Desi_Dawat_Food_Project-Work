@@ -40,6 +40,7 @@ CREATE TABLE customer_orders (
   order_type ENUM('delivery','takeaway') NOT NULL,
   payment_method VARCHAR(50) NOT NULL,
   delivery_address TEXT NULL,
+  preferred_date DATE NULL,
   preferred_time TIME NULL,
   customer_notes TEXT NULL,
   delivery_charge DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -47,9 +48,31 @@ CREATE TABLE customer_orders (
   discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   delivery_distance_km DECIMAL(8,2) NULL,
   total_amount DECIMAL(10,2) NOT NULL,
+  payment_status ENUM('pending','paid','failed','expired','partially_refunded','refunded') NOT NULL DEFAULT 'pending',
+  stripe_checkout_session_id VARCHAR(255) NULL,
+  stripe_payment_intent_id VARCHAR(255) NULL,
+  refunded_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  stripe_card_brand VARCHAR(32) NULL,
+  stripe_card_last4 CHAR(4) NULL,
   order_status VARCHAR(30) NOT NULL DEFAULT 'pending',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_customer_orders_stripe_session (stripe_checkout_session_id),
+  UNIQUE KEY uq_customer_orders_stripe_payment_intent (stripe_payment_intent_id),
   INDEX idx_customer_orders_customer_id (customer_id)
+);
+
+CREATE TABLE stripe_checkout_idempotency (
+  idempotency_key CHAR(36) NOT NULL PRIMARY KEY,
+  request_hash CHAR(64) NOT NULL,
+  response_json JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE stripe_charge_refunds (
+  stripe_payment_intent_id VARCHAR(255) NOT NULL PRIMARY KEY,
+  refunded_amount DECIMAL(10,2) NOT NULL,
+  charge_amount DECIMAL(10,2) NOT NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
 CREATE TABLE customers (

@@ -8,7 +8,8 @@ import { getCustomerNoteForOrderPanel } from "../utils/orderNotes.js";
 import { downloadReceiptFirstPageImage } from "../utils/receiptImage.js";
 
 // Order dashboard: provide refresh, order status, delivery charge, receipt, and delete actions.
-const orderStatuses = ["pending", "confirmed", "preparing", "ready", "completed", "cancelled"];
+const orderStatuses = ["pending", "preparing", "completed"];
+const statusForControl = (status) => status === "ready" ? "preparing" : orderStatuses.includes(String(status || "").toLowerCase()) ? String(status).toLowerCase() : "pending";
 const formatMoney = (value) => Number(value || 0).toFixed(2);
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
@@ -167,7 +168,8 @@ export default function OrdersManagement({ token }) {
     }
     const rows = (order.items || []).map((dish) => `<tr><td>${escapeHtml(dish.item_name)}</td><td>${escapeHtml(dish.quantity)}</td><td>€${formatMoney(dish.unit_price)}</td><td>€${formatMoney(dish.line_total)}</td></tr>`).join("");
     const deliveryAddress = order.delivery_address ? `<p><strong>Delivery address:</strong> ${escapeHtml(order.delivery_address)}</p>` : "";
-    const preferredTime = `<p><strong>Preferred ${order.order_type === "delivery" ? "delivery" : "pickup"} time:</strong> ${escapeHtml(String(order.preferred_time || "—").slice(0, 5))}</p>`;
+    const preferredSchedule = `${order.preferred_date ? `${String(order.preferred_date).slice(0, 10)} · ` : ""}${String(order.preferred_time || "-").slice(0, 5)}`;
+    const preferredTime = `<p><strong>Preferred ${order.order_type === "delivery" ? "delivery" : "pickup"} time:</strong> ${escapeHtml(preferredSchedule)}</p>`;
     const notes = order.admin_remark ? `<p style="white-space:pre-wrap"><strong>Customer note:</strong> ${escapeHtml(order.admin_remark)}</p>` : "";
     const discountAmount = Number(order.discount_amount || 0);
     const subtotal = Number(order.total_amount || 0) - Number(order.delivery_charge || 0) + discountAmount;
@@ -296,7 +298,7 @@ export default function OrdersManagement({ token }) {
                 <td><strong>{order.customer_name}</strong><small>{order.customer_phone}</small>{Boolean(Number(order.is_registered))
                   ? <><small><span className="status status-on">Registered</span></small><small>Customer ID: #{order.customer_id}</small><small>Login email: {order.login_email || "—"}</small></>
                   : <><small><span className="status status-off">Guest / not registered</span></small><small>Customer ID: —</small><small>Login email: —</small></>}
-                  <small>{order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</small>{order.delivery_address && <small>{order.delivery_address}</small>}{getCustomerNoteForOrderPanel(order.customer_notes) && <small>Note: {getCustomerNoteForOrderPanel(order.customer_notes)}</small>}<label htmlFor={`remark-${order.order_id}`}>Receipt remark</label><textarea id={`remark-${order.order_id}`} maxLength={1000} value={remarks[order.order_id] ?? ""} onChange={(event) => setRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-primary" onClick={() => saveRemark(order)} disabled={Boolean(savingCharge[`remark-${order.order_id}`])}>{savingCharge[`remark-${order.order_id}`] ? "Saving..." : "Save remark"}</button></td>
+                  <small>{order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</small>{order.delivery_address && <small>{order.delivery_address}</small>}{(order.preferred_date || order.preferred_time) && <small>Requested for: {order.preferred_date || "-"} at {String(order.preferred_time || "-").slice(0, 5)}</small>}{getCustomerNoteForOrderPanel(order.customer_notes) && <small>Note: {getCustomerNoteForOrderPanel(order.customer_notes)}</small>}<label htmlFor={`remark-${order.order_id}`}>Receipt remark</label><textarea id={`remark-${order.order_id}`} maxLength={1000} value={remarks[order.order_id] ?? ""} onChange={(event) => setRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-primary" onClick={() => saveRemark(order)} disabled={Boolean(savingCharge[`remark-${order.order_id}`])}>{savingCharge[`remark-${order.order_id}`] ? "Saving..." : "Save remark"}</button></td>
                 <td>{(order.items || []).map((dish, index) => <small key={`${dish.item_id}-${index}`}><strong>{dish.item_name}</strong><br />Quantity: {dish.quantity} · Unit price: €{formatMoney(dish.unit_price)} · Item total: €{formatMoney(dish.line_total)}</small>)}</td>
                 <td>{order.order_type === "delivery" ? <div className="order-delivery-charge">
                   <label htmlFor={`delivery-charge-${order.order_id}`}>Delivery charge (€)</label>
@@ -304,17 +306,15 @@ export default function OrdersManagement({ token }) {
                   <button type="button" className="button button-primary" onClick={() => saveCharge(order)} disabled={Boolean(savingCharge[order.order_id])}>{savingCharge[order.order_id] ? "Saving..." : "Save charge"}</button>
                 </div> : <span>€0.00 — Takeaway</span>}</td>
                 <td><div className="order-discount-control"><label htmlFor={`order-discount-${order.order_id}`}>Discount (%)</label><input id={`order-discount-${order.order_id}`} type="number" min="0" max="100" step="0.01" value={discountPercents[order.order_id] ?? "0"} onChange={(event) => setDiscountPercents((current) => ({ ...current, [order.order_id]: event.target.value }))} disabled={Boolean(savingCharge[`discount-${order.order_id}`])} /><button type="button" className="button button-primary" onClick={() => saveDiscount(order)} disabled={Boolean(savingCharge[`discount-${order.order_id}`])}>{savingCharge[`discount-${order.order_id}`] ? "Saving..." : "Apply discount"}</button></div><small>Discount: −€{formatMoney(order.discount_amount)} ({formatMoney(order.discount_percent)}%)</small></td><td><small>Food subtotal: €{formatMoney(Number(order.total_amount) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0))}</small><br /><strong>Final bill: €{formatMoney(order.total_amount)}</strong></td>
-                <td><select aria-label={`Order status for ${order.receipt_number || order.order_id}`} value={order.order_status} disabled={Boolean(updatingStatus[order.order_id])} onChange={(event) => changeStatus(order, event.target.value)}>{orderStatuses.map((status) => <option key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</option>)}</select></td>
+                <td>{["cancelled", "canceled"].includes(String(order.order_status || "").toLowerCase())
+                  ? <span className={`receipt-order-status status-${String(order.order_status).toLowerCase()}`}>Cancelled</span>
+                  : <select aria-label={`Order status for ${order.receipt_number || order.order_id}`} value={statusForControl(order.order_status)} disabled={Boolean(updatingStatus[order.order_id])} onChange={(event) => changeStatus(order, event.target.value)}>{orderStatuses.map((status) => <option key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</option>)}</select>}</td>
                 <td><div className="order-action-buttons"><button type="button" className="button" onClick={() => printReceipt(order)}>Print receipt</button><button type="button" className="button button-outline" onClick={() => printReceipt(order, true)}>Download first-page image</button><button type="button" className="button button-outline" onClick={() => removeOrder(order)}>Delete order</button></div></td>
               </tr>
             ))}</tbody>
           </table>
         </div>
       )}
-      <details className="archived-customers-panel">
-        <summary>Restore archived customers</summary>
-        <CustomerManagement token={token} mode="archived" compact />
-      </details>
     </div>
   );
 }

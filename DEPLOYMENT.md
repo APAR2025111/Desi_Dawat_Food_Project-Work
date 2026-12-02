@@ -21,6 +21,7 @@ Create two Hostinger Node.js websites from the same repository. Use Hostinger's 
 - Build command: `npm run build`
 - Output directory: `dist`
 - Build-time environment variable: `VITE_API_BASE_URL=https://<api-preview-or-subdomain>/api`
+- Build-time environment variable: `VITE_TURNSTILE_SITE_KEY=<Cloudflare Turnstile site key>`
 - Verify direct navigation and refresh on `/admin/login` and `/order-confirmation` after deployment.
 
 ### Backend/API
@@ -29,6 +30,7 @@ Create two Hostinger Node.js websites from the same repository. Use Hostinger's 
 - Start command: `npm start` (the package script starts `src/server.js`)
 - Entry file, if requested: `src/server.js`
 - Use the port Hostinger assigns. Hostinger's current troubleshooting guide says Node apps should listen on port 3000; this app respects the `PORT` environment variable. If the panel does not inject it, set `PORT=3000` in the app settings.
+- After setting the backend environment, open `https://<api-preview-or-subdomain>/api/health`; expect `{"status":"ok","database":"connected"}` before checking the frontend.
 - Configure the environment variables below in Hostinger's dashboard, never in Git.
 
 ```env
@@ -44,14 +46,19 @@ JWT_SECRET=<long-random-secret>
 ADMIN_USERNAME=<unique-admin-name>
 ADMIN_PASSWORD=<bcrypt-hash>
 FRONTEND_ORIGIN=https://<frontend-preview-or-domain>
+TURNSTILE_SECRET_KEY=<Cloudflare Turnstile secret key>
 TRUST_PROXY_HOPS=1
 UPLOAD_DIR=<absolute-writable-persistent-path>
-OPENROUTESERVICE_API_KEY=<server-side-routing-key>
+DOCUMENT_STORAGE_DIR=<absolute-writable-private-persistent-path>
+GOOGLE_MAPS_API_KEY=<server-side-google-routes-key>
+OPENROUTESERVICE_API_KEY=<server-side-backup-routing-key>
 ```
 
-Hostinger's Node.js/MySQL guide uses `127.0.0.1` for a MySQL database created in the same hosting account. If using a remote database instead, use its host and TLS settings. Generate a unique `JWT_SECRET` and a bcrypt hash for `ADMIN_PASSWORD`; never reuse the development credentials. `FRONTEND_ORIGIN` must exactly match the browser origin. Hostinger's CDN guidance recommends one trusted proxy hop for Node.js apps; keep requests routed through Hostinger CDN and do not add another proxy layer without recalibrating this setting. This lets the sign-in throttle use visitor IPs instead of treating all visitors as one address.
+Hostinger's Node.js/MySQL guide uses `127.0.0.1` for a MySQL database created in the same hosting account. If using a remote database instead, use its host and verified TLS settings. Generate a unique `JWT_SECRET` of at least 32 characters and a bcrypt hash for `ADMIN_PASSWORD`; never reuse the development credentials. `FRONTEND_ORIGIN` must be the exact HTTPS origin with no path or trailing slash. Hostinger's CDN guidance recommends one trusted proxy hop for Node.js apps; keep requests routed through Hostinger CDN and do not add another proxy layer without recalibrating this setting. This lets the sign-in throttle use visitor IPs instead of treating all visitors as one address.
 
-`UPLOAD_DIR` is now configurable. Set it to an absolute, writable directory outside Hostinger's versioned app release path, and verify it survives redeploys and is included in backups. Do not assume `backend/uploads` in a release directory is durable. The current dish photos bundled under `frontend/public/images` are part of the frontend build; admin-uploaded photos are separate files and need persistent storage.
+Production startup now stops with a clear configuration error if required secrets, exact HTTPS CORS origins, bcrypt admin password, persistent storage paths, or either delivery-routing key is missing or invalid. Google Routes API is the primary distance source; the existing HeiGIT/openrouteservice route lookup is the fallback. Restrict the Google key to Routes API and to the backend server's stable outbound IP, keep both provider keys only in backend settings, and configure provider quotas/alerts. If Stripe checkout is enabled, set both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the backend settings; otherwise leave both unset. Set `UPLOAD_DIR` and `DOCUMENT_STORAGE_DIR` to absolute, writable paths outside Hostinger's versioned app release directory, and verify both survive redeploys and are included in backups. Do not assume the default `backend/uploads` or `backend/private-documents` in a release directory is durable. The current dish photos bundled under `frontend/public/images` are part of the frontend build; admin-uploaded photos and private business documents are separate files and need persistent storage.
+
+The document-drafting feature currently requires a local Ollama service, which a hosted API cannot reach on the owner's computer. Unless a private hosted model endpoint is separately provisioned and reviewed, treat AI document drafting as unavailable after deployment; the uploaded document storage and other admin tools are separate.
 
 ## Database preparation and safe migration
 
@@ -59,22 +66,21 @@ The repository does not contain a complete production schema baseline for orders
 
 1. Export a verified backup of the existing database and uploaded images.
 2. Create a staging database from that backup (or an isolated copy) in Hostinger. Use a least-privilege application user.
-3. Select the staging database and run the read-only `database/hostinger_preflight.sql`. Resolve every `MISSING` required column against the actual schema. Some opening-hours and discount fields are expected to be absent before migration 001.
-4. Confirm `opening_hours` and `customer_orders` exist and their legacy columns match the migration assumptions. The migration adds split opening-hour and order-discount columns; it does not establish missing order tables or a full fresh-install schema.
-5. Run `database/migrations/001_add_runtime_columns.sql` only on staging. Check the opening hours and order data afterward; verify the migration can be safely rerun before scheduling it for production.
-6. Run `database/migrations/002_update_opening_hours_schedule.sql` on staging after migration 001. It sets Monday–Friday to 19:00–21:00 and Saturday–Sunday to 16:00–21:00 in the server-managed opening-hours rows.
-7. Run `database/migrations/003_add_about_us_content.sql` on staging to add the editable About Us page and its media index.
-8. Run `database/migrations/004_add_preferred_order_time.sql` on staging to add the optional preferred delivery/pickup time to saved orders. Existing orders remain unchanged.
-9. Run `database/migrations/005_add_customer_management.sql` on staging to seed customer profiles from existing orders and enable reversible customer archiving. It preserves orders and order items.
-10. Exercise menu reads/edits, About Us text and media management, a test order and its items, preferred-time capture, customer add/archive/restore and lifetime statistics, order status/delivery/discount updates, inventory CRUD, opening-hours edits, and admin image upload on staging. Verify database backup restore and persistence of uploaded images and videos after redeploy.
+3. Select the staging database and run the read-only `database/hostinger_preflight.sql`. It now checks the current feature columns and key indexes for orders, accounts, rewards, allergens, documents, menu, inventory, and opening hours. Resolve each `MISSING` result against the actual schema; some fields are expected to be missing before their numbered migration.
+4. Confirm the legacy prerequisites before applying migration 001: `opening_hours` must have `day_key`, `open_time`, `close_time`, and `is_closed`; `customer_orders` and `customer_order_items` must already exist with the columns and types the migration chain expects. This repository still has no production-grade base schema for a clean database. `database/test-schema.sql` is only a disposable test fixture and must never be loaded into production.
+5. Back up staging, then review and apply the numbered migrations in ascending order from `001_add_runtime_columns.sql` through `024_add_preferred_order_date.sql`, omitting no migration needed by the deployed features. Keep a written record of every applied filename and result; the scripts do not yet have a shared migration ledger. Several ALTER scripts are intentionally one-time and will fail if blindly rerun, so compare existing columns and indexes before each script instead of treating the full set as repeatable.
+6. Review the data-changing migrations before execution: `002` sets the restaurant schedule; `005` groups historical orders into customer profiles by normalized phone; `008` remaps the legacy sesame code; `010`/`011` assign display numbers; `012`/`013`/`017` change bilingual menu text; `018` initializes reward settings; `023` upserts allergen names and symbol paths. Compare the resulting menu, allergen assignments, opening schedule, and customer counts with the owner-approved values on staging.
+7. After every migration, rerun `database/hostinger_preflight.sql` and inspect changed rows. Then exercise menu reads/edits, About Us text and media management, test checkout and order items, preferred date/time, customer account and offer flows, receipts, order status/delivery/discount updates, rewards, inventory CRUD, opening-hours edits, private document upload, and admin image upload.
+8. Verify a full database and media backup restore on staging, then confirm uploaded images, About page videos, and private business documents survive a redeploy. Only after those checks should a production backup and a separately approved maintenance window be planned.
 
-No production or staging database migration was performed. The additive preferred-time migration was applied only to the confirmed local development database on 2026-10-25; no order data was changed. Customer migration 005 has not been applied to any database.
+No production or Hostinger staging migration was performed. The additive preferred-time migration was applied only to the confirmed local development database on 2026-10-25; no order data was changed. Customer migration 005 and the preferred-date migration have not been applied to a production or Hostinger database.
 
 ## Pre-publish checklist
 
 - [ ] Confirm the purchased Hostinger plan, total prepaid cost, renewal price, and available app resources.
 - [ ] Deploy to preview domains and verify frontend-to-API CORS and database connectivity.
 - [ ] Put the restricted MySQL credentials and all secrets in Hostinger's environment settings.
+- [ ] Set the frontend's build-time `VITE_TURNSTILE_SITE_KEY` and the backend's private `TURNSTILE_SECRET_KEY`; allowlist the frontend hostname in the Cloudflare Turnstile widget.
 - [ ] Confirm the schema preflight and test the migration on staging; back up production before any later production change.
 - [ ] Confirm persistent upload storage and restoreable database/image backups.
 - [ ] Verify customer checkout, invalid input, delivery quoting, admin login/session, order management, menu editing, inventory, opening hours, and image upload.
@@ -85,3 +91,5 @@ No production or staging database migration was performed. The additive preferre
 ## Local verification completed
 
 On 2026-10-25, the frontend tests passed (9), the Vite production build passed, and the backend API/schedule tests passed (15). The build prints two non-blocking React Router `use client` bundler notices. Database-backed order journeys, schema compatibility on staging, Hostinger deployment, DNS, and production publication remain unverified. Earlier mocked Playwright customer/mobile journeys passed (4) on 2026-10-23.
+
+On 2026-11-21, the frontend tests passed (7), backend tests passed (28), and the production build succeeded with non-blocking bundling and chunk-size warnings. The read-only preflight against the local development database found 112 required columns present and five missing (`menu_allergens` columns from migration 023); all four checked indexes were present. An isolated local staging schema named `desi_dawat_staging` was then created by copying the 13 table definitions and only 51 public menu rows plus four opening-hours rows; no customer, order, or private-document data was copied. Migration 023 was applied to this copy, adding ten allergen catalog entries. Its preflight now reports 117 required columns present, zero missing, and all four checked indexes present. This local schema-only stage validates the current development schema and migration 023, not the unknown Hostinger database or the full migration chain.

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { loginCustomer, registerCustomer } from "../api.js";
 import { useCustomerAccount } from "../CustomerAccount.jsx";
+import TurnstileWidget from "../components/TurnstileWidget.jsx";
 
 export default function OrderNowPage({ mode = "choose" }) {
   const { customer, isChecking } = useCustomerAccount();
@@ -14,25 +15,37 @@ export default function OrderNowPage({ mode = "choose" }) {
   if (isChecking) return <p className="notice" role="status">Checking your account…</p>;
 
   return (
-    <section className="order-entry-page order-entry-choice-page" aria-labelledby="order-now-title">
-      <p className="eyebrow">Desi Dawat · Oulu</p>
-      <h1 id="order-now-title">How would you like to order?</h1>
-      <p>Continue as a guest, or use a customer account to access member benefits.</p>
-      <div className="order-entry-options">
-        <article className="order-entry-option">
-          <h2>Order as a guest</h2>
-          <p>Place an order without registering.</p>
-          <Link className="button" to="/order-now/guest">Continue as guest</Link>
-        </article>
-        <article className="order-entry-option order-entry-account-option">
-          <h2>Already registered?</h2>
-          <p>Log in to access your customer account.</p>
-          <Link className="button button-secondary" to="/order-now/login">Log in</Link>
-          <p className="order-entry-register-prompt">
-            New customer? <Link to="/order-now/sign-up">Create an account</Link> to receive customer offers.
-          </p>
-        </article>
-      </div>
+    <section className="order-entry-page order-entry-member-page" aria-labelledby="order-now-title">
+      <p className="eyebrow"><span className="order-entry-member-sparkle" aria-hidden="true">✦</span> DESI DAWAT · OULU · MEMBER ACCESS</p>
+      <h1 id="order-now-title">Tervetuloa Desi Dawatiin <span className="order-entry-title-en">Welcome to Desi Dawat</span></h1>
+      <p className="order-entry-member-intro">Kirjaudu asiakastilillesi tai rekisteröidy nauttiaksesi ravintolan tarjouksista ja jäseneduista.<span>Sign in or create an account to enjoy restaurant offers and member benefits.</span></p>
+
+      <article className="order-entry-member-card">
+        <div className="order-entry-member-card-top">
+          <div className="order-entry-member-emblem" aria-hidden="true">
+            <svg viewBox="0 0 64 64" focusable="false"><circle cx="32" cy="32" r="29"/><circle cx="32" cy="24" r="9"/><path d="M15 51c2.5-9 8.2-13 17-13s14.5 4 17 13"/><path d="m48 12 2.4 4.8 5.3.8-3.9 3.8.9 5.3-4.7-2.5-4.7 2.5.9-5.3-3.9-3.8 5.3-.8L48 12Z"/></svg>
+          </div>
+          <div className="order-entry-member-card-title">
+            <span className="order-entry-member-kicker">YOUR DESI DAWAT ACCOUNT</span>
+            <h2>Registered User <span>Rekisteröitynyt asiakas</span></h2>
+            <p>Already have an account? Sign in to see your offers and manage your orders.<span>Onko sinulla jo tili? Kirjaudu sisään nähdäksesi tarjouksesi ja hallitaksesi tilauksiasi.</span></p>
+          </div>
+        </div>
+
+        <div className="order-entry-member-benefits" aria-label="Account benefits">
+          <div><span aria-hidden="true">✦</span><p><strong>Restaurant offers</strong><small>Ravintolan tarjoukset</small></p></div>
+          <div><span aria-hidden="true">♡</span><p><strong>Member rewards</strong><small>Jäsenedut ja palkinnot</small></p></div>
+          <div><span aria-hidden="true">✓</span><p><strong>Easy reordering</strong><small>Sujuvampi tilaaminen</small></p></div>
+        </div>
+
+        <div className="order-entry-member-actions">
+          <Link className="button" to="/order-now/login">Kirjaudu sisään <span>Log in to your account</span><b aria-hidden="true">→</b></Link>
+          <div className="order-entry-member-register">
+            <p><strong>Uusi asiakas?</strong> Rekisteröidy saadaksesi ravintolan tarjouksia ja jäsenetuja.<span><strong>New to Desi Dawat?</strong> Register to receive restaurant offers and benefits.</span></p>
+            <Link className="button button-secondary" to="/order-now/sign-up">Luo asiakastili <span>Create account</span></Link>
+          </div>
+        </div>
+      </article>
     </section>
   );
 }
@@ -112,6 +125,7 @@ function CustomerSignUp() {
         <label>
           Delivery address <span className="customer-signup-optional">(optional)</span>
           <textarea name="delivery_address" autoComplete="street-address" maxLength={500} rows={3} />
+          <small className="customer-signup-optional">If you add one, we’ll save it to your account and use it to prefill future delivery orders. You can change it anytime.</small>
         </label>
         <label>
           Password
@@ -142,23 +156,30 @@ function CustomerLogin() {
   const { customer, isChecking, signIn } = useCustomerAccount();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setIsSubmitting(true);
+    const token = turnstileToken;
+    setTurnstileToken("");
     const form = event.currentTarget;
     const values = new FormData(form);
     try {
       const result = await loginCustomer(
         String(values.get("email") || "").trim(),
-        String(values.get("password") || "")
+        String(values.get("password") || ""),
+        token
       );
       signIn(result);
     } catch (requestError) {
       setError(requestError.message || "We could not sign you in. Please try again.");
     } finally {
       setIsSubmitting(false);
+      setTurnstileResetKey((current) => current + 1);
     }
   }
 
@@ -187,9 +208,20 @@ function CustomerLogin() {
           Password
           <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
         </label>
+        {turnstileSiteKey ? (
+          <TurnstileWidget
+            key={turnstileResetKey}
+            siteKey={turnstileSiteKey}
+            onToken={setTurnstileToken}
+          />
+        ) : (
+          <p className="customer-signup-message customer-signup-error" role="alert">
+            Login security check is not configured. Please contact the site administrator.
+          </p>
+        )}
         {error && <p className="customer-signup-message customer-signup-error" role="alert">{error}</p>}
         <div className="order-entry-form-actions">
-          <button className="button" type="submit" disabled={isSubmitting}>
+          <button className="button" type="submit" disabled={isSubmitting || !turnstileSiteKey || !turnstileToken}>
             {isSubmitting ? "Signing in…" : "Log in"}
           </button>
           <Link className="button button-secondary" to="/order-now">Cancel</Link>

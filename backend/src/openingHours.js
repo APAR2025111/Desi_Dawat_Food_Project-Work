@@ -68,17 +68,35 @@ export function getAvailableOrderTimeSlots(rows, now = new Date()) {
   return [...slots].sort();
 }
 
-export function getPreferredOrderDecision(rows, preferredTime, now = new Date(), orderType = "takeaway") {
+export function getPreferredOrderDecision(rows, preferredTime, now = new Date(), orderType = "takeaway", preferredDate = null) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: HELSINKI_TIME_ZONE,
     weekday: "long",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23",
   }).formatToParts(now);
   const value = (type) => parts.find((part) => part.type === type)?.value;
-  const weekday = value("weekday");
+  const todayDate = `${value("year")}-${value("month")}-${value("day")}`;
+  const scheduledDate = preferredDate ? String(preferredDate) : todayDate;
+  const dateMatch = scheduledDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const parsedDate = dateMatch ? new Date(`${scheduledDate}T00:00:00Z`) : null;
+  const validDate = Boolean(dateMatch && parsedDate
+    && parsedDate.toISOString().slice(0, 10) === scheduledDate);
+  if (!validDate || scheduledDate < todayDate) {
+    return {
+      confirmed: false,
+      code: "PREFERRED_DATE_INVALID",
+      reason: "Please choose today or a future order date. / Valitse päivämääräksi tämä tai tuleva päivä.",
+    };
+  }
+  const weekday = scheduledDate === todayDate
+    ? value("weekday")
+    : new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(parsedDate);
   const day = weekdays[weekday];
   const row = rows.find((entry) => entry.day_key === day?.key);
   const localNow = Number(value("hour")) * 60 + Number(value("minute")) + Number(value("second")) / 60;
@@ -98,15 +116,16 @@ export function getPreferredOrderDecision(rows, preferredTime, now = new Date(),
   ].filter((period) => !isMarkedClosed(period.closed))
     .map(({ open, close }) => ({ open: toMinutes(open), close: toMinutes(close) }))
     .filter((period) => period.open != null && period.close != null);
+  const finalClosingTime = Math.max(-1, ...periods.map((period) => period.close));
   const matchingPeriod = periods.find(({ open, close }) => {
+    const lastAllowedTime = Math.min(close + (close === finalClosingTime ? 30 : 0), 23 * 60 + 59);
     if (orderType === "delivery") {
-      return selectedMinutes >= open && selectedMinutes <= close;
+      return selectedMinutes >= open && selectedMinutes <= lastAllowedTime;
     }
-    const firstSlot = open + 30;
-    const lastSlot = close + 60;
+    const firstSlot = open;
+    const lastSlot = lastAllowedTime;
     return selectedMinutes >= firstSlot
-      && selectedMinutes <= lastSlot
-      && (selectedMinutes - firstSlot) % 30 === 0;
+      && selectedMinutes <= lastSlot;
   });
 
   if (!matchingPeriod) {
@@ -121,20 +140,15 @@ export function getPreferredOrderDecision(rows, preferredTime, now = new Date(),
   }
 
   const minutesUntilPreferred = selectedMinutes - localNow;
-  if (minutesUntilPreferred < 45) {
-    const reason = minutesUntilPreferred < 0
-      ? `the selected time ${displayTime(preferredTime)} has already passed today`
-      : `the selected time ${displayTime(preferredTime)} is less than 45 minutes away; at least 45 minutes' notice is required`;
-    const reasonFi = minutesUntilPreferred < 0
-      ? `valitsemasi aika ${displayTime(preferredTime)} on jo mennyt tältä päivältä`
-      : `valitsemaasi aikaan ${displayTime(preferredTime)} on alle 45 minuuttia; tilaus tarvitsee vähintään 45 minuutin varoitusajan`;
+  if (scheduledDate === todayDate && minutesUntilPreferred < 0) {
+    const reason = `the selected time ${displayTime(preferredTime)} has already passed today`;
+    const reasonFi = `valitsemasi aika ${displayTime(preferredTime)} on jo mennyt tältä päivältä`;
     return {
       confirmed: false,
-      code: "PREFERRED_TIME_TOO_SOON",
+      code: "PREFERRED_TIME_PASSED",
       reason: `Your order request was received, but ${reason}. The restaurant will confirm the order and share a receipt if feasible. / Tilauspyyntösi vastaanotettiin, mutta ${reasonFi}. Ravintola vahvistaa tilauksen ja lähettää kuitin, jos se on mahdollista.`,
     };
   }
-
   return { confirmed: true, minutesUntilPreferred };
 }
 

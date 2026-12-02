@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE, API_ORIGIN, deleteMenuItem, getAdminMenu, getLocalAiModels, saveMenuItem, resolveImageUrl, translateMenuText } from "../api.js";
-import { getBilingualMenuLines } from "../utils/bilingualMenuText.js";
+import { getBilingualMenuLines, isFinnishMenuText } from "../utils/bilingualMenuText.js";
 
 // Menu dashboard: provide the same item editing, availability, and removal actions as the full admin console.
 const emptyMenuItem = {
@@ -18,6 +18,33 @@ const emptyMenuItem = {
   short_information_fi: "",
 };
 const customCategoryOption = "__custom_occasion_category__";
+const categoryNamesFi = {
+  "All items": "Kaikki annokset",
+  "Breads & Rice": "Leivät ja riisi",
+  "Combo Meals": "Ateriat",
+  Curries: "Curry-annokset",
+  "Dewali Carnival Special": "Dewali-karnevaalin erikoiset",
+  "Fermented South Delights": "Etelä-Intian hapatetut herkut",
+  "Starters & Drinks": "Alkuruoat ja juomat",
+};
+const categoryDescriptions = {
+  "All items": "Koko ruokalista / Full menu",
+  "Breads & Rice": "Leivät, riisi ja lisukkeet / Breads, rice and sides",
+  "Combo Meals": "Valmiit ateriakokonaisuudet / Complete meal combinations",
+  Curries: "Kasviscurry-annokset / Vegetarian curry dishes",
+  "Dewali Carnival Special": "Juhlakauden annokset / Festival dishes",
+  "Fermented South Delights": "Etelä-Intian erikoisuudet / South Indian favourites",
+  "Starters & Drinks": "Alkuruoat ja juomat / Starters and drinks",
+};
+const categoryIcons = {
+  "All items": "✦",
+  "Breads & Rice": "▤",
+  "Combo Meals": "▣",
+  Curries: "✧",
+  "Dewali Carnival Special": "❋",
+  "Fermented South Delights": "◉",
+  "Starters & Drinks": "◈",
+};
 
 const allergenOptions = [
   ["A1", "Cereals containing gluten"],
@@ -36,7 +63,11 @@ const isItemAvailable = (item) => Boolean(Number(item.is_available));
 
 function splitBilingualValue(value) {
   const lines = getBilingualMenuLines(value);
-  return { english: lines[0] || "", finnish: lines[1] || "" };
+  if (lines.length > 1) return { finnish: lines[0], english: lines[1] };
+  const onlyLine = lines[0] || "";
+  return isFinnishMenuText(onlyLine)
+    ? { english: "", finnish: onlyLine }
+    : { english: onlyLine, finnish: "" };
 }
 
 function joinBilingualValue(english, finnish) {
@@ -63,7 +94,11 @@ export default function MenuManagement({ token }) {
   const [error, setError] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [message, setMessage] = useState("");
-  const [search, setSearch] = useState("");
+  const [openMenuGroup, setOpenMenuGroup] = useState("");
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [categoryFinnishLabels, setCategoryFinnishLabels] = useState(categoryNamesFi);
+  const [isRenamingCategory, setIsRenamingCategory] = useState(false);
+  const [categoryNameDraft, setCategoryNameDraft] = useState("");
   const [customCategoryName, setCustomCategoryName] = useState("");
   const [translationModel, setTranslationModel] = useState("");
   const [translationAvailable, setTranslationAvailable] = useState(null);
@@ -142,21 +177,18 @@ export default function MenuManagement({ token }) {
     return () => document.removeEventListener("pointerdown", closeAllergenPicker);
   }, []);
 
-  const filteredItems = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return items;
-    return items.filter((item) => [
-      item.item_name,
-      item.display_code,
-      item.main_category,
-      item.subcategory,
-      item.short_information,
-    ].some((value) => String(value || "").toLowerCase().includes(query)));
-  }, [items, search]);
-
   const mainCategories = useMemo(() => Array.from(new Set(
     items.map((item) => String(item.main_category || "").trim()).filter(Boolean)
   )).sort((first, second) => first.localeCompare(second)), [items]);
+
+  const menuGroups = useMemo(() => [
+    { name: "All items", items },
+    ...mainCategories.map((category) => ({
+      name: category,
+      items: items.filter((item) => String(item.main_category || "").trim() === category),
+    })),
+  ], [items, mainCategories]);
+  const activeMenuGroup = menuGroups.find((group) => group.name === openMenuGroup) || null;
 
   function resetForm() {
     cancelAllTranslations();
@@ -174,6 +206,7 @@ export default function MenuManagement({ token }) {
     const itemName = splitBilingualValue(item.item_name);
     const itemDescription = splitBilingualValue(item.short_information);
     setEditingId(item.item_id);
+    setIsEditorOpen(true);
     cancelAllTranslations();
     translationRequests.current = { name: translationRequests.current.name + 1, description: translationRequests.current.description + 1 };
     pendingTranslations.current = { name: "", description: "" };
@@ -363,6 +396,37 @@ export default function MenuManagement({ token }) {
     }
   }
 
+  async function renameCategory(event) {
+    event.preventDefault();
+    const oldName = activeMenuGroup?.name;
+    const newName = categoryNameDraft.trim();
+    if (!oldName || oldName === "All items" || !newName || newName === oldName) {
+      setIsRenamingCategory(false);
+      return;
+    }
+    const categoryItems = items.filter((item) => String(item.main_category || "").trim() === oldName);
+    setError("");
+    setMessage("");
+    try {
+      const renamedItems = await Promise.all(categoryItems.map((item) => saveMenuItem(token, { ...item, main_category: newName })));
+      const finnishName = categoryFinnishLabels[oldName] || oldName;
+      setItems((current) => current.map((item) => String(item.main_category || "").trim() === oldName
+        ? { ...item, main_category: newName }
+        : item));
+      setCategoryFinnishLabels((current) => {
+        const next = { ...current, [newName]: finnishName };
+        delete next[oldName];
+        return next;
+      });
+      setOpenMenuGroup(newName);
+      setIsRenamingCategory(false);
+      setMessage(`Category renamed to ${newName}. ${renamedItems.length} menu items updated.`);
+    } catch (renameError) {
+      await loadItems();
+      setError(renameError.message || "Could not rename this category.");
+    }
+  }
+
   async function removeItem(item) {
     if (!window.confirm(`Permanently delete "${item.item_name}" from the menu? This cannot be undone.`)) return;
     setError("");
@@ -407,14 +471,11 @@ export default function MenuManagement({ token }) {
 
   return (
     <div className="time-management menu-management">
-      <h2>Menu Management / Ruokalistan hallinta</h2>
-      <p>Add and manage menu dishes / Lisää ja hallitse ruokalistan annoksia.</p>
-
       {/* Menu editor: mirror the full admin console fields and save behavior. */}
-      <form id="menu-item-editor" className="panel editor-form" onSubmit={saveItem}>
+      {isEditorOpen && <form id="menu-item-editor" className="panel editor-form" onSubmit={saveItem}>
         <div className="panel-heading">
-          <h3>{editingId ? `Edit item #${editingId}` : "Add a menu item"}</h3>
-          {editingId && <button type="button" className="text-button" onClick={resetForm}>Cancel edit</button>}
+          <h3>{editingId ? `Edit item #${editingId}` : "Add New Menu Item"}</h3>
+          <button type="button" className="text-button" onClick={() => { resetForm(); setIsEditorOpen(false); }}>Sulje / Close</button>
         </div>
         <div className="form-grid">
           <label>Dish name — English *
@@ -481,54 +542,99 @@ export default function MenuManagement({ token }) {
         {uploadError && <p className="form-error">{uploadError}</p>}
         {message && <p className="form-success">{message}</p>}
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={saving || uploadingImage}>{uploadingImage ? "Uploading image…" : saving && (translationStatus.name.includes("shortly") || translationStatus.description.includes("shortly")) ? "Waiting for Finnish…" : saving ? "Saving…" : editingId ? "Save changes" : "Add item"}</button>
-          <button type="button" className="button button-outline" onClick={resetForm}>Clear form</button>
+          <button type="submit" className="button button-primary" disabled={saving || uploadingImage}>{uploadingImage ? "Ladataan kuvaa… / Uploading image…" : saving && (translationStatus.name.includes("shortly") || translationStatus.description.includes("shortly")) ? "Odotetaan suomennosta… / Waiting for Finnish…" : saving ? "Tallennetaan… / Saving…" : editingId ? "Tallenna muutokset / Save changes" : "Lisää annos / Add item"}</button>
+          <button type="button" className="button button-outline" onClick={resetForm}>Tyhjennä lomake / Clear form</button>
         </div>
-      </form>
+      </form>}
 
-      {/* Menu list: show current availability and provide the existing edit, hide/show, and delete actions. */}
-      <div className="panel-heading admin-list-heading">
+      {/* Menu list: choose a category to open its dishes. */}
+      {!isEditorOpen && <><div className="panel-heading admin-list-heading">
         <h3>Menu items <span className="count-pill">{items.length}</span></h3>
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search dishes or categories" aria-label="Search menu items" />
       </div>
-      {loading ? <p>Loading menu items...</p> : error && !items.length ? null : (
-        <div className="table-wrap">
-          <table className="admin-table">
-            <thead><tr><th>Dish</th><th>Category</th><th>Serving</th><th>Price</th><th>Visibility</th><th>Actions</th></tr></thead>
-            <tbody>
-              {filteredItems.map((item) => {
-                const available = isItemAvailable(item);
-                return <tr key={item.item_id}>
-                  <td>{(() => {
-                    const name = splitBilingualValue(item.item_name || "—");
-                    const description = splitBilingualValue(item.short_information);
-                    const allergenCodes = Array.isArray(item.allergen_codes) ? item.allergen_codes : String(item.allergen_codes || "").split(",").filter(Boolean);
-                    return <>
-                      <strong><span style={{ display: "block" }}>{name.english}{item.display_code ? ` (${item.display_code})` : ""}{allergenCodes.map((code) => ` (${code})`).join("")}</span>
-                        <span className="menu-finnish-line" style={{ display: "block" }}>{name.finnish || "Finnish name not added"}</span>
-                      </strong>
-                      {(description.english || description.finnish) && <small>
-                        {description.english && <span style={{ display: "block" }}>{description.english}</span>}
-                        <span className="menu-finnish-line" style={{ display: "block" }}>{description.finnish || "Finnish description not added"}</span>
-                      </small>}
-                    </>;
-                  })()}{item.image_url && <small>Food image added</small>}</td>
-                  <td>{item.main_category || "—"}<small>{item.subcategory || ""}</small></td>
-                  <td>{item.quantity_serving || "—"}</td>
-                  <td>€{Number(item.price_eur || 0).toFixed(2)}</td>
-                  <td><span className={`status ${available ? "status-on" : "status-off"}`}>{available ? "Visible" : "Hidden"}</span></td>
-                  <td><div className="row-actions">
-                    <button type="button" className="text-button" onClick={() => editItem(item)}>Edit</button>
-                    <button type="button" className="text-button" onClick={() => toggleVisibility(item)}>{available ? "Hide" : "Show"}</button>
-                    <button type="button" className="text-button danger-text" onClick={() => removeItem(item)}>Delete</button>
-                  </div></td>
-                </tr>;
-              })}
-              {!filteredItems.length && <tr><td colSpan="6">{items.length ? "No matching menu items." : "No menu items found."}</td></tr>}
-            </tbody>
-          </table>
+      <div className="menu-management-add-action">
+        <button type="button" className="button button-primary" onClick={() => {
+          resetForm();
+          setIsEditorOpen(true);
+          setError("");
+          setMessage("");
+          requestAnimationFrame(() => document.getElementById("menu-item-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        }}>+ Lisää uusi ruoka-annos / Add New Menu Item</button>
+      </div>
+      </>}
+      {!isEditorOpen && (loading ? <p>Loading menu items...</p> : error && !items.length ? null : (
+        <div className="menu-category-groups">
+          <div className="menu-category-tabs" role="group" aria-label="Menu item categories">
+            {menuGroups.map((group) => {
+              const isActive = activeMenuGroup?.name === group.name;
+              return <button
+                type="button"
+                aria-pressed={isActive}
+                className={isActive ? "menu-category-tab active" : "menu-category-tab"}
+                key={group.name}
+                onClick={() => {
+                  setOpenMenuGroup((current) => current === group.name ? "" : group.name);
+                }}
+              >
+                <span className="menu-category-icon" aria-hidden="true">{categoryIcons[group.name] || "✦"}</span>
+                <span className="menu-category-copy"><strong>{categoryFinnishLabels[group.name] || group.name} / {group.name}</strong><small>{categoryDescriptions[group.name] || "Ruokalistan annokset / Menu dishes"}</small></span>
+                <span className="menu-category-count"><strong>{group.items.length}</strong><small>annosta / items</small></span>
+                <span className="menu-category-arrow" aria-hidden="true">→</span>
+              </button>;
+            })}
+          </div>
+          {!activeMenuGroup && <div className="menu-category-empty"><strong>Choose a category to view menu items</strong><span>Select a category button above to open its list.</span></div>}
+          {activeMenuGroup && <section className="menu-category-panel">
+            {activeMenuGroup.name !== "All items" && <div className="menu-category-edit-row">
+              {isRenamingCategory ? <form className="menu-category-rename-form" onSubmit={renameCategory}>
+                <label>Category name / Kategorian nimi
+                  <input autoFocus value={categoryNameDraft} onChange={(event) => setCategoryNameDraft(event.target.value)} maxLength="100" required />
+                </label>
+                <button type="submit" className="button button-primary">Tallenna / Save category name</button>
+                <button type="button" className="button button-outline" onClick={() => setIsRenamingCategory(false)}>Peruuta / Cancel</button>
+              </form> : <button type="button" className="button button-outline" onClick={() => {
+                setCategoryNameDraft(activeMenuGroup.name);
+                setIsRenamingCategory(true);
+              }}>Muokkaa kategorian nimeä / Edit category name</button>}
+            </div>}
+            <div className="table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Dish</th><th>Category</th><th>Serving</th><th>Price</th><th>Visibility</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    {activeMenuGroup.items.map((item) => {
+                      const available = isItemAvailable(item);
+                      return <tr key={item.item_id}>
+                        <td>{(() => {
+                          const name = splitBilingualValue(item.item_name || "-");
+                          const description = splitBilingualValue(item.short_information);
+                          const allergenCodes = Array.isArray(item.allergen_codes) ? item.allergen_codes : String(item.allergen_codes || "").split(",").filter(Boolean);
+                          return <>
+                            <strong><span style={{ display: "block" }}>{name.english}{item.display_code ? ` (${item.display_code})` : ""}{allergenCodes.map((code) => ` (${code})`).join("")}</span>
+                              <span className="menu-finnish-line" style={{ display: "block" }}>{name.finnish || "Finnish name not added"}</span>
+                            </strong>
+                            {(description.english || description.finnish) && <small>
+                              {description.english && <span style={{ display: "block" }}>{description.english}</span>}
+                              <span className="menu-finnish-line" style={{ display: "block" }}>{description.finnish || "Finnish description not added"}</span>
+                            </small>}
+                          </>;
+                        })()}{item.image_url && <small>Food image added</small>}</td>
+                        <td>{item.main_category || "-"}<small>{item.subcategory || ""}</small></td>
+                        <td>{item.quantity_serving || "-"}</td>
+                        <td>€{Number(item.price_eur || 0).toFixed(2)}</td>
+                        <td><span className={`status ${available ? "status-on" : "status-off"}`}>{available ? "Visible" : "Hidden"}</span></td>
+                        <td><div className="row-actions">
+                          <button type="button" className="text-button" onClick={() => editItem(item)}>Edit</button>
+                          <button type="button" className="text-button" onClick={() => toggleVisibility(item)}>{available ? "Hide" : "Show"}</button>
+                          <button type="button" className="text-button danger-text" onClick={() => removeItem(item)}>Delete</button>
+                        </div></td>
+                      </tr>;
+                    })}
+                    {!activeMenuGroup.items.length && <tr><td colSpan="6">{items.length ? "No matching menu items." : "No menu items found."}</td></tr>}
+                  </tbody>
+                </table>
+            </div>
+          </section>}
         </div>
-      )}
+      ))}
     </div>
   );
 }

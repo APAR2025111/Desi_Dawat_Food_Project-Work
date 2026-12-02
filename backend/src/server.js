@@ -16,7 +16,7 @@ dotenv.config();
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
-import { randomInt } from "node:crypto";
+import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 
 // Let production hosts place uploads on durable storage outside an immutable release directory.
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads"));
@@ -80,9 +80,46 @@ const aboutMediaUpload = multer({
 export const app = express();
 const port = Number(process.env.PORT || 3001);
 const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
+const STRIPE_API_VERSION = "2026-09-30.endive";
 if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0) {
   throw new Error("TRUST_PROXY_HOPS must be a non-negative integer.");
 }
+
+export function getProductionConfigErrors(env = process.env) {
+  if (env.NODE_ENV !== "production") return [];
+  const errors = [];
+  const required = ["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "ADMIN_USERNAME", "ADMIN_PASSWORD", "JWT_SECRET", "FRONTEND_ORIGIN", "UPLOAD_DIR", "DOCUMENT_STORAGE_DIR", "GOOGLE_MAPS_API_KEY", "OPENROUTESERVICE_API_KEY"];
+  for (const key of required) {
+    if (!String(env[key] || "").trim()) errors.push(`${key} must be set`);
+  }
+  for (const key of ["GOOGLE_MAPS_API_KEY", "OPENROUTESERVICE_API_KEY"]) {
+    if (/replace|your[-_ ]?key|example/i.test(String(env[key] || ""))) errors.push(`${key} must be replaced with a real provider key`);
+  }
+  if (String(env.JWT_SECRET || "").length < 32) errors.push("JWT_SECRET must contain at least 32 characters");
+  if (env.ADMIN_PASSWORD && !/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(env.ADMIN_PASSWORD)) {
+    errors.push("ADMIN_PASSWORD must be a bcrypt hash in production");
+  }
+  const origins = String(env.FRONTEND_ORIGIN || "").split(",").map((value) => value.trim()).filter(Boolean);
+  for (const origin of origins) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol !== "https:" || parsed.origin !== origin) errors.push("FRONTEND_ORIGIN entries must be exact HTTPS origins without a trailing slash or path");
+    } catch {
+      errors.push("FRONTEND_ORIGIN must contain valid HTTPS origins");
+    }
+  }
+  for (const key of ["UPLOAD_DIR", "DOCUMENT_STORAGE_DIR"]) {
+    if (env[key] && !path.isAbsolute(env[key])) errors.push(`${key} must be an absolute persistent path`);
+  }
+  if (env.PORT && (!Number.isInteger(Number(env.PORT)) || Number(env.PORT) < 1 || Number(env.PORT) > 65535)) {
+    errors.push("PORT must be an integer between 1 and 65535");
+  }
+  if (Boolean(env.STRIPE_SECRET_KEY) !== Boolean(env.STRIPE_WEBHOOK_SECRET)) {
+    errors.push("STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET must be configured together");
+  }
+  return [...new Set(errors)];
+}
+
 app.set("trust proxy", trustProxyHops);
 const allowedOrigins = new Set(
   (process.env.FRONTEND_ORIGIN || "")
@@ -104,7 +141,7 @@ app.use(
       return callback(error);
     },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
     maxAge: 600,
   })
 );
@@ -115,7 +152,385 @@ app.use((_req, res, next) => {
   res.setHeader("X-Frame-Options", "DENY");
   next();
 });
+
+function verifyStripeSignature(rawBody, signatureHeader, secret) {
+  const parts = String(signatureHeader || "").split(",");
+  const timestamp = parts.find((part) => part.startsWith("t="))?.slice(2);
+  const signatures = parts.filter((part) => part.startsWith("v1=")).map((part) => part.slice(3));
+  if (!timestamp || !signatures.length || !/^\d+$/.test(timestamp)) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+
+  const expected = createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody.toString("utf8")}`)
+    .digest();
+  return signatures.some((signature) => {
+    if (!/^[a-f0-9]{64}$/i.test(signature)) return false;
+    const received = Buffer.from(signature, "hex");
+    return received.length === expected.length && timingSafeEqual(received, expected);
+  });
+}
+
+async function createStripeCheckoutSession({ orderId, totalAmount, orderType, accepted, origin, paymentMethod, customerEmail, customerName, customerPhone }) {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) {
+    const error = new Error("Online payments are not configured yet. Please choose another payment method.");
+    error.statusCode = 503;
+    error.code = "STRIPE_NOT_CONFIGURED";
+    throw error;
+  }
+  if (process.env.NODE_ENV !== "production" && !secretKey.startsWith("sk_test_")) {
+    const error = new Error("Local checkout only accepts a Stripe test key.");
+    error.statusCode = 503;
+    error.code = "STRIPE_TEST_KEY_REQUIRED";
+    throw error;
+  }
+
+  const frontendOrigin = origin && allowedOrigins.has(origin)
+    ? origin
+    : (allowedOrigins.values().next().value || "http://localhost:5173");
+  const successUrl = `${frontendOrigin}/order-confirmation?order=${orderId}&session_id={CHECKOUT_SESSION_ID}`;
+  const cancelUrl = `${frontendOrigin}/?payment=cancelled`;
+  const stripeMethodTypes = {
+    card: "card",
+    mobilepay: "mobilepay",
+    klarna: "klarna",
+    sepa_bank_transfer: "customer_balance",
+  };
+  const stripeMethodType = stripeMethodTypes[paymentMethod];
+  if (!stripeMethodType) {
+    const error = new Error("Choose one of the available online payment methods.");
+    error.statusCode = 400;
+    error.code = "STRIPE_PAYMENT_METHOD_INVALID";
+    throw error;
+  }
+
+  let stripeCustomerId = null;
+  if (paymentMethod === "sepa_bank_transfer") {
+    if (!customerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+      const error = new Error("Enter an email address to receive your bank transfer instructions.");
+      error.statusCode = 400;
+      error.code = "STRIPE_EMAIL_REQUIRED";
+      throw error;
+    }
+    const customerForm = new URLSearchParams({
+      email: customerEmail,
+      name: customerName,
+      phone: customerPhone,
+      "metadata[order_id]": String(orderId),
+    });
+    const customerResponse = await fetch("https://api.stripe.com/v1/customers", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Stripe-Version": STRIPE_API_VERSION,
+        "Idempotency-Key": `desi-dawat-customer-${orderId}`,
+      },
+      body: customerForm,
+      signal: AbortSignal.timeout(15000),
+    });
+    const stripeCustomer = await customerResponse.json().catch(() => ({}));
+    if (!customerResponse.ok || !stripeCustomer.id) {
+      console.error("Stripe Customer creation failed:", customerResponse.status, stripeCustomer.error?.code || "UNKNOWN");
+      const error = new Error("Stripe could not prepare bank transfer checkout. Please try another payment method.");
+      error.statusCode = 502;
+      error.code = "STRIPE_CHECKOUT_FAILED";
+      throw error;
+    }
+    stripeCustomerId = stripeCustomer.id;
+  }
+  const form = new URLSearchParams({
+    mode: "payment",
+    ui_mode: "hosted_page",
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    "line_items[0][price_data][currency]": "eur",
+    "line_items[0][price_data][product_data][name]": `Desi Dawat order #${orderId}`,
+    "line_items[0][price_data][product_data][description]": orderType === "delivery" ? "Home delivery order" : "Pickup order",
+    "line_items[0][price_data][unit_amount]": String(Math.round(Number(totalAmount) * 100)),
+    "line_items[0][quantity]": "1",
+    ...(customerEmail && !stripeCustomerId ? { customer_email: customerEmail } : {}),
+    ...(stripeCustomerId ? { customer: stripeCustomerId } : {}),
+    "metadata[order_id]": String(orderId),
+    "metadata[accepted]": accepted ? "true" : "false",
+    "metadata[selected_payment_method]": paymentMethod,
+    "payment_intent_data[metadata][order_id]": String(orderId),
+    "payment_intent_data[metadata][selected_payment_method]": paymentMethod,
+  });
+  form.set("allowed_payment_method_types[0]", stripeMethodType);
+  if (paymentMethod === "sepa_bank_transfer") {
+    form.set("payment_method_options[customer_balance][funding_type]", "bank_transfer");
+    form.set("payment_method_options[customer_balance][bank_transfer][type]", "eu_bank_transfer");
+    // Stripe localizes EU transfer instructions to a supported IBAN country; Finnish customers can send SEPA transfers to it.
+    form.set("payment_method_options[customer_balance][bank_transfer][eu_bank_transfer][country]", "DE");
+  }
+
+  let response;
+  try {
+    response = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Stripe-Version": STRIPE_API_VERSION,
+        "Idempotency-Key": `desi-dawat-checkout-${orderId}`,
+      },
+      body: form,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    const error = new Error("Stripe could not be reached. Please try again.");
+    error.statusCode = 502;
+    error.code = "STRIPE_CHECKOUT_FAILED";
+    throw error;
+  }
+
+  const session = await response.json().catch(() => ({}));
+  if (!response.ok || !session.id || !session.url) {
+    console.error("Stripe Checkout Session failed:", response.status, session.error?.code || "UNKNOWN", session.error?.param || "");
+    const methodUnavailable = session.error?.type === "invalid_request_error" || session.error?.code === "payment_method_type_unactivated";
+    const error = new Error(methodUnavailable
+      ? "Stripe could not start this payment method. Check that it is enabled for your Stripe test account, then try again."
+      : "Stripe could not start checkout. Please try again.");
+    error.statusCode = 502;
+    error.code = methodUnavailable ? "STRIPE_PAYMENT_METHOD_UNAVAILABLE" : "STRIPE_CHECKOUT_FAILED";
+    throw error;
+  }
+  return session;
+}
+
+async function retrieveStripeCheckoutSession(sessionId) {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) throw new Error("Stripe is not configured.");
+  const query = new URLSearchParams({ "expand[]": "payment_intent.payment_method" });
+  const response = await fetch(
+    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}?${query}`,
+    { headers: { Authorization: `Bearer ${secretKey}`, "Stripe-Version": STRIPE_API_VERSION }, signal: AbortSignal.timeout(15000) }
+  );
+  const session = await response.json().catch(() => ({}));
+  if (!response.ok || session.id !== sessionId) {
+    const error = new Error("Could not verify the Stripe checkout session.");
+    error.code = session.error?.code || "STRIPE_SESSION_LOOKUP_FAILED";
+    throw error;
+  }
+  return session;
+}
+
+function stripeCardDetails(session) {
+  const paymentIntent = session?.payment_intent && typeof session.payment_intent === "object"
+    ? session.payment_intent
+    : null;
+  const paymentMethod = paymentIntent?.payment_method && typeof paymentIntent.payment_method === "object"
+    ? paymentIntent.payment_method
+    : null;
+  const card = paymentMethod?.card;
+  const typeLabels = {
+    mobilepay: "MobilePay",
+    klarna: "Klarna",
+    customer_balance: "SEPA transfer",
+    sepa_bank_transfer: "SEPA transfer",
+  };
+  const brand = typeof card?.brand === "string"
+    ? card.brand.slice(0, 32)
+    : typeLabels[paymentMethod?.type] || typeLabels[session?.metadata?.selected_payment_method] || null;
+  const last4 = typeof card?.last4 === "string" && /^\d{4}$/.test(card.last4) ? card.last4 : null;
+  return { brand, last4 };
+}
+
+function stripePaymentIntentId(session) {
+  const paymentIntent = session?.payment_intent;
+  const id = typeof paymentIntent === "string" ? paymentIntent : paymentIntent?.id;
+  return typeof id === "string" && /^pi_[A-Za-z0-9]+$/.test(id) ? id : null;
+}
+
+export function stripeRefundStatus(refundedAmount, chargeAmount) {
+  const refunded = Number(refundedAmount);
+  const charged = Number(chargeAmount);
+  if (!Number.isFinite(refunded) || refunded <= 0 || !Number.isFinite(charged) || charged <= 0) return null;
+  return refunded >= charged ? "refunded" : "partially_refunded";
+}
+
+async function markStripeOrderPaid(orderId, session, details = stripeCardDetails(session)) {
+  const paymentIntentId = stripePaymentIntentId(session);
+  await pool.execute(
+    `UPDATE customer_orders
+     SET payment_status = IF(payment_status IN ('refunded', 'partially_refunded'), payment_status, 'paid'),
+         stripe_payment_intent_id = COALESCE(?, stripe_payment_intent_id),
+         stripe_card_brand = COALESCE(?, stripe_card_brand),
+         stripe_card_last4 = COALESCE(?, stripe_card_last4)
+     WHERE order_id = ? AND stripe_checkout_session_id = ?
+       AND payment_method = 'stripe' AND payment_status IN ('pending', 'paid')`,
+    [paymentIntentId, details.brand, details.last4, orderId, session.id]
+  );
+  if (paymentIntentId) {
+    const [refundRows] = await pool.execute(
+      "SELECT refunded_amount FROM stripe_charge_refunds WHERE stripe_payment_intent_id = ? LIMIT 1",
+      [paymentIntentId]
+    );
+    if (refundRows.length) {
+      await pool.execute(
+        `UPDATE customer_orders
+         SET refunded_amount = GREATEST(refunded_amount, ?),
+             payment_status = CASE WHEN GREATEST(refunded_amount, ?) >= total_amount THEN 'refunded' ELSE 'partially_refunded' END
+         WHERE order_id = ? AND stripe_payment_intent_id = ? AND payment_method = 'stripe'
+           AND payment_status IN ('paid', 'partially_refunded', 'refunded')`,
+        [Number(refundRows[0].refunded_amount), Number(refundRows[0].refunded_amount), orderId, paymentIntentId]
+      );
+    }
+  }
+}
+
+app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "100kb" }), async (req, res) => {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) return res.status(503).json({ error: "Stripe webhook is not configured." });
+  if (!Buffer.isBuffer(req.body) || !verifyStripeSignature(req.body, req.get("stripe-signature"), webhookSecret)) {
+    return res.status(400).json({ error: "Invalid Stripe signature." });
+  }
+
+  let event;
+  try {
+    event = JSON.parse(req.body.toString("utf8"));
+  } catch {
+    return res.status(400).json({ error: "Invalid Stripe event." });
+  }
+
+  const session = event.data?.object;
+  const orderId = Number(session?.metadata?.order_id);
+  if (event.type !== "charge.refunded" && (!Number.isInteger(orderId) || orderId < 1 || !session?.id)) {
+    return res.json({ received: true });
+  }
+
+  try {
+    if (["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type) && session.payment_status === "paid") {
+      let cardSession = session;
+      try {
+        cardSession = await retrieveStripeCheckoutSession(session.id);
+      } catch (lookupError) {
+        console.error("Stripe card details unavailable:", lookupError.code || "UNKNOWN");
+      }
+      await markStripeOrderPaid(orderId, session, stripeCardDetails(cardSession));
+    } else if (event.type === "checkout.session.expired") {
+      await pool.execute(
+        `UPDATE customer_orders SET payment_status = 'expired', order_status = 'cancelled'
+         WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe' AND payment_status = 'pending'`,
+        [orderId, session.id]
+      );
+    } else if (event.type === "checkout.session.async_payment_failed") {
+      await pool.execute(
+        `UPDATE customer_orders SET payment_status = 'failed', order_status = 'cancelled'
+         WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe' AND payment_status = 'pending'`,
+        [orderId, session.id]
+      );
+    } else if (event.type === "charge.refunded") {
+      const paymentIntentId = typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id;
+      const refundState = stripeRefundStatus(Number(session.amount_refunded) / 100, Number(session.amount) / 100);
+      if (paymentIntentId && refundState) {
+        const refundedAmount = Number((Number(session.amount_refunded) / 100).toFixed(2));
+        await pool.execute(
+          `INSERT INTO stripe_charge_refunds (stripe_payment_intent_id, refunded_amount, charge_amount)
+           VALUES (?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             refunded_amount = GREATEST(refunded_amount, VALUES(refunded_amount)),
+             charge_amount = VALUES(charge_amount)`,
+          [paymentIntentId, refundedAmount, Number((Number(session.amount) / 100).toFixed(2))]
+        );
+        await pool.execute(
+          `UPDATE customer_orders
+           SET refunded_amount = GREATEST(refunded_amount, ?),
+               payment_status = CASE
+                 WHEN GREATEST(refunded_amount, ?) >= total_amount THEN 'refunded'
+                 ELSE 'partially_refunded'
+               END
+           WHERE stripe_payment_intent_id = ? AND payment_method = 'stripe'
+             AND payment_status IN ('paid', 'partially_refunded', 'refunded')`,
+          [refundedAmount, refundedAmount, paymentIntentId]
+        );
+      }
+    }
+    return res.json({ received: true });
+  } catch (error) {
+    console.error("Stripe webhook update failed:", error.code || "UNKNOWN");
+    return res.status(500).json({ error: "Could not update the payment status." });
+  }
+});
+
 app.use(express.json({ limit: "100kb" }));
+
+// Verify a Checkout return with Stripe itself; never trust the browser's success URL alone.
+app.post("/api/stripe/checkout/verify", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const sessionId = String(req.body?.session_id || "").trim();
+  const orderId = Number(req.body?.order_id);
+  if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId) || !Number.isInteger(orderId) || orderId < 1) {
+    return res.status(400).json({ error: "Invalid Stripe checkout details." });
+  }
+  try {
+    const session = await retrieveStripeCheckoutSession(sessionId);
+    if (Number(session.metadata?.order_id) !== orderId || session.mode !== "payment") {
+      return res.status(404).json({ error: "The Stripe checkout session does not match this order." });
+    }
+    const [orders] = await pool.execute(
+      `SELECT order_id, payment_status, order_status
+       FROM customer_orders
+       WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe'
+       LIMIT 1`,
+      [orderId, sessionId]
+    );
+    if (!orders.length) return res.status(404).json({ error: "The Stripe checkout session does not match this order." });
+    if (session.payment_status === "paid") await markStripeOrderPaid(orderId, session);
+    const card = stripeCardDetails(session);
+    return res.json({
+      payment_status: session.payment_status === "paid" ? "paid" : orders[0].payment_status,
+      card_brand: card.brand,
+      card_last4: card.last4,
+      order_status: orders[0].order_status,
+    });
+  } catch (error) {
+    console.error("Stripe Checkout return verification failed:", error.code || "UNKNOWN");
+    return res.status(502).json({ error: "Could not verify the Stripe payment yet." });
+  }
+});
+
+// Reconcile pending Stripe sessions when an admin opens or refreshes the order report.
+app.post("/api/admin/orders/refresh-stripe-payments", requireAdmin, async (_req, res) => {
+  try {
+    const [pendingOrders] = await pool.query(
+      `SELECT order_id, stripe_checkout_session_id
+       FROM customer_orders
+       WHERE payment_method = 'stripe'
+         AND (payment_status = 'pending'
+           OR (payment_status = 'paid' AND (stripe_card_brand IS NULL OR stripe_card_last4 IS NULL)))
+         AND stripe_checkout_session_id IS NOT NULL
+       ORDER BY created_at DESC, order_id DESC
+       LIMIT 50`
+    );
+    let updated = 0;
+    for (const order of pendingOrders) {
+      try {
+        const session = await retrieveStripeCheckoutSession(order.stripe_checkout_session_id);
+        if (Number(session.metadata?.order_id) === Number(order.order_id) && session.payment_status === "paid") {
+          await markStripeOrderPaid(order.order_id, session);
+          updated += 1;
+        } else if (Number(session.metadata?.order_id) === Number(order.order_id) && session.status === "expired") {
+          await pool.execute(
+            `UPDATE customer_orders SET payment_status = 'expired', order_status = 'cancelled'
+             WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe' AND payment_status = 'pending'`,
+            [order.order_id, order.stripe_checkout_session_id]
+          );
+        }
+      } catch (lookupError) {
+        console.error("Pending Stripe session reconciliation failed:", lookupError.code || "UNKNOWN");
+      }
+    }
+    return res.json({ reconciled: updated });
+  } catch (error) {
+    console.error("Admin Stripe payment refresh failed:", error.code || "UNKNOWN");
+    return res.status(500).json({ error: "Could not refresh Stripe payment statuses." });
+  }
+});
+
 app.use("/uploads", express.static(uploadDir));
 app.use("/api/admin/documents", createDocumentRouter({
   pool,
@@ -383,6 +798,24 @@ app.get("/api/menu", async (_req, res) => {
   }
 });
 
+// Public allergen catalog: localized names and symbol assets for menu disclosures.
+app.get("/api/allergens", async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT code, name_fi, name_en, symbol_path
+       FROM menu_allergens
+       ORDER BY display_order, code`
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error("GET /api/allergens failed:", error.code || "UNKNOWN");
+    res.status(500).json({
+      error: "Could not load allergen information.",
+      code: "DATABASE_QUERY_FAILED",
+    });
+  }
+});
+
 // Admin login: throttle repeated attempts by source address for this API instance.
 const loginAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -469,6 +902,32 @@ app.post("/api/customer-auth/login", async (req, res) => {
   const password = typeof req.body?.password === "string" ? req.body.password : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !password || password.length > 128) {
     return res.status(401).json({ error: "Email or password is incorrect." });
+  }
+  const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
+  const turnstileToken = typeof req.body?.turnstileToken === "string" ? req.body.turnstileToken.trim() : "";
+  if (!turnstileSecret) {
+    return res.status(503).json({ error: "Login security check is not configured. Please contact the site administrator." });
+  }
+  if (!turnstileToken || turnstileToken.length > 2048) {
+    return res.status(400).json({ error: "Please complete the security check and try again." });
+  }
+  try {
+    const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        secret: turnstileSecret,
+        response: turnstileToken,
+        remoteip: req.ip,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const result = await verification.json();
+    if (!verification.ok || result.success !== true || result.action !== "customer_login") {
+      return res.status(400).json({ error: "Security check failed. Please complete it again." });
+    }
+  } catch {
+    return res.status(503).json({ error: "Could not verify the security check. Please try again." });
   }
   if (!process.env.JWT_SECRET) {
     return res.status(500).json({ error: "Customer sign-in is not configured." });
@@ -596,7 +1055,8 @@ app.get("/api/customer/orders", requireCustomer, async (req, res) => {
                FROM customer_orders AS earlier
                WHERE earlier.created_at < o.created_at
                   OR (earlier.created_at = o.created_at AND earlier.order_id <= o.order_id)) AS receipt_number,
-              o.created_at, o.order_type, o.order_status, o.total_amount
+              o.created_at, o.order_type, o.order_status, o.total_amount,
+              DATE_FORMAT(o.preferred_date, '%Y-%m-%d') AS preferred_date, o.preferred_time
        FROM customer_orders AS o
        JOIN customers AS c ON c.customer_id = o.customer_id AND c.is_registered = TRUE
        WHERE o.customer_id = ?
@@ -615,8 +1075,10 @@ app.get("/api/customer/orders/:id/receipt.pdf", requireCustomer, async (req, res
   if (!Number.isInteger(orderId) || orderId < 1) return res.status(400).send("Invalid order number.");
   try {
     const [orderRows] = await pool.execute(
-      `SELECT orders.order_id, orders.customer_name, orders.customer_phone, orders.order_type,
-              orders.delivery_address, orders.preferred_time, orders.customer_notes,
+      `SELECT orders.order_id, orders.customer_name, orders.customer_phone, orders.payment_method,
+              orders.payment_status, orders.stripe_card_brand, orders.stripe_card_last4, orders.order_type,
+              orders.delivery_address, DATE_FORMAT(orders.preferred_date, '%Y-%m-%d') AS preferred_date,
+              orders.preferred_time, orders.customer_notes,
               orders.delivery_charge, orders.discount_amount, orders.total_amount,
               orders.admin_remark, orders.order_status, orders.created_at
        FROM customer_orders AS orders
@@ -996,6 +1458,12 @@ function escapeReceiptHtml(value) {
   })[character]);
 }
 
+function formatReceiptPreferredDate(value) {
+  const date = String(value ?? "").slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : date;
+}
+
 function normalizeCustomerPhone(value) {
   return String(value ?? "").replace(/\D/g, "");
 }
@@ -1077,7 +1545,7 @@ export function buildCustomerReceiptHtml(order, items, receiptNumber) {
   const money = (amount) => Number(amount || 0).toFixed(2);
   const subtotal = Number(order.total_amount || 0) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0);
   const total = money(order.total_amount);
-  const deliveryPending = order.order_status === "pending" && String(order.customer_notes || "").includes("DELIVERY CHARGE PENDING MANUAL REVIEW");
+  const deliveryChargePending = order.order_type === "delivery" && String(order.customer_notes || "").includes("DELIVERY CHARGE PENDING MANUAL REVIEW");
   let logoImage = "";
   let mobilePayQr = "";
   try {
@@ -1096,7 +1564,8 @@ export function buildCustomerReceiptHtml(order, items, receiptNumber) {
   const address = order.delivery_address
     ? `<p><strong>Toimitusosoite / Delivery address:</strong><br>${escapeReceiptHtml(order.delivery_address)}</p>`
     : "";
-  const preferredTime = `<p><strong>Toivottu ${order.order_type === "delivery" ? "toimitusaika" : "noutoaika"} / Preferred ${order.order_type === "delivery" ? "delivery" : "pickup"} time:</strong><br>${escapeReceiptHtml(String(order.preferred_time || "—").slice(0, 5))}</p>`;
+  const preferredSchedule = `${order.preferred_date ? `${formatReceiptPreferredDate(order.preferred_date)} · ` : ""}${String(order.preferred_time || "-").slice(0, 5)}`;
+  const preferredTime = `<p><strong>Toivottu ${order.order_type === "delivery" ? "toimitusaika" : "noutoaika"} / Preferred ${order.order_type === "delivery" ? "delivery" : "pickup"} time:</strong><br>${escapeReceiptHtml(preferredSchedule)}</p>`;
   const customerNotes = String(order.customer_notes || "")
     .split(/\r?\n/)
     .filter((line) => !/^(DELIVERY CHARGE PENDING MANUAL REVIEW|ORDER REVIEW REQUIRED:)/.test(line.trim()))
@@ -1105,13 +1574,28 @@ export function buildCustomerReceiptHtml(order, items, receiptNumber) {
   const notes = customerNotes
     ? `<p><strong>Lisätiedot / Instructions:</strong><br>${escapeReceiptHtml(customerNotes)}</p>`
     : "";
-  const charge = deliveryPending ? "Vahvistetaan / Pending confirmation" : `€${money(order.delivery_charge)}`;
+  const charge = order.order_type !== "delivery"
+    ? "Ei sovellu / Not applicable"
+    : deliveryChargePending
+      ? "Soveltuvan mukaan (maksetaan toimituksen yhteydessä) / As applicable (pay at time of delivery)"
+      : `€${money(order.delivery_charge)} (sisältyy kokonaissummaan / included in total)`;
   const date = order.created_at ? new Date(order.created_at).toLocaleString("fi-FI", { timeZone: "Europe/Helsinki" }) : "—";
   const status = order.order_status === "confirmed" ? "Vahvistettu / Confirmed" : escapeReceiptHtml(order.order_status);
+  const paymentStatus = order.payment_method === "stripe"
+    ? order.payment_status === "refunded"
+      ? `Refunded €${money(order.refunded_amount)}`
+      : order.payment_status === "partially_refunded"
+        ? `Partially refunded €${money(order.refunded_amount)}`
+        : order.payment_status === "paid"
+      ? `Paid by ${escapeReceiptHtml(order.stripe_card_brand || "card")}${order.stripe_card_last4 ? ` ****${escapeReceiptHtml(order.stripe_card_last4)}` : ""}`
+      : order.payment_status === "failed" ? "Online payment failed"
+        : order.payment_status === "expired" ? "Online checkout expired" : "Awaiting online payment"
+    : order.payment_method === "iban_transfer" ? "Bank transfer"
+      : order.payment_method === "mobile_scan_pay" ? "MobilePay QR" : "Pay on delivery or pickup";
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desi Dawat Receipt #${escapeReceiptHtml(receiptNumber)}</title><style>
 *{box-sizing:border-box}body{font:11.5px/1.4 Arial,sans-serif;color:#202124;max-width:760px;margin:18px auto;padding:24px 30px;background:#fff;border:1px solid #c79b35;border-top:6px solid #c79b35}h1,h2{color:#202124}.title{padding:9px 11px;background:#fff7e9;border-left:4px solid #c79b35;color:#791d2a;font-weight:800}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}.details p{margin:4px 0;padding:6px 8px;background:#fcf8f2;border:1px solid #eee4d7;border-radius:4px;overflow-wrap:anywhere}.customer-note-box{height:48px;margin:8px 0;border:1px solid #9aa0a6;border-radius:3px;padding:5px 7px;color:#5f6368;font-size:10px}.customer-note-box span{background:#fff;padding-right:5px}table{width:100%;border-collapse:collapse;margin:12px 0;border:1px solid #ead8b8}th,td{text-align:left;padding:6px 7px;border-bottom:1px solid #eee4d7}thead{background:#791d2a;color:#fff}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.total{margin:10px 0;padding:10px 12px;text-align:right;font-size:19px;background:#fff3d9;border-left:5px solid #c79b35;color:#791d2a}.pending{padding:10px;background:#fff5df;border-left:4px solid #c79b35}.page-one{break-after:page;page-break-after:always}.payment-page{min-height:265mm;margin:0;padding:18mm;border:1px solid #c79b35;border-top:5px solid #c79b35;break-before:page;page-break-before:always}.payment-brand{text-align:center;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid #dadce0}.payment-brand h1{font:700 24px Georgia,serif;margin:0 0 6px}.payment-brand p{margin:3px 0;color:#5f6368}.payment-option{margin:14px 0;padding:12px;border:1px solid #dadce0;break-inside:avoid}.payment-option h2{margin:0 0 8px;font-size:18px}.payment-option p{margin:5px 0}.qr-row{display:flex;align-items:center;gap:14px}.qr-row img{width:128px;height:128px;object-fit:contain}.receipt-note{margin-top:16px;color:#791d2a;font-weight:600}@page{size:A4;margin:8mm}@media print{body{max-width:none;margin:0;padding:0;border:0;border-top:4px solid #c79b35}.page-one{min-height:270mm;break-after:page;page-break-after:always}.payment-page{min-height:270mm;break-before:page;page-break-before:always}.title,thead,.total,.payment-option{-webkit-print-color-adjust:exact;print-color-adjust:exact}table,.details,.total,header{break-inside:avoid}}
-</style>${letterheadStyles()}</head><body><section class="page-one">${renderLetterheadHtml({ logoSrc: logoImage || LETTERHEAD.logo })}<div class="title">TILAUSKUITTI / ORDER RECEIPT · #${escapeReceiptHtml(receiptNumber)}</div><section class="details"><p><strong>Päivämäärä / Date:</strong><br>${escapeReceiptHtml(date)}</p><p><strong>Asiakas / Customer:</strong><br>${escapeReceiptHtml(order.customer_name)}</p><p><strong>Puhelin / Phone:</strong><br>${escapeReceiptHtml(order.customer_phone)}</p><p><strong>Tilaustapa / Order type:</strong><br>${order.order_type === "delivery" ? "Kotiinkuljetus / Home delivery" : "Nouto / Takeaway"}</p>${address}${preferredTime}${notes}</section><div class="customer-note-box"><span>Asiakkaan huomio / Customer note:</span></div><h2>Tuotteet / Items</h2><table><thead><tr><th>Tuote / Item</th><th>Määrä / Qty</th><th>Hinta / Price</th><th>Yhteensä / Total</th></tr></thead><tbody>${itemRows}</tbody></table><p>Ruokien välisummaa / Food subtotal: <strong>€${money(subtotal)}</strong></p>${Number(order.discount_amount || 0) > 0 ? `<p>Alennus / Discount: −€${money(order.discount_amount)}</p>` : ""}<p>Kuljetusmaksu / Delivery charge: <strong>${charge}</strong></p><h2 class="total">YHTEENSÄ / TOTAL: €${total}</h2><p><strong>Tilauksen tila / Order status:</strong> ${status}</p><p>Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat!</p></section><section class="payment-page"><header class="payment-brand">${renderLetterheadHtml()}<p>Maksutavat / Payment Options</p><p>Kuitti / Receipt #${escapeReceiptHtml(receiptNumber)} · Maksettava / Amount due: €${total}</p></header><div class="payment-option"><h2>1. Käteinen toimituksen tai noudon yhteydessä / Pay on delivery or pickup</h2><p>Maksa €${total}, kun tilaus toimitetaan tai noudetaan.</p><p>Please pay €${total} when your order is delivered or collected.</p></div><div class="payment-option"><h2>2. Tilisiirto / Bank transfer</h2><p>Tilinomistaja / Account holder: Ruchi Srivastava · OP Bank, Finland</p><p>IBAN: FI6157445020094271</p><p>BIC/SWIFT: OKOYFIHH</p><p>Siirrä €${total}. / Please transfer €${total}.</p><p>Näytä maksuvahvistus noudon tai toimituksen yhteydessä. / Please show payment confirmation during delivery or pickup.</p></div><div class="payment-option"><h2>3. MobilePay QR</h2><div class="qr-row">${mobilePayQr ? `<img src="${mobilePayQr}" alt="MobilePay QR code">` : ""}<p>Skannaa ja maksa €${total}. Näytä maksuvahvistus noudon tai toimituksen yhteydessä.<br>Scan to pay €${total}. Please show payment confirmation during delivery or pickup.</p></div></div></section></body></html>`;
+</style>${letterheadStyles()}</head><body><section class="page-one">${renderLetterheadHtml({ logoSrc: logoImage || LETTERHEAD.logo })}<div class="title">TILAUSKUITTI / ORDER RECEIPT · #${escapeReceiptHtml(receiptNumber)}</div><section class="details"><p><strong>Päivämäärä / Date:</strong><br>${escapeReceiptHtml(date)}</p><p><strong>Asiakas / Customer:</strong><br>${escapeReceiptHtml(order.customer_name)}</p><p><strong>Puhelin / Phone:</strong><br>${escapeReceiptHtml(order.customer_phone)}</p><p><strong>Tilaustapa / Order type:</strong><br>${order.order_type === "delivery" ? "Kotiinkuljetus / Home delivery" : "Nouto / Takeaway"}</p>${address}${preferredTime}${notes}</section><div class="customer-note-box"><span>Asiakkaan huomio / Customer note:</span></div><h2>Tuotteet / Items</h2><table><thead><tr><th>Tuote / Item</th><th>Määrä / Qty</th><th>Hinta / Price</th><th>Yhteensä / Total</th></tr></thead><tbody>${itemRows}</tbody></table><p>Ruokien välisummaa / Food subtotal: <strong>€${money(subtotal)}</strong></p>${Number(order.discount_amount || 0) > 0 ? `<p>Alennus / Discount: −€${money(order.discount_amount)}</p>` : ""}<p>Kuljetusmaksu / Delivery charge: <strong>${charge}</strong></p><h2 class="total">YHTEENSÄ / TOTAL: €${total}</h2><p><strong>Payment / Maksutapa:</strong> ${paymentStatus}</p><p><strong>Tilauksen tila / Order status:</strong> ${status}</p><p>Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat!</p></section>${order.payment_method === "stripe" ? "" : `<section class="payment-page"><header class="payment-brand">${renderLetterheadHtml()}<p>Maksutavat / Payment Options</p><p>Kuitti / Receipt #${escapeReceiptHtml(receiptNumber)} · Maksettava / Amount due: €${total}</p></header><div class="payment-option"><h2>1. Käteinen toimituksen tai noudon yhteydessä / Pay on delivery or pickup</h2><p>Maksa €${total}, kun tilaus toimitetaan tai noudetaan.</p><p>Please pay €${total} when your order is delivered or collected.</p></div><div class="payment-option"><h2>2. Tilisiirto / Bank transfer</h2><p>Tilinomistaja / Account holder: Ruchi Srivastava · OP Bank, Finland</p><p>IBAN: FI6157445020094271</p><p>BIC/SWIFT: OKOYFIHH</p><p>Siirrä €${total}. / Please transfer €${total}.</p><p>Näytä maksuvahvistus noudon tai toimituksen yhteydessä. / Please show payment confirmation during delivery or pickup.</p></div><div class="payment-option"><h2>3. MobilePay QR</h2><div class="qr-row">${mobilePayQr ? `<img src="${mobilePayQr}" alt="MobilePay QR code">` : ""}<p>Skannaa ja maksa €${total}. Näytä maksuvahvistus noudon tai toimituksen yhteydessä.<br>Scan to pay €${total}. Please show payment confirmation during delivery or pickup.</p></div></div></section>`}</body></html>`;
 }
 
 export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePaymentPage = true, language = null, onePage = false } = {}) {
@@ -1149,6 +1633,7 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
       pending: "Vahvistetaan",
       total: "YHTEENSÄ",
       status: "Tilauksen tila",
+      payment: "Maksukuitti",
       confirmed: "Vahvistettu",
       thankYou: "Kiitos, kun tilasit Desi Dawatista!",
       brandTagline: LETTERHEAD.finnish,
@@ -1177,6 +1662,7 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
       pending: "Pending confirmation",
       total: "TOTAL",
       status: "Order status",
+      payment: "Payment Receipt",
       confirmed: "Confirmed",
       thankYou: "Thank you for ordering from Desi Dawat!",
       brandTagline: LETTERHEAD.english,
@@ -1188,7 +1674,10 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     const money = (amount) => Number(amount || 0).toFixed(2);
     const total = money(order.total_amount);
     const subtotal = Number(order.total_amount || 0) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0);
-    const deliveryPending = order.order_status === "pending" && String(order.customer_notes || "").includes("DELIVERY CHARGE PENDING MANUAL REVIEW");
+    const receiptTitle = labels?.title || (order.payment_method === "stripe" && order.payment_status === "paid"
+      ? "MAKSUKUITTI / PAYMENT RECEIPT"
+      : "TILAUSKUITTI / ORDER RECEIPT");
+    const deliveryChargePending = order.order_type === "delivery" && String(order.customer_notes || "").includes("DELIVERY CHARGE PENDING MANUAL REVIEW");
     const customerNotes = String(order.customer_notes || "").split(/\r?\n/)
       .filter((line) => !/^(DELIVERY CHARGE PENDING MANUAL REVIEW|ORDER REVIEW REQUIRED:)/.test(line.trim()))
       .join(" ").trim();
@@ -1218,23 +1707,40 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    // Keep the PDF brand stamp centered and consistent with the shared letterhead used by web prints.
-    const brandLogoSize = 50;
-    const logoX = (pageWidth - brandLogoSize) / 2;
-    if (fs.existsSync(logoPath)) doc.image(logoPath, logoX, 20, { width: brandLogoSize, height: brandLogoSize });
-    doc.font("Helvetica-Bold").fontSize(17).fillColor(maroon).text(LETTERHEAD.name, left, 73, { width: contentWidth, align: "center" });
+    // Match the shared menu/document letterhead: hours on the left, restaurant identity on the right.
+    doc.roundedRect(left, 20, contentWidth, 136, 6).lineWidth(1.5).strokeColor(gold).stroke();
+    doc.roundedRect(left + 8, 34, 220, 108, 6).fillAndStroke(cream, gold);
+    doc.font("Helvetica-Bold").fontSize(12).fillColor(maroon)
+      .text("Aukioloajat / Opening hours", left + 18, 48, { width: 200 });
+    LETTERHEAD.openingHours.forEach(({ days, hours }, index) => {
+      doc.font("Helvetica-Bold").fontSize(9).fillColor(ink)
+        .text(`${days}: ${hours}`, left + 18, 73 + index * 24, { width: 200 });
+    });
+
+    const brandLogoSize = 48;
+    const logoX = left + 244;
+    const brandTextX = logoX + brandLogoSize + 12;
+    if (fs.existsSync(logoPath)) doc.image(logoPath, logoX, 55, { width: brandLogoSize, height: brandLogoSize });
+    doc.font("Helvetica-Bold").fontSize(17).fillColor(maroon)
+      .text(LETTERHEAD.name, brandTextX, 39, { width: right - brandTextX });
     if (labels) {
-      doc.font("Helvetica-Bold").fontSize(10).fillColor(ink).text(labels.brandTagline, left, 96, { width: contentWidth, align: "center" });
+      doc.font("Helvetica-Bold").fontSize(9).fillColor(ink)
+        .text(labels.brandTagline, brandTextX, 63, { width: right - brandTextX });
     } else {
-      doc.font("Helvetica-Bold").fontSize(10).fillColor(ink).text(LETTERHEAD.finnish, left, 96, { width: contentWidth, align: "center" });
-      doc.font("Helvetica-Bold").fontSize(10).fillColor(ink).text(LETTERHEAD.english, left, 110, { width: contentWidth, align: "center" });
+      doc.font("Helvetica-Bold").fontSize(8).fillColor(ink)
+        .text(LETTERHEAD.finnish, brandTextX, 61, { width: right - brandTextX });
+      doc.font("Helvetica-Bold").fontSize(8).fillColor(ink)
+        .text(LETTERHEAD.english, brandTextX, 73, { width: right - brandTextX });
     }
-    doc.font("Helvetica").fontSize(9).fillColor(muted).text(LETTERHEAD.address, left, 126, { width: contentWidth, align: "center" });
-    doc.font("Helvetica").fontSize(9).fillColor(muted).text(`${finnish ? "Puh." : language === "en" ? "Tel." : "Puh. / Tel."} ${LETTERHEAD.phone}`, left, 139, { width: contentWidth, align: "center" });
-    doc.font("Helvetica").fontSize(9).fillColor(muted).text(`Email: ${LETTERHEAD.email}`, left, 152, { width: contentWidth, align: "center" });
+    doc.font("Helvetica").fontSize(7.5).fillColor(muted)
+      .text(LETTERHEAD.address, brandTextX, labels ? 77 : 85, { width: right - brandTextX });
+    doc.font("Helvetica").fontSize(7.5).fillColor(muted)
+      .text(`${finnish ? "Puh." : language === "en" ? "Tel." : "Puh. / Tel."} ${LETTERHEAD.phone}`, brandTextX, labels ? 89 : 97, { width: right - brandTextX });
+    doc.font("Helvetica").fontSize(7.5).fillColor(muted)
+      .text(`Email: ${LETTERHEAD.email}`, brandTextX, labels ? 101 : 109, { width: right - brandTextX });
     doc.moveTo(left, 168).lineTo(right, 168).lineWidth(1.5).strokeColor(gold).stroke();
     doc.roundedRect(left, 176, contentWidth, 28, 4).fill(maroon);
-    doc.font("Helvetica-Bold").fontSize(12).fillColor("#FFFFFF").text(`${labels?.title || "TILAUSKUITTI / ORDER RECEIPT"} · #${receiptNumber}`, left + 10, 184, { width: contentWidth - 20, align: "center" });
+    doc.font("Helvetica-Bold").fontSize(12).fillColor("#FFFFFF").text(`${receiptTitle} · #${receiptNumber}`, left + 10, 184, { width: contentWidth - 20, align: "center" });
 
     const date = order.created_at ? new Date(order.created_at).toLocaleString(finnish ? "fi-FI" : "en-FI", { timeZone: "Europe/Helsinki" }) : "—";
     const columnGap = 10;
@@ -1247,8 +1753,17 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     drawField(labels?.phone || "Puhelin / Phone", order.customer_phone, left + columnWidth + columnGap, y, columnWidth);
     y += fieldGap;
     drawField(labels?.type || "Tilaustyyppi / Order type", order.order_type === "delivery" ? (labels?.delivery || "Kotiinkuljetus / Home delivery") : (labels?.takeaway || "Nouto / Takeaway"), left, y, columnWidth);
-    drawField(labels ? (order.order_type === "delivery" ? labels.preferredDelivery : labels.preferredTakeaway) : `Toivottu ${order.order_type === "delivery" ? "toimitusaika" : "noutoaika"} / Preferred time`, String(order.preferred_time || "—").slice(0, 5), left + columnWidth + columnGap, y, columnWidth);
+    const preferredSchedule = `${order.preferred_date ? `${formatReceiptPreferredDate(order.preferred_date)} · ` : ""}${String(order.preferred_time || "-").slice(0, 5)}`;
+    drawField(labels ? (order.order_type === "delivery" ? labels.preferredDelivery : labels.preferredTakeaway) : `Toivottu ${order.order_type === "delivery" ? "toimitusaika" : "noutoaika"} / Preferred time`, preferredSchedule, left + columnWidth + columnGap, y, columnWidth);
     y += fieldGap;
+    if (order.payment_method === "stripe") {
+      const paymentText = order.payment_status === "paid"
+        ? `Paid by ${order.stripe_card_brand || "card"}${order.stripe_card_last4 ? ` ****${order.stripe_card_last4}` : ""}`
+        : order.payment_status === "expired" ? "Online checkout expired"
+          : order.payment_status === "failed" ? "Online payment failed" : "Awaiting online payment";
+      drawField(labels?.payment || "Payment Receipt", paymentText, left, y, contentWidth);
+      y += fieldGap;
+    }
     if (order.delivery_address) {
       drawField(labels?.address || "Toimitusosoite / Delivery address", order.delivery_address, left, y, contentWidth);
       y += fieldGap;
@@ -1274,7 +1789,8 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     printText(labels?.lineTotal || "Yhteensä / Total", left + 414, y + (onePage ? 5 : 7), 92, { height: 10, align: "right" });
     y += tableHeaderHeight;
     const compactRows = onePage && items.length > 20;
-    const reservedFooterHeight = onePage ? 105 + (Number(order.discount_amount || 0) > 0 ? 14 : 0) : 0;
+    const hasDeliveryNotice = order.order_type === "delivery";
+    const reservedFooterHeight = onePage ? (hasDeliveryNotice ? 205 : 105) + (Number(order.discount_amount || 0) > 0 ? 14 : 0) : 0;
     const availableRowsHeight = onePage ? Math.max(items.length * 5, doc.page.height - 55 - y - reservedFooterHeight) : Infinity;
     const itemNameWidth = 260;
     const preferredItemFontSize = onePage ? (compactRows ? 6.5 : 8) : items.length > 20 ? 7 : 8.5;
@@ -1318,20 +1834,54 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
       printText(`${labels?.discount || "Alennus / Discount"}: - €${money(order.discount_amount)}`, left, y, contentWidth, { height: 12, align: "right" });
       y += onePage ? 14 : 17;
     }
-    printText(`${labels?.deliveryCharge || "Kuljetusmaksu / Delivery charge"}: ${deliveryPending ? (labels?.pending || "Vahvistetaan / Pending") : `€${money(order.delivery_charge)}`}`, left, y, contentWidth, { height: 12, align: "right" });
-    y += onePage ? 14 : 18;
     const totalBoxHeight = onePage ? 25 : 30;
     doc.roundedRect(left, y, contentWidth, totalBoxHeight, 4).fill("#FFF0CC");
     doc.font("Helvetica-Bold").fontSize(onePage ? 12 : 14).fillColor(maroon).text(`${labels?.total || "YHTEENSÄ / TOTAL"}: €${total}`, left + 10, y + (onePage ? 6 : 7), { width: contentWidth - 20, align: "right" });
     y += onePage ? 31 : 39;
+    const deliveryFeeNote = order.order_type === "delivery"
+      ? deliveryChargePending
+        ? "As applicable (pay at time of delivery/pick-up)"
+        : `€${money(order.delivery_charge)} (included in total)`
+      : "Not applicable";
+    printText("Kuljetusmaksut / Delivery fees", left, y, 205, { height: 12 });
+    printText(deliveryFeeNote, left + 205, y, contentWidth - 205, { height: 12, align: "right" });
+    y += onePage ? 14 : 18;
     const statusText = labels
       ? (order.order_status === "pending" ? labels.pending : labels.confirmed)
       : "Vahvistettu / Confirmed";
     doc.font("Helvetica-Bold").fontSize(onePage ? 8 : 9).fillColor(maroon).text(`${labels?.status || "Tilauksen tila / Order status"}: ${statusText}`, left, y, { width: contentWidth });
     y += onePage ? 14 : 18;
+    if (hasDeliveryNotice) {
+      const noticeX = left;
+      const noticeY = y;
+      const noticeWidth = contentWidth;
+      const noticePadding = onePage ? 9 : 12;
+      const noticeFontSize = onePage ? 7.4 : 9;
+      const noticeTextWidth = noticeWidth - (noticePadding * 2);
+      const finnishNotice = "Vahvistettu toimitusaika voi vaihdella tilausjonon mukaan. Jos aika muuttuu, ilmoitamme siitä ennen ruoan valmistamista. Jos uusi aika ei sovi, voit peruuttaa tilauksesi ja saada täyden hyvityksen.";
+      const englishNotice = "The confirmed delivery time may vary depending on the order queue. If it changes, we’ll let you know before preparing your order. If the new time doesn’t suit you, you may cancel your order for a full refund.";
+      doc.font("Helvetica").fontSize(noticeFontSize);
+      const fiHeight = doc.heightOfString(finnishNotice, { width: noticeTextWidth, lineGap: 1 });
+      const enHeight = doc.heightOfString(englishNotice, { width: noticeTextWidth, lineGap: 1 });
+      const noticeHeight = noticePadding + 10 + 4 + fiHeight + 3 + enHeight + 5 + 10 + noticePadding;
+      doc.roundedRect(noticeX, noticeY, noticeWidth, noticeHeight, 5).fillAndStroke(cream, "#EAD8B8");
+      doc.rect(noticeX, noticeY + 4, 3, noticeHeight - 8).fill(gold);
+      doc.font("Helvetica-Bold").fontSize(onePage ? 7.5 : 9).fillColor(maroon)
+        .text("DELIVERY TIME & REFUND POLICY / TOIMITUSAIKA JA HYVITYS", noticeX + noticePadding, noticeY + noticePadding, { width: noticeTextWidth });
+      let noticeTextY = noticeY + noticePadding + 13;
+      doc.font("Helvetica").fontSize(noticeFontSize).fillColor(ink)
+        .text(finnishNotice, noticeX + noticePadding, noticeTextY, { width: noticeTextWidth, lineGap: 1 });
+      noticeTextY += fiHeight + 3;
+      doc.font("Helvetica").fontSize(noticeFontSize).fillColor(muted)
+        .text(englishNotice, noticeX + noticePadding, noticeTextY, { width: noticeTextWidth, lineGap: 1 });
+      noticeTextY += enHeight + 5;
+      doc.font("Helvetica-Bold").fontSize(onePage ? 7.2 : 8.5).fillColor(maroon)
+        .text(`Help / Apua: Call or WhatsApp ${LETTERHEAD.phone}`, noticeX + noticePadding, noticeTextY, { width: noticeTextWidth });
+      y = noticeY + noticeHeight + (onePage ? 8 : 12);
+    }
     doc.font("Helvetica-Bold").fontSize(onePage ? 8 : 9).fillColor(maroon).text(labels?.thankYou || "Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat!", left, Math.min(y, doc.page.height - 55), { width: contentWidth, align: "center" });
 
-    if (includePaymentPage) {
+    if (includePaymentPage && order.payment_method !== "stripe") {
     // Page 2 repeats the same centered letterhead stamp.
     doc.addPage({ size: "A4", margin: 40 });
     if (fs.existsSync(logoPath)) doc.image(logoPath, logoX, 20, { width: brandLogoSize, height: brandLogoSize });
@@ -1360,7 +1910,8 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     doc.font("Helvetica-Bold").fontSize(12).fillColor(maroon).text("3. MobilePay QR", left + 14, 498, { width: contentWidth - 28 });
     if (fs.existsSync(qrPath)) doc.image(qrPath, left + 18, 524, { fit: [264, 264] });
     doc.font("Helvetica").fontSize(10).fillColor(ink).text(`Skannaa ja maksa €${total}. Näytä maksuvahvistus noudon tai toimituksen yhteydessä.\n\nScan to pay €${total}. Please show payment confirmation during delivery or pickup.`, left + 220, 541, { width: contentWidth - 240, height: 100 });
-    doc.font("Helvetica").fontSize(9).fillColor(muted).text(`${LETTERHEAD.name} · ${LETTERHEAD.address} · ${LETTERHEAD.phone}`, left, 812, { width: contentWidth, align: "center" });
+    // Keep the footer above PDFKit's bottom margin; writing at 812 creates a blank overflow page.
+    doc.font("Helvetica").fontSize(9).fillColor(muted).text(`${LETTERHEAD.name} · ${LETTERHEAD.address} · ${LETTERHEAD.phone}`, left, 790, { width: contentWidth, align: "center" });
     }
 
     doc.end();
@@ -1376,7 +1927,11 @@ app.post("/api/orders", (req, res, next) => {
   customer_phone,
   order_type,
   payment_method,
+  stripe_payment_method,
+  customer_email,
   delivery_address,
+  save_delivery_address,
+  preferred_date,
   preferred_time,
   delivery_charge_manual_review,
   customer_notes,
@@ -1385,6 +1940,20 @@ app.post("/api/orders", (req, res, next) => {
   apply_surprise_reward_id,
   items,
 } = req.body || {};
+  // Keep already-open card-only checkout tabs compatible while the new method selector rolls out.
+  const selectedStripePaymentMethod = payment_method === "stripe" && !stripe_payment_method
+    ? "card"
+    : stripe_payment_method;
+  const helsinkiDateParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Helsinki", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const datePart = (type) => helsinkiDateParts.find((part) => part.type === type)?.value;
+  const effectivePreferredDate = preferred_date ?? `${datePart("year")}-${datePart("month")}-${datePart("day")}`;
+  const parsedPreferredDate = new Date(`${effectivePreferredDate}T00:00:00Z`);
+  const isValidPreferredDate = /^\d{4}-\d{2}-\d{2}$/.test(effectivePreferredDate)
+    && !Number.isNaN(parsedPreferredDate.getTime())
+    && parsedPreferredDate.toISOString().slice(0, 10) === effectivePreferredDate;
+  const todayInHelsinki = `${datePart("year")}-${datePart("month")}-${datePart("day")}`;
 
   if (apply_signup_offer === true && !req.customer) {
     return res.status(403).json({ error: "Sign in to use the sign-up offer." });
@@ -1398,6 +1967,9 @@ app.post("/api/orders", (req, res, next) => {
   if (apply_surprise_reward_id != null && (apply_signup_offer === true || apply_birthday_offer === true)) {
     return res.status(400).json({ error: "Use one customer offer per order." });
   }
+  if (save_delivery_address === true && (!req.customer || order_type !== "delivery")) {
+    return res.status(400).json({ error: "Sign in and choose delivery to save a delivery address." });
+  }
 
   const validName = typeof customer_name === "string" &&
     customer_name.trim().length >= 2 && customer_name.trim().length <= 120 &&
@@ -1408,6 +1980,7 @@ app.post("/api/orders", (req, res, next) => {
   if (
     !validName || !validPhone ||
     (delivery_address != null && (typeof delivery_address !== "string" || delivery_address.length > 500)) ||
+    typeof effectivePreferredDate !== "string" || !isValidPreferredDate || effectivePreferredDate < todayInHelsinki ||
     typeof preferred_time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(preferred_time) ||
     (customer_notes != null && (typeof customer_notes !== "string" || customer_notes.length > 1000)) ||
     !Array.isArray(items) || items.length === 0 || items.length > 50
@@ -1417,8 +1990,9 @@ app.post("/api/orders", (req, res, next) => {
 
   if (
     !["delivery", "takeaway"].includes(order_type) ||
-    // Payment options: allow delivery/pickup, bank transfer, and MobilePay QR.
-    !["mobile_scan_pay", "iban_transfer", "pay_on_delivery"].includes(payment_method) ||
+    // Keep pay on delivery separate; online methods are restricted to the four selected options.
+    !["mobile_scan_pay", "iban_transfer", "pay_on_delivery", "stripe"].includes(payment_method) ||
+    (payment_method === "stripe" && !["card", "mobilepay", "klarna", "sepa_bank_transfer"].includes(selectedStripePaymentMethod)) ||
     !Array.isArray(items) ||
     items.length === 0
   ) {
@@ -1433,6 +2007,34 @@ app.post("/api/orders", (req, res, next) => {
     });
   }
 
+  if (payment_method === "stripe" && !process.env.STRIPE_SECRET_KEY) {
+    return res.status(503).json({
+      code: "STRIPE_NOT_CONFIGURED",
+      message: "Online payments are not configured yet. Please choose another payment method.",
+    });
+  }
+  if (payment_method === "stripe" && process.env.NODE_ENV !== "production" && !process.env.STRIPE_SECRET_KEY.startsWith("sk_test_")) {
+    return res.status(503).json({
+      code: "STRIPE_TEST_KEY_REQUIRED",
+      message: "Local checkout only accepts a Stripe test key.",
+    });
+  }
+  if (payment_method === "stripe" && selectedStripePaymentMethod === "sepa_bank_transfer" &&
+      (typeof customer_email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer_email.trim()) || customer_email.length > 254)) {
+    return res.status(400).json({
+      code: "STRIPE_EMAIL_REQUIRED",
+      message: "Enter a valid email address to receive your bank transfer instructions.",
+    });
+  }
+
+  const idempotencyKey = payment_method === "stripe" ? String(req.get("Idempotency-Key") || "").trim() : "";
+  if (payment_method === "stripe" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    return res.status(400).json({ code: "IDEMPOTENCY_KEY_REQUIRED", message: "Refresh checkout and try your order again." });
+  }
+  const requestHash = idempotencyKey
+    ? createHash("sha256").update(JSON.stringify({ customer_id: req.customer?.customer_id || null, order: req.body })).digest("hex")
+    : null;
+
   let openingRows = [];
   try {
     [openingRows] = await pool.query(
@@ -1443,12 +2045,18 @@ app.post("/api/orders", (req, res, next) => {
   } catch (error) {
     console.error("Opening hours unavailable; saving the order for restaurant review:", error.code || "UNKNOWN");
   }
-  const acceptanceDecision = getPreferredOrderDecision(openingRows, preferred_time, new Date(), order_type);
+  const acceptanceDecision = getPreferredOrderDecision(openingRows, preferred_time, new Date(), order_type, effectivePreferredDate);
   let connection;
 
   try {
     connection = await pool.getConnection();
     await connection.beginTransaction();
+    if (idempotencyKey) {
+      await connection.execute(
+        "INSERT INTO stripe_checkout_idempotency (idempotency_key, request_hash, response_json) VALUES (?, ?, NULL)",
+        [idempotencyKey, requestHash]
+      );
+    }
 
     let customerId = null;
     let signupOfferAvailable = false;
@@ -1567,14 +2175,12 @@ app.post("/api/orders", (req, res, next) => {
 
     totalAmount = Number(totalAmount.toFixed(2));
     let deliveryCharge = 0;
-    let deliveryDistanceKm = null;
     let deliveryChargePendingManualReview =
       order_type === "delivery" && delivery_charge_manual_review === true;
     if (order_type === "delivery" && !deliveryChargePendingManualReview) {
       try {
         const quote = await calculateDesiDawatDeliveryQuote(delivery_address, totalAmount);
         deliveryCharge = quote.delivery_charge;
-        deliveryDistanceKm = quote.distance_km;
       } catch (quoteError) {
         if (!["DELIVERY_ROUTE_UNAVAILABLE", "DELIVERY_OUT_OF_AREA"].includes(quoteError.code)) throw quoteError;
         // Save the order for staff to verify the address and set its delivery fee before accepting it.
@@ -1620,8 +2226,8 @@ app.post("/api/orders", (req, res, next) => {
     const [orderResult] = await connection.execute(
       `INSERT INTO customer_orders
        (customer_id, customer_name, customer_phone, order_type, payment_method,
-        delivery_address, preferred_time, customer_notes, delivery_charge,
-        delivery_distance_km, discount_percent, discount_amount, total_amount, order_status)
+        delivery_address, preferred_date, preferred_time, customer_notes, delivery_charge,
+        discount_percent, discount_amount, total_amount, order_status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         customerId,
@@ -1630,14 +2236,14 @@ app.post("/api/orders", (req, res, next) => {
         order_type,
         payment_method,
         order_type === "delivery" ? delivery_address.trim() : null,
+        effectivePreferredDate,
         preferred_time,
         persistedCustomerNotes,
         deliveryCharge,
-        deliveryDistanceKm,
         discountPercent,
         discountAmount,
         totalAmount,
-        acceptanceDecision.confirmed ? "confirmed" : "pending",
+        "pending",
       ]
     );
 
@@ -1657,6 +2263,33 @@ app.post("/api/orders", (req, res, next) => {
           item.unit_price,
           item.line_total,
         ]
+      );
+    }
+
+    if (save_delivery_address === true) {
+      await connection.execute(
+        `UPDATE customers SET delivery_address = ?
+         WHERE customer_id = ? AND is_registered = TRUE`,
+        [delivery_address.trim(), customerId]
+      );
+    }
+
+    let stripeSession = null;
+    if (payment_method === "stripe") {
+      stripeSession = await createStripeCheckoutSession({
+        orderId,
+        totalAmount,
+        orderType: order_type,
+        accepted: acceptanceDecision.confirmed,
+        origin: req.get("origin"),
+        paymentMethod: selectedStripePaymentMethod,
+        customerEmail: typeof customer_email === "string" ? customer_email.trim().toLowerCase() : "",
+        customerName: customer_name.trim(),
+        customerPhone: customer_phone.trim(),
+      });
+      await connection.execute(
+        "UPDATE customer_orders SET stripe_checkout_session_id = ? WHERE order_id = ?",
+        [stripeSession.id, orderId]
       );
     }
 
@@ -1742,13 +2375,11 @@ app.post("/api/orders", (req, res, next) => {
           { expiresIn: "30d" }
         )
       : null;
-    await connection.commit();
-
     let receiptNumber = null;
     if (acceptanceDecision.confirmed) {
       // Match the Admin receipt number (position in its created-at ordered list).
       try {
-        const [receiptNumberRows] = await pool.execute(
+        const [receiptNumberRows] = await connection.execute(
           `SELECT COUNT(*) AS receipt_number
            FROM customer_orders AS candidate
            JOIN customer_orders AS target ON target.order_id = ?
@@ -1763,13 +2394,16 @@ app.post("/api/orders", (req, res, next) => {
       }
     }
 
-    return res.status(201).json({
-      message: acceptanceDecision.confirmed
-        ? "Your order has been placed and accepted. / Tilauksesi on tehty ja hyväksytty."
-        : "Your order request was received and is waiting for restaurant confirmation. / Tilauspyyntösi vastaanotettiin ja odottaa ravintolan vahvistusta.",
+    const responsePayload = {
+      message: payment_method === "stripe"
+        ? "Continue to Stripe to complete your payment."
+        : acceptanceDecision.confirmed
+          ? "Your order has been placed and accepted. / Tilauksesi on tehty ja hyväksytty."
+          : "Your order request was received and is waiting for restaurant confirmation. / Tilauspyyntösi vastaanotettiin ja odottaa ravintolan vahvistusta.",
       order_id: orderId,
+      accepted: Boolean(acceptanceDecision.confirmed),
       ...(acceptanceDecision.confirmed ? { receipt_number: receiptNumber, receipt_token: receiptToken } : {}),
-      order_status: acceptanceDecision.confirmed ? "confirmed" : "pending",
+      order_status: "pending",
       confirmation_reason: acceptanceDecision.confirmed ? null : acceptanceDecision.reason,
       food_subtotal: foodSubtotal,
       delivery_charge: deliveryCharge,
@@ -1777,17 +2411,50 @@ app.post("/api/orders", (req, res, next) => {
       earned_surprise_reward: earnedSurpriseReward,
       total_amount: totalAmount,
       delivery_charge_pending_manual_review: deliveryChargePendingManualReview,
-    });
+      ...(stripeSession ? { checkout_url: stripeSession.url, payment_status: "pending" } : {}),
+    };
+    if (idempotencyKey) {
+      await connection.execute(
+        "UPDATE stripe_checkout_idempotency SET response_json = ? WHERE idempotency_key = ?",
+        [JSON.stringify(responsePayload), idempotencyKey]
+      );
+    }
+    await connection.commit();
+    return res.status(201).json(responsePayload);
   } catch (error) {
     if (connection) {
       await connection.rollback();
     }
 
+    if (idempotencyKey && error.code === "ER_DUP_ENTRY") {
+      try {
+        const [storedRows] = await pool.execute(
+          "SELECT request_hash, response_json FROM stripe_checkout_idempotency WHERE idempotency_key = ? LIMIT 1",
+          [idempotencyKey]
+        );
+        if (storedRows.length) {
+          if (storedRows[0].request_hash !== requestHash) {
+            return res.status(409).json({ code: "IDEMPOTENCY_KEY_REUSED", message: "This checkout request was already used. Refresh checkout and try again." });
+          }
+          const storedResponse = typeof storedRows[0].response_json === "string"
+            ? JSON.parse(storedRows[0].response_json)
+            : storedRows[0].response_json;
+          if (storedResponse) return res.status(200).json(storedResponse);
+        }
+      } catch (replayError) {
+        console.error("Stripe order retry lookup failed:", replayError.code || "UNKNOWN");
+      }
+    }
     console.error("Order creation failed:", error.code || "ORDER_SAVE_FAILED");
 
+    const stripeSetupError = ["STRIPE_NOT_CONFIGURED", "STRIPE_TEST_KEY_REQUIRED", "STRIPE_CHECKOUT_FAILED", "STRIPE_PAYMENT_METHOD_UNAVAILABLE"].includes(error.code);
     return res.status(error.statusCode || 500).json({
-      message: error.statusCode && error.statusCode < 500 ? error.message : "Could not save the order. Please try again.",
-      code: error.statusCode && error.statusCode < 500 ? (error.code || "INVALID_ORDER") : "ORDER_SAVE_FAILED",
+      message: (error.statusCode && error.statusCode < 500) || stripeSetupError
+        ? error.message
+        : "Could not save the order. Please try again.",
+      code: (error.statusCode && error.statusCode < 500) || stripeSetupError
+        ? (error.code || "INVALID_ORDER")
+        : "ORDER_SAVE_FAILED",
     });
   } finally {
     connection?.release();
@@ -1811,7 +2478,9 @@ app.get("/api/orders/:id/receipt", async (req, res) => {
 
   try {
     const [orderRows] = await pool.execute(
-      `SELECT order_id, customer_name, customer_phone, order_type, delivery_address, preferred_time,
+      `SELECT order_id, customer_name, customer_phone, payment_method, payment_status,
+              stripe_card_brand, stripe_card_last4, refunded_amount, order_type, delivery_address,
+              DATE_FORMAT(preferred_date, '%Y-%m-%d') AS preferred_date, preferred_time,
               customer_notes, delivery_charge, discount_amount, total_amount,
               admin_remark,
               order_status, created_at
@@ -1833,7 +2502,10 @@ app.get("/api/orders/:id/receipt", async (req, res) => {
       [orderId]
     );
     const receiptNumber = Number(receiptNumberRows[0]?.receipt_number) || orderId;
-    const receiptPdf = await buildCustomerReceiptPdf(orderRows[0], itemRows, receiptNumber);
+    const receiptPdf = await buildCustomerReceiptPdf(orderRows[0], itemRows, receiptNumber, {
+      includePaymentPage: false,
+      onePage: true,
+    });
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename=desi-dawat-receipt-${receiptNumber}.pdf`);
     res.setHeader("Content-Length", receiptPdf.length);
@@ -1852,7 +2524,8 @@ app.get("/api/admin/orders/:id/receipt.pdf", requireAdmin, async (req, res) => {
   try {
     const [orderRows] = await pool.execute(
       `SELECT order_id, customer_name, customer_phone, payment_method, order_type, delivery_address,
-              preferred_time, customer_notes, delivery_charge, discount_percent, discount_amount,
+              payment_status, stripe_card_brand, stripe_card_last4, refunded_amount,
+              DATE_FORMAT(preferred_date, '%Y-%m-%d') AS preferred_date, preferred_time, customer_notes, delivery_charge, discount_percent, discount_amount,
               total_amount, admin_remark, order_status, created_at
        FROM customer_orders WHERE order_id = ? LIMIT 1`,
       [orderId]
@@ -1899,22 +2572,26 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
         o.payment_method,
         o.order_type,
         o.delivery_address,
+        DATE_FORMAT(o.preferred_date, '%Y-%m-%d') AS preferred_date,
         o.preferred_time,
         o.customer_notes,
         o.admin_remark,
         o.delivery_charge,
         o.discount_percent,
         o.discount_amount,
-        o.delivery_distance_km,
         o.total_amount,
+        o.payment_status,
+        o.stripe_card_brand,
+        o.stripe_card_last4,
+        o.refunded_amount,
         o.order_status,
         o.created_at
       FROM customer_orders AS o
       LEFT JOIN customers AS c ON c.customer_id = o.customer_id
-      ORDER BY o.created_at ASC, o.order_id ASC
+      ORDER BY o.created_at DESC, o.order_id DESC
     `);
 orders.forEach((order, index) => {
-  order.receipt_number = index + 1;
+  order.receipt_number = orders.length - index;
 });
 
     for (const order of orders) {
@@ -1968,6 +2645,7 @@ app.get("/api/admin/customers", requireAdmin, async (_req, res) => {
         c.delivery_address,
         c.is_archived,
         c.created_at,
+        COALESCE(registered_stats.first_order_at, guest_stats.first_order_at) AS first_order_at,
         COALESCE(registered_stats.order_count, 0) + COALESCE(guest_stats.order_count, 0) AS order_count,
         COALESCE(registered_stats.total_spent, 0) + COALESCE(guest_stats.total_spent, 0) AS total_spent,
         CASE
@@ -1978,7 +2656,8 @@ app.get("/api/admin/customers", requireAdmin, async (_req, res) => {
         END AS last_order_at
       FROM customers AS c
       LEFT JOIN (
-        SELECT customer_id, SUM(order_status <> 'cancelled') AS order_count,
+        SELECT customer_id, MIN(CASE WHEN order_status <> 'cancelled' THEN created_at ELSE NULL END) AS first_order_at,
+               SUM(order_status <> 'cancelled') AS order_count,
                SUM(CASE WHEN order_status <> 'cancelled' THEN total_amount ELSE 0 END) AS total_spent,
                MAX(CASE WHEN order_status <> 'cancelled' THEN created_at ELSE NULL END) AS last_order_at
         FROM customer_orders
@@ -1986,7 +2665,8 @@ app.get("/api/admin/customers", requireAdmin, async (_req, res) => {
         GROUP BY customer_id
       ) AS registered_stats ON registered_stats.customer_id = c.customer_id
       LEFT JOIN (
-        SELECT normalized_phone, SUM(order_status <> 'cancelled') AS order_count,
+        SELECT normalized_phone, MIN(CASE WHEN order_status <> 'cancelled' THEN created_at ELSE NULL END) AS first_order_at,
+               SUM(order_status <> 'cancelled') AS order_count,
                SUM(CASE WHEN order_status <> 'cancelled' THEN total_amount ELSE 0 END) AS total_spent,
                MAX(CASE WHEN order_status <> 'cancelled' THEN created_at ELSE NULL END) AS last_order_at
         FROM (
@@ -1999,6 +2679,13 @@ app.get("/api/admin/customers", requireAdmin, async (_req, res) => {
       ) AS guest_stats ON guest_stats.normalized_phone = c.phone_normalized
       ORDER BY c.is_archived ASC, c.customer_name ASC, c.customer_id ASC
     `);
+    const chronologicalCustomers = [...customers].sort((first, second) => {
+      const firstDate = Date.parse(first.first_order_at || first.created_at || "") || Number.MAX_SAFE_INTEGER;
+      const secondDate = Date.parse(second.first_order_at || second.created_at || "") || Number.MAX_SAFE_INTEGER;
+      return firstDate - secondDate || Number(first.customer_id) - Number(second.customer_id);
+    });
+    const customerNumbers = new Map(chronologicalCustomers.map((customer, index) => [Number(customer.customer_id), index + 1]));
+    customers.forEach((customer) => { customer.customer_number = customerNumbers.get(Number(customer.customer_id)); });
     return res.json(customers);
   } catch (error) {
     console.error("GET /api/admin/customers failed:", error.code || "UNKNOWN");
@@ -2072,6 +2759,61 @@ app.put("/api/admin/customers/:id/restore", requireAdmin, async (req, res) => {
   }
 });
 
+app.delete("/api/admin/customers/:id", requireAdmin, async (req, res) => {
+  const customerId = Number(req.params.id);
+  if (!Number.isInteger(customerId) || customerId < 1) return res.status(400).json({ error: "Invalid customer ID." });
+
+  let connection;
+  try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    const [customers] = await connection.execute(
+      "SELECT customer_id, is_archived FROM customers WHERE customer_id = ? FOR UPDATE",
+      [customerId]
+    );
+    if (!customers.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Customer not found." });
+    }
+    if (!Boolean(Number(customers[0].is_archived))) {
+      await connection.rollback();
+      return res.status(409).json({ error: "Archive this customer before permanently deleting the profile." });
+    }
+
+    const [orderRows] = await connection.execute(
+      "SELECT COUNT(*) AS count FROM customer_orders WHERE customer_id = ?",
+      [customerId]
+    );
+    const [rewardRows] = await connection.execute(
+      "SELECT COUNT(*) AS count FROM customer_surprise_rewards WHERE customer_id = ?",
+      [customerId]
+    );
+    if (Number(orderRows[0].count) > 0 || Number(rewardRows[0].count) > 0) {
+      await connection.rollback();
+      return res.status(409).json({ error: "This profile has order or reward history, so it cannot be permanently deleted. Keep it archived instead." });
+    }
+
+    await connection.execute(
+      "DELETE FROM customers WHERE customer_id = ? AND is_archived = TRUE",
+      [customerId]
+    );
+    await connection.commit();
+    return res.json({ message: "Archived customer profile permanently deleted.", customer_id: customerId });
+  } catch (error) {
+    if (connection) await connection.rollback();
+    console.error("DELETE /api/admin/customers/:id failed:", error.code || "UNKNOWN");
+    if (error.code === "ER_NO_SUCH_TABLE") {
+      return res.status(503).json({ error: "Customer reward tables are not set up yet; the profile was not deleted." });
+    }
+    if (error.code === "ER_ROW_IS_REFERENCED_2" || error.code === "ER_ROW_IS_REFERENCED") {
+      return res.status(409).json({ error: "This profile is still linked to other records and cannot be permanently deleted." });
+    }
+    return res.status(500).json({ error: "Could not delete the archived customer." });
+  } finally {
+    connection?.release();
+  }
+});
+
 /* Admin: update a customer's order status. */
 app.put(
   "/api/admin/orders/:id/status",
@@ -2079,11 +2821,8 @@ app.put(
   async (req, res) => {
     const allowedStatuses = [
       "pending",
-      "confirmed",
       "preparing",
-      "ready",
       "completed",
-      "cancelled",
     ];
 
     const orderId = Number(req.params.id);
@@ -2416,7 +3155,20 @@ app.delete(
 // Delivery-distance provider settings. Keep the public routing API key in the backend environment only.
 const DESI_DAWAT_DELIVERY_ORIGIN = "Lidl Pateniemi, Pateniementie, Oulu, Finland";
 const HEIGIT_API_BASE = "https://api.heigit.org";
+const GOOGLE_ROUTES_API_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
 let cachedDeliveryOriginCoordinates = null;
+let googleRouteFailures = 0;
+let googleRouteCircuitOpenUntil = 0;
+
+function qualifyFinnishDeliveryAddress(address) {
+  const withoutCountry = String(address || "").trim().replace(/,?\s*finland\s*$/i, "").trim();
+  const hasPostalCode = /\b\d{5}\b/.test(withoutCountry);
+  const hasOulu = /\boulu\b/i.test(withoutCountry);
+  const withDefaultCity = hasPostalCode || hasOulu
+    ? withoutCountry
+    : `${withoutCountry}, Oulu`;
+  return `${withDefaultCity}, Finland`;
+}
 
 async function geocodeDeliveryAddress(address, apiKey) {
   const search = new URL(`${HEIGIT_API_BASE}/pelias/v1/search`);
@@ -2451,34 +3203,11 @@ async function geocodeDeliveryAddress(address, apiKey) {
   return coordinates;
 }
 
-async function calculateDesiDawatDeliveryQuote(deliveryAddress, foodSubtotal) {
-  const apiKey = process.env.OPENROUTESERVICE_API_KEY;
-  if (!apiKey) {
-    const error = new Error("Delivery distance service is not configured. Please contact Desi Dawat.");
-    error.statusCode = 503;
-    error.code = "DELIVERY_ROUTE_UNAVAILABLE";
-    throw error;
-  }
-
-  const address = String(deliveryAddress || "").trim();
-  const subtotal = Number(foodSubtotal);
-  if (!address || !Number.isFinite(subtotal) || subtotal < 0) {
-    const error = new Error("A valid delivery address and food subtotal are required.");
-    error.statusCode = 400;
-    throw error;
-  }
-
+async function calculateOpenRouteServiceDistance(address, apiKey) {
   if (!cachedDeliveryOriginCoordinates) {
     cachedDeliveryOriginCoordinates = await geocodeDeliveryAddress(DESI_DAWAT_DELIVERY_ORIGIN, apiKey);
   }
-  // If a customer omits the city, retry address lookup in Oulu, where this restaurant delivers.
-  let destinationCoordinates;
-  try {
-    destinationCoordinates = await geocodeDeliveryAddress(`${address}, Finland`, apiKey);
-  } catch (lookupError) {
-    if (lookupError.statusCode !== 422 || /\boulu\b/i.test(address)) throw lookupError;
-    destinationCoordinates = await geocodeDeliveryAddress(`${address}, Oulu, Finland`, apiKey);
-  }
+  const destinationCoordinates = await geocodeDeliveryAddress(qualifyFinnishDeliveryAddress(address), apiKey);
   let response;
   try {
     response = await fetch(`${HEIGIT_API_BASE}/openrouteservice/v2/directions/driving-car`, {
@@ -2512,7 +3241,110 @@ async function calculateDesiDawatDeliveryQuote(deliveryAddress, foodSubtotal) {
     throw error;
   }
 
-  const distanceKm = Number((meters / 1000).toFixed(2));
+  return meters;
+}
+
+async function calculateGoogleRoutesDistance(address, apiKey) {
+  let response;
+  try {
+    response = await fetch(GOOGLE_ROUTES_API_URL, {
+      method: "POST",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "routes.distanceMeters",
+      },
+      body: JSON.stringify({
+        origin: { address: DESI_DAWAT_DELIVERY_ORIGIN },
+        destination: { address: qualifyFinnishDeliveryAddress(address) },
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_UNAWARE",
+        regionCode: "FI",
+        languageCode: "en",
+        units: "METRIC",
+      }),
+    });
+  } catch (networkError) {
+    const error = new Error("Google Routes API is temporarily unavailable.");
+    error.statusCode = 503;
+    error.code = "GOOGLE_ROUTE_UNAVAILABLE";
+    error.retryable = true;
+    throw error;
+  }
+
+  const result = await response.json().catch(() => ({}));
+  const meters = result?.routes?.[0]?.distanceMeters;
+  if (!response.ok || !Number.isFinite(meters)) {
+    const error = new Error("Google could not calculate a driving route for this address.");
+    error.statusCode = response.status >= 500 || response.status === 429 ? 503 : 422;
+    error.code = "GOOGLE_ROUTE_UNAVAILABLE";
+    error.retryable = response.status === 429 || response.status >= 500 || response.status === 401 || response.status === 403;
+    console.warn("Google Routes API request failed:", response.status, result?.error?.status || "No route returned");
+    throw error;
+  }
+
+  return meters;
+}
+
+export async function calculateDesiDawatDeliveryQuote(deliveryAddress, foodSubtotal) {
+  const googleApiKey = process.env.GOOGLE_MAPS_API_KEY;
+  const openRouteServiceApiKey = process.env.OPENROUTESERVICE_API_KEY;
+  const address = String(deliveryAddress || "").trim();
+  const subtotal = Number(foodSubtotal);
+  if (!address || !Number.isFinite(subtotal) || subtotal < 0) {
+    const error = new Error("A valid delivery address and food subtotal are required.");
+    error.statusCode = 400;
+    throw error;
+  }
+  if (!googleApiKey && !openRouteServiceApiKey) {
+    const error = new Error("Delivery distance service is not configured. Please contact Desi Dawat.");
+    error.statusCode = 503;
+    error.code = "DELIVERY_ROUTE_UNAVAILABLE";
+    throw error;
+  }
+
+  let meters;
+  let googleError = null;
+  if (googleApiKey && Date.now() >= googleRouteCircuitOpenUntil) {
+    try {
+      meters = await calculateGoogleRoutesDistance(address, googleApiKey);
+      googleRouteFailures = 0;
+      googleRouteCircuitOpenUntil = 0;
+    } catch (error) {
+      googleError = error;
+      if (error.retryable) {
+        googleRouteFailures += 1;
+        if (googleRouteFailures >= 2) {
+          googleRouteCircuitOpenUntil = Date.now() + 60_000;
+          googleRouteFailures = 0;
+        }
+      }
+      console.warn("Google route lookup failed; attempting openrouteservice fallback:", error.code || "UNKNOWN");
+    }
+  }
+
+  if (!Number.isFinite(meters) && openRouteServiceApiKey) {
+    try {
+      meters = await calculateOpenRouteServiceDistance(address, openRouteServiceApiKey);
+    } catch (fallbackError) {
+      if (googleError && (!fallbackError.statusCode || fallbackError.statusCode >= 500)) {
+        const error = new Error("Route calculation is temporarily unavailable. Please try again shortly.");
+        error.statusCode = 503;
+        error.code = "DELIVERY_ROUTE_UNAVAILABLE";
+        throw error;
+      }
+      throw fallbackError;
+    }
+  }
+
+  if (!Number.isFinite(meters)) {
+    const error = new Error("Route calculation is temporarily unavailable. Please try again shortly.");
+    error.statusCode = 503;
+    error.code = "DELIVERY_ROUTE_UNAVAILABLE";
+    throw error;
+  }
+
   // Keep the distance limit ahead of the €75 free-delivery rule: addresses beyond
   // 15 km are outside the standard delivery area, even for large orders.
   if (meters > 15000) {
@@ -2541,7 +3373,6 @@ async function calculateDesiDawatDeliveryQuote(deliveryAddress, foodSubtotal) {
   }
 
   return {
-    distance_km: distanceKm,
     delivery_charge: Number(deliveryCharge.toFixed(2)),
     food_subtotal: Number(subtotal.toFixed(2)),
     total_amount: Number((subtotal + deliveryCharge).toFixed(2)),
@@ -2691,7 +3522,7 @@ function withInventoryCategoryAlias(row) {
 app.get("/api/admin/inventory", requireAdmin, async (req, res) => {
   try {
     const [rows] = await pool.query(
-      "SELECT * FROM inventory_items ORDER BY item_id DESC"
+      "SELECT inventory_items.*, DATE_FORMAT(expiry_date, '%Y-%m-%d') AS expiry_date FROM inventory_items ORDER BY item_id DESC"
     );
     res.json(rows.map(withInventoryCategoryAlias));
   } catch (err) {
@@ -2811,6 +3642,10 @@ app.delete("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
 
 const currentFile = fileURLToPath(import.meta.url);
 if (process.argv[1] && path.resolve(process.argv[1]) === currentFile) {
+  const configErrors = getProductionConfigErrors();
+  if (configErrors.length) {
+    throw new Error(`Invalid production configuration:\n- ${configErrors.join("\n- ")}`);
+  }
   app.listen(port, "::", () => {
     console.log(`Desi Dawat API listening on port ${port}`);
   });

@@ -35,6 +35,31 @@ export default function CustomerAccountPage() {
   );
 }
 
+export function CustomerProfile() {
+  const { customer } = useCustomerAccount();
+  const details = [
+    ["Customer ID", customer.customer_id],
+    ["Name", customer.customer_name],
+    ["Email", customer.email],
+    ["Phone", customer.customer_phone],
+    ["Delivery address", customer.delivery_address],
+  ];
+
+  return (
+    <section className="customer-profile-details" aria-labelledby="customer-profile-title">
+      <h2 id="customer-profile-title">Profile details</h2>
+      <dl>
+        {details.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value || "Not provided"}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function CustomerOffers() {
   const { customer, sessionError, token } = useCustomerAccount();
   const signupPercent = customer.signup_discount_percent;

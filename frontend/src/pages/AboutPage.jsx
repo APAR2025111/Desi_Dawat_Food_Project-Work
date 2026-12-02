@@ -17,7 +17,7 @@ export default function AboutPage() {
     <section className="about-page">
       <header className="about-heading">
         <span className="eyebrow">DESI DAWAT · OULU</span>
-        <h1>{about?.title || "About Desi Dawat"}</h1>
+        <h1>Tietoa Desi Dawatista / {about?.title || "About Desi Dawat"}</h1>
         <p>Perinteinen intialainen perhekeittiö · Oulu</p>
         <p>Traditional Indian Family Kitchen · Oulu</p>
       </header>

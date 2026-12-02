@@ -68,10 +68,32 @@ export default function MyOrdersPage() {
         <ul className="customer-order-list">
           {orders.map((order) => (
             <li key={order.order_id}>
-              <h3>Receipt #{order.receipt_number || order.order_id}</h3>
-              <p><time dateTime={order.created_at}>{orderDate.format(new Date(order.created_at))}</time></p>
-              <p>{order.order_type === "delivery" ? "Delivery" : "Takeaway"} · <span className="customer-order-status">{order.order_status}</span></p>
-              <p>Total {euro.format(Number(order.total_amount))}</p>
+              <div className="customer-order-heading">
+                <h3>Receipt #{order.receipt_number || order.order_id}</h3>
+                <span className={`customer-order-status status-${String(order.order_status || "unknown").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
+                  {order.order_status}
+                </span>
+              </div>
+              <dl className="customer-order-details">
+                <div>
+                  <dt>Ordered</dt>
+                  <dd><time dateTime={order.created_at}>{orderDate.format(new Date(order.created_at))}</time></dd>
+                </div>
+                <div>
+                  <dt>Order type</dt>
+                  <dd>{order.order_type === "delivery" ? "Delivery" : "Takeaway"}</dd>
+                </div>
+                {(order.preferred_date || order.preferred_time) && (
+                  <div>
+                    <dt>Requested for</dt>
+                    <dd>{order.preferred_date || "-"}{order.preferred_time ? ` at ${String(order.preferred_time).slice(0, 5)}` : ""}</dd>
+                  </div>
+                )}
+                <div className="customer-order-total">
+                  <dt>Total</dt>
+                  <dd>{euro.format(Number(order.total_amount))}</dd>
+                </div>
+              </dl>
               <div className="order-receipt-actions">
                 <button className="button button-secondary" type="button" disabled={receiptAction?.orderId === Number(order.order_id)} onClick={() => handleReceipt(order)}>
                   {receiptAction?.orderId === Number(order.order_id) ? "Preparing PDF…" : "Download one-page receipt PDF"}

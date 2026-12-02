@@ -58,8 +58,8 @@ test("at 12:43, begins at 13:00 and continues in 30-minute increments", () => {
   assert.deepEqual(getAvailableOrderTimeSlots(noonHours, new Date("2025-01-06T10:43:00Z")), ["13:00", "13:30", "14:00"]);
 });
 
-test("confirms a preferred time inside today's hours with at least 45 minutes' notice, regardless of when the order is placed", () => {
-  const decision = getPreferredOrderDecision(weeklyHours, "19:00", new Date("2025-01-06T13:00:00Z"));
+test("confirms a preferred pickup time on the half-hour schedule with at least 45 minutes' notice", () => {
+  const decision = getPreferredOrderDecision(weeklyHours, "20:00", new Date("2025-01-06T13:00:00Z"));
   assert.equal(decision.confirmed, true);
 });
 
@@ -71,18 +71,18 @@ test("requires restaurant confirmation when the preferred time is less than 45 m
 });
 
 test("confirms when the preferred time is exactly 45 minutes away", () => {
-  const decision = getPreferredOrderDecision(weeklyHours, "19:45", new Date("2025-01-06T17:00:00Z"));
+  const decision = getPreferredOrderDecision(weeklyHours, "20:00", new Date("2025-01-06T17:15:00Z"));
   assert.equal(decision.confirmed, true);
 });
 
 test("does not confirm when seconds make the notice period shorter than 45 minutes", () => {
-  const decision = getPreferredOrderDecision(weeklyHours, "19:45", new Date("2025-01-06T17:00:30Z"));
+  const decision = getPreferredOrderDecision(weeklyHours, "20:00", new Date("2025-01-06T17:15:30Z"));
   assert.equal(decision.confirmed, false);
   assert.equal(decision.code, "PREFERRED_TIME_TOO_SOON");
 });
 
 test("requires restaurant confirmation for a preferred time outside the configured hours", () => {
-  const decision = getPreferredOrderDecision(weeklyHours, "22:00", new Date("2025-01-06T17:00:00Z"));
+  const decision = getPreferredOrderDecision(weeklyHours, "22:30", new Date("2025-01-06T17:00:00Z"));
   assert.equal(decision.confirmed, false);
   assert.equal(decision.code, "PREFERRED_TIME_OUTSIDE_HOURS");
   assert.match(decision.reason, /outside today's opening hours/);
