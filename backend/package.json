@@ -9,7 +9,10 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test src/server.test.js src/openingHours.test.js"
+    "test": "node --test src/server.test.js src/openingHours.test.js",
+    "db:migrate": "node ../database/migrate.js",
+    "db:preflight": "node ../database/migrate.js preflight",
+    "db:backup-local": "node ../database/backup-local.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
