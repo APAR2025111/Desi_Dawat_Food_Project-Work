@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import { LETTERHEAD } from "../../../shared/letterhead.js";
+import { LETTERHEAD } from "../letterhead.js";
 
 const PAGE_WIDTH = 210;
 const PAGE_HEIGHT = 297;
