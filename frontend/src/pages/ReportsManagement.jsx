@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE, deleteOrder, getAdminCustomers, getAdminMenu, getAdminOrders, refreshStripeOrderPayments, submitOrder, updateAdminOrderReceipt, updateDeliveryCharge, updateOrderDiscount, updateOrderRemark, updateOrderStatus } from "../api.js";
 import { buildReceiptPaymentDetails } from "../utils/receiptPayment.js";
 import { getCustomerNoteForReceipt } from "../utils/orderNotes.js";
-import { renderLetterheadHtml, letterheadStyles } from "../../../shared/letterhead.js";
+import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 import { downloadReceiptFirstPageImage } from "../utils/receiptImage.js";
 
 // Reports dashboard: provide date/status-filtered order summaries and printable customer receipts.

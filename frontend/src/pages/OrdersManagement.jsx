@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { deleteOrder, getAdminOrders, updateDeliveryCharge, updateOrderDiscount, updateOrderStatus, updateOrderRemark } from "../api.js";
 import { buildReceiptPaymentDetails } from "../utils/receiptPayment.js";
-import { renderLetterheadHtml, letterheadStyles } from "../../../shared/letterhead.js";
+import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 import CustomerManagement from "./CustomerManagement.jsx";
 import { getCustomerNoteForOrderPanel } from "../utils/orderNotes.js";
 import { downloadReceiptFirstPageImage } from "../utils/receiptImage.js";

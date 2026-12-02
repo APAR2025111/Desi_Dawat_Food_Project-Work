@@ -10,7 +10,7 @@ import {
   updateBusinessDocument,
   uploadBusinessDocument,
 } from "../api.js";
-import { LETTERHEAD } from "../../../shared/letterhead.js";
+import { LETTERHEAD } from "../letterhead.js";
 import { downloadBusinessDocumentPdf } from "../utils/businessDocumentPdf.js";
 
 const emptyUpload = { title: "", document_type: "", notes: "" };

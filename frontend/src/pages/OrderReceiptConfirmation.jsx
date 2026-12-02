@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE, verifyStripeCheckoutSession } from "../api.js";
-import { renderLetterheadHtml, letterheadStyles } from "../../../shared/letterhead.js";
+import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 
 const euro = new Intl.NumberFormat("fi-FI", { style: "currency", currency: "EUR" });
 
