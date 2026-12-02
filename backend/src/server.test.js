@@ -195,7 +195,8 @@ test("Stripe Checkout success, delayed failure, and expiry update the matching o
     });
     assert.deepEqual([paid.status, failed.status, expired.status], [200, 200, 200]);
     assert.match(updates[0].sql, /stripe_payment_intent_id = COALESCE/);
-    assert.deepEqual(updates[0].params, ["true", "pi_lifecycle", "visa", "4242", 42, "cs_test_lifecycle"]);
+    assert.doesNotMatch(updates[0].sql, /order_status\s*=/i, "successful payment does not replace the restaurant's order workflow status");
+    assert.deepEqual(updates[0].params, ["pi_lifecycle", "visa", "4242", 42, "cs_test_lifecycle"]);
     assert.match(updates[2].sql, /payment_status = 'failed'/);
     assert.deepEqual(updates[2].params, [43, "cs_test_failed"]);
     assert.match(updates[3].sql, /payment_status = 'expired'/);

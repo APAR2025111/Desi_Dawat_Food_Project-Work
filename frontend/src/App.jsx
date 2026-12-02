@@ -1,23 +1,27 @@
 
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import MenuPage from "./pages/MenuPage.jsx";
-import OrderConfirmation from "./pages/OrderReceiptConfirmation.jsx";
-import AdminPage from "./pages/AdminPage.jsx";
-import AdminDashboard from "./pages/AdminDashboard.jsx";
-import AdminSectionPage from "./pages/AdminSectionPage.jsx";
-// Admin authentication: keep sign-in public and wrap every admin screen in the shared session guard.
-import AdminRoute from "./AdminRoute.jsx";
-import AdminLoginPage from "./pages/AdminLoginPage.jsx";
-import AboutPage from "./pages/AboutPage.jsx";
-import AboutManagementPage from "./pages/AboutManagementPage.jsx";
-import FlyerManagement from "./pages/FlyerManagement.jsx";
-import OrderNowPage from "./pages/OrderNowPage.jsx";
-import WhatsAppOrderFormPage from "./pages/WhatsAppOrderFormPage.jsx";
-import MyOrdersPage from "./pages/MyOrdersPage.jsx";
-import CustomerAccountPage, { CustomerOffers, CustomerProfile, MemberRewards } from "./pages/CustomerAccountPage.jsx";
 import { CustomerAccountProvider, useCustomerAccount } from "./CustomerAccount.jsx";
 import { LETTERHEAD } from "./letterhead.js";
+// Admin authentication: keep sign-in public and wrap every admin screen in the shared session guard.
+import AdminRoute from "./AdminRoute.jsx";
+
+const MenuPage = lazy(() => import("./pages/MenuPage.jsx"));
+const OrderConfirmation = lazy(() => import("./pages/OrderReceiptConfirmation.jsx"));
+const AdminPage = lazy(() => import("./pages/AdminPage.jsx"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard.jsx"));
+const AdminSectionPage = lazy(() => import("./pages/AdminSectionPage.jsx"));
+const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage.jsx"));
+const AboutPage = lazy(() => import("./pages/AboutPage.jsx"));
+const AboutManagementPage = lazy(() => import("./pages/AboutManagementPage.jsx"));
+const FlyerManagement = lazy(() => import("./pages/FlyerManagement.jsx"));
+const OrderNowPage = lazy(() => import("./pages/OrderNowPage.jsx"));
+const WhatsAppOrderFormPage = lazy(() => import("./pages/WhatsAppOrderFormPage.jsx"));
+const MyOrdersPage = lazy(() => import("./pages/MyOrdersPage.jsx"));
+const CustomerAccountPage = lazy(() => import("./pages/CustomerAccountPage.jsx"));
+const CustomerOffers = lazy(() => import("./pages/CustomerAccountPage.jsx").then((module) => ({ default: module.CustomerOffers })));
+const CustomerProfile = lazy(() => import("./pages/CustomerAccountPage.jsx").then((module) => ({ default: module.CustomerProfile })));
+const MemberRewards = lazy(() => import("./pages/CustomerAccountPage.jsx").then((module) => ({ default: module.MemberRewards })));
 
 function Header() {
   const { customer, signOut } = useCustomerAccount();
@@ -41,8 +45,8 @@ function Header() {
         <span className="brand-text">
           <strong>Desi Dawat</strong>
           <small>
-            <span>Perinteinen intialainen perhekeitti├╢ ┬╖ Oulu</span>
-            <span>Traditional Indian Family Kitchen ┬╖ Oulu</span>
+            <span>Perinteinen intialainen perhekeittiö · Oulu</span>
+            <span>Traditional Indian Family Kitchen · Oulu</span>
           </small>
         </span>
       </Link>
@@ -54,7 +58,7 @@ function Header() {
 
         {!customer && (
           <NavLink to="/order-now">
-            Rekister├╢itynyt asiakas / Registered User
+            Rekisteröitynyt asiakas / Registered User
           </NavLink>
         )}
 
@@ -84,6 +88,7 @@ function Storefront() {
       <Header />
 
       <main>
+        <Suspense fallback={<p className="notice" role="status">Loading page… / Ladataan sivua…</p>}>
         <Routes>
           <Route
             path="/"
@@ -137,6 +142,7 @@ function Storefront() {
             }
           />
         </Routes>
+        </Suspense>
       </main>
 
       <footer className="site-footer">
@@ -146,10 +152,10 @@ function Storefront() {
               <img src={LETTERHEAD.logo} alt="" />
               <span>{LETTERHEAD.name}</span>
             </Link>
-            <p>Perinteinen intialainen perhekeitti├╢ Oulussa.</p>
+            <p>Perinteinen intialainen perhekeittiö Oulussa.</p>
             <p>Traditional Indian family kitchen in Oulu.</p>
             <p className="site-footer-business-details">
-              Myyj├ñ / Seller: Ruchi Srivastava<br />
+              Myyjä / Seller: Ruchi Srivastava<br />
               Y-tunnus / Business ID: 3642889-3
             </p>
           </section>
@@ -157,32 +163,32 @@ function Storefront() {
           <nav className="site-footer-column" aria-label="Tutustu / Explore">
             <h2>Tutustu / Explore</h2>
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">Ruokalista / Menu card</Link>
-            <Link to="/about">Meist├ñ / About us</Link>
+            <Link to="/about">Meistä / About us</Link>
             <Link to="/#allergens">Allergeeniopas / Allergen guide</Link>
           </nav>
 
           <section className="site-footer-column" aria-label="Yhteystiedot / Contact Desi Dawat">
             <h2>Yhteystiedot / Contact</h2>
             <a href={`tel:${LETTERHEAD.phone.replaceAll(" ", "")}`}>Soita / Call {LETTERHEAD.phone}</a>
-            <a href={`mailto:${LETTERHEAD.email}`}>S├ñhk├╢posti / Email: {LETTERHEAD.email}</a>
+            <a href={`mailto:${LETTERHEAD.email}`}>Sähköposti / Email: {LETTERHEAD.email}</a>
             <p>{LETTERHEAD.address}, Suomi / Finland</p>
           </section>
 
           <section className="site-footer-order">
             <h2>Tilaa nyt / Ready to order?</h2>
-            <p>Ota yhteytt├ñ WhatsAppilla noutoa tai kotiinkuljetusta varten. / Contact us on WhatsApp for pickup or home delivery.</p>
+            <p>Ota yhteyttä WhatsAppilla noutoa tai kotiinkuljetusta varten. / Contact us on WhatsApp for pickup or home delivery.</p>
             <Link className="site-footer-order-link" to="/order-form">
               <svg className="whatsapp-brand-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
                 <path fill="currentColor" d="M16 2.5A13.4 13.4 0 0 0 4.45 22.7L2.6 29.45l6.92-1.81A13.4 13.4 0 1 0 16 2.5Zm0 24.3a10.8 10.8 0 0 1-5.5-1.5l-.4-.24-4.1 1.07 1.1-4-.27-.42A10.85 10.85 0 1 1 16 26.8Zm5.95-8.13c-.33-.17-1.93-.95-2.23-1.06-.3-.11-.51-.17-.72.17-.22.33-.83 1.05-1.01 1.27-.19.22-.37.25-.7.08-.33-.17-1.39-.51-2.65-1.62-.98-.87-1.63-1.94-1.82-2.27-.19-.33-.02-.51.14-.68.15-.15.33-.39.5-.58.16-.2.22-.33.33-.55.11-.22.06-.42-.03-.59-.08-.17-.72-1.74-.99-2.39-.26-.63-.53-.54-.72-.55h-.62c-.22 0-.58.08-.88.42-.3.33-1.16 1.13-1.16 2.76 0 1.63 1.19 3.2 1.35 3.42.17.22 2.34 3.58 5.67 5.02.79.34 1.41.55 1.89.7.79.25 1.51.21 2.08.13.63-.1 1.93-.79 2.2-1.55.28-.77.28-1.43.2-1.57-.08-.14-.3-.22-.63-.39Z"/>
               </svg>
               <span>Tilaa WhatsAppilla / Order on WhatsApp</span>
-              <span className="site-footer-order-arrow" aria-hidden="true">Γåù</span>
+              <span className="site-footer-order-arrow" aria-hidden="true">↗</span>
             </Link>
           </section>
         </div>
         <div className="site-footer-bottom">
-          <span>┬⌐ {new Date().getFullYear()} Desi Dawat. Kaikki oikeudet pid├ñtet├ñ├ñn / All rights reserved.</span>
-          <span>Kasvisintialainen keitti├╢ ┬╖ Oulu, Suomi / Vegetarian Indian Kitchen ┬╖ Oulu, Finland</span>
+          <span>© {new Date().getFullYear()} Desi Dawat. Kaikki oikeudet pidätetään / All rights reserved.</span>
+          <span>Kasvisintialainen keittiö · Oulu, Suomi / Vegetarian Indian Kitchen · Oulu, Finland</span>
         </div>
       </footer>
     </div>
