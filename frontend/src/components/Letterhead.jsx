@@ -1,5 +1,5 @@
 import React from "react";
-import { LETTERHEAD } from "../../../shared/letterhead.js";
+import { LETTERHEAD } from "../letterhead.js";
 
 export default function Letterhead({ className = "desi-letterhead", logoSrc = LETTERHEAD.logo }) {
   return (
