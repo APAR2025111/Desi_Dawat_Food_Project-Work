@@ -54,10 +54,20 @@ FROM (
     SELECT 'customer_orders', 'total_amount' UNION ALL
     SELECT 'customer_orders', 'payment_status' UNION ALL
     SELECT 'customer_orders', 'stripe_checkout_session_id' UNION ALL
+    SELECT 'customer_orders', 'stripe_payment_intent_id' UNION ALL
+    SELECT 'customer_orders', 'refunded_amount' UNION ALL
     SELECT 'customer_orders', 'stripe_card_brand' UNION ALL
     SELECT 'customer_orders', 'stripe_card_last4' UNION ALL
     SELECT 'customer_orders', 'order_status' UNION ALL
     SELECT 'customer_orders', 'created_at' UNION ALL
+    SELECT 'stripe_checkout_idempotency', 'idempotency_key' UNION ALL
+    SELECT 'stripe_checkout_idempotency', 'request_hash' UNION ALL
+    SELECT 'stripe_checkout_idempotency', 'response_json' UNION ALL
+    SELECT 'stripe_checkout_idempotency', 'created_at' UNION ALL
+    SELECT 'stripe_charge_refunds', 'stripe_payment_intent_id' UNION ALL
+    SELECT 'stripe_charge_refunds', 'refunded_amount' UNION ALL
+    SELECT 'stripe_charge_refunds', 'charge_amount' UNION ALL
+    SELECT 'stripe_charge_refunds', 'updated_at' UNION ALL
     SELECT 'customer_order_items', 'order_item_id' UNION ALL
     SELECT 'customer_order_items', 'order_id' UNION ALL
     SELECT 'customer_order_items', 'item_id' UNION ALL
@@ -140,8 +150,10 @@ SELECT required.table_name, required.index_name,
 FROM (
     SELECT 'customers' AS table_name, 'uq_customers_phone_normalized' AS index_name UNION ALL
     SELECT 'customers', 'uq_customers_login_email' UNION ALL
+    SELECT 'menu_items', 'uq_menu_items_display_code' UNION ALL
     SELECT 'customer_orders', 'idx_customer_orders_customer_id' UNION ALL
-    SELECT 'customer_orders', 'uq_customer_orders_stripe_session'
+    SELECT 'customer_orders', 'uq_customer_orders_stripe_session' UNION ALL
+    SELECT 'customer_orders', 'uq_customer_orders_stripe_payment_intent'
 ) AS required
 LEFT JOIN information_schema.statistics AS actual
   ON actual.table_schema = DATABASE()
@@ -149,3 +161,15 @@ LEFT JOIN information_schema.statistics AS actual
  AND actual.index_name = required.index_name
 GROUP BY required.table_name, required.index_name, actual.index_name
 ORDER BY required.table_name, required.index_name;
+
+-- Stripe lifecycle tables introduced by migration 025.
+SELECT required.table_name,
+       CASE WHEN actual.table_name IS NULL THEN 'MISSING' ELSE 'OK' END AS status
+FROM (
+    SELECT 'stripe_checkout_idempotency' AS table_name UNION ALL
+    SELECT 'stripe_charge_refunds'
+) AS required
+LEFT JOIN information_schema.tables AS actual
+  ON actual.table_schema = DATABASE()
+ AND actual.table_name = required.table_name
+ORDER BY required.table_name;
