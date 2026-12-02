@@ -1,6 +1,16 @@
 -- Add stable, editable customer-facing codes to menu items.
-ALTER TABLE menu_items
-  ADD COLUMN display_code VARCHAR(24) NULL AFTER item_id;
+SET @has_display_code := (
+  SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE()
+    AND table_name = 'menu_items'
+    AND column_name = 'display_code'
+);
+SET @sql := IF(@has_display_code = 0,
+  'ALTER TABLE menu_items ADD COLUMN display_code VARCHAR(24) NULL AFTER item_id',
+  'SELECT 1');
+PREPARE migration_stmt FROM @sql;
+EXECUTE migration_stmt;
+DEALLOCATE PREPARE migration_stmt;
 
 -- Retain the printed numbers from the existing Desi Dawat menu card.
 UPDATE menu_items
@@ -32,6 +42,13 @@ SET display_code = CASE LOWER(TRIM(item_name))
 END;
 
 -- Randomly assign unique numbers from 24 upward to items not numbered on the printed menu.
+-- Start after the highest existing numeric code so a partial rerun cannot collide.
+SET @next_menu_item_number := (
+  SELECT COALESCE(MAX(CAST(display_code AS UNSIGNED)), 23)
+  FROM menu_items
+  WHERE display_code REGEXP '^[0-9]+$'
+);
+
 WITH pending_codes AS (
   SELECT item_id, ROW_NUMBER() OVER (ORDER BY RAND()) AS random_number
   FROM menu_items
@@ -39,8 +56,19 @@ WITH pending_codes AS (
 )
 UPDATE menu_items AS target
 JOIN pending_codes ON pending_codes.item_id = target.item_id
-SET target.display_code = CAST(23 + pending_codes.random_number AS CHAR);
+SET target.display_code = CAST(@next_menu_item_number + pending_codes.random_number AS CHAR);
 
-ALTER TABLE menu_items
-  MODIFY COLUMN display_code VARCHAR(24) NOT NULL,
-  ADD UNIQUE KEY uq_menu_items_display_code (display_code);
+ALTER TABLE menu_items MODIFY COLUMN display_code VARCHAR(24) NOT NULL;
+
+SET @has_display_code_unique_key := (
+  SELECT COUNT(*) FROM information_schema.statistics
+  WHERE table_schema = DATABASE()
+    AND table_name = 'menu_items'
+    AND index_name = 'uq_menu_items_display_code'
+);
+SET @sql := IF(@has_display_code_unique_key = 0,
+  'ALTER TABLE menu_items ADD UNIQUE KEY uq_menu_items_display_code (display_code)',
+  'SELECT 1');
+PREPARE migration_stmt FROM @sql;
+EXECUTE migration_stmt;
+DEALLOCATE PREPARE migration_stmt;
