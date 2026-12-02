@@ -17,7 +17,7 @@ import WhatsAppOrderFormPage from "./pages/WhatsAppOrderFormPage.jsx";
 import MyOrdersPage from "./pages/MyOrdersPage.jsx";
 import CustomerAccountPage, { CustomerOffers, CustomerProfile, MemberRewards } from "./pages/CustomerAccountPage.jsx";
 import { CustomerAccountProvider, useCustomerAccount } from "./CustomerAccount.jsx";
-import { LETTERHEAD } from "../../shared/letterhead.js";
+import { LETTERHEAD } from "./letterhead.js";
 
 function Header() {
   const { customer, signOut } = useCustomerAccount();
@@ -41,8 +41,8 @@ function Header() {
         <span className="brand-text">
           <strong>Desi Dawat</strong>
           <small>
-            <span>Perinteinen intialainen perhekeittiö · Oulu</span>
-            <span>Traditional Indian Family Kitchen · Oulu</span>
+            <span>Perinteinen intialainen perhekeitti├╢ ┬╖ Oulu</span>
+            <span>Traditional Indian Family Kitchen ┬╖ Oulu</span>
           </small>
         </span>
       </Link>
@@ -54,7 +54,7 @@ function Header() {
 
         {!customer && (
           <NavLink to="/order-now">
-            Rekisteröitynyt asiakas / Registered User
+            Rekister├╢itynyt asiakas / Registered User
           </NavLink>
         )}
 
@@ -146,10 +146,10 @@ function Storefront() {
               <img src={LETTERHEAD.logo} alt="" />
               <span>{LETTERHEAD.name}</span>
             </Link>
-            <p>Perinteinen intialainen perhekeittiö Oulussa.</p>
+            <p>Perinteinen intialainen perhekeitti├╢ Oulussa.</p>
             <p>Traditional Indian family kitchen in Oulu.</p>
             <p className="site-footer-business-details">
-              Myyjä / Seller: Ruchi Srivastava<br />
+              Myyj├ñ / Seller: Ruchi Srivastava<br />
               Y-tunnus / Business ID: 3642889-3
             </p>
           </section>
@@ -157,32 +157,32 @@ function Storefront() {
           <nav className="site-footer-column" aria-label="Tutustu / Explore">
             <h2>Tutustu / Explore</h2>
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">Ruokalista / Menu card</Link>
-            <Link to="/about">Meistä / About us</Link>
+            <Link to="/about">Meist├ñ / About us</Link>
             <Link to="/#allergens">Allergeeniopas / Allergen guide</Link>
           </nav>
 
           <section className="site-footer-column" aria-label="Yhteystiedot / Contact Desi Dawat">
             <h2>Yhteystiedot / Contact</h2>
             <a href={`tel:${LETTERHEAD.phone.replaceAll(" ", "")}`}>Soita / Call {LETTERHEAD.phone}</a>
-            <a href={`mailto:${LETTERHEAD.email}`}>Sähköposti / Email: {LETTERHEAD.email}</a>
+            <a href={`mailto:${LETTERHEAD.email}`}>S├ñhk├╢posti / Email: {LETTERHEAD.email}</a>
             <p>{LETTERHEAD.address}, Suomi / Finland</p>
           </section>
 
           <section className="site-footer-order">
             <h2>Tilaa nyt / Ready to order?</h2>
-            <p>Ota yhteyttä WhatsAppilla noutoa tai kotiinkuljetusta varten. / Contact us on WhatsApp for pickup or home delivery.</p>
+            <p>Ota yhteytt├ñ WhatsAppilla noutoa tai kotiinkuljetusta varten. / Contact us on WhatsApp for pickup or home delivery.</p>
             <Link className="site-footer-order-link" to="/order-form">
               <svg className="whatsapp-brand-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
                 <path fill="currentColor" d="M16 2.5A13.4 13.4 0 0 0 4.45 22.7L2.6 29.45l6.92-1.81A13.4 13.4 0 1 0 16 2.5Zm0 24.3a10.8 10.8 0 0 1-5.5-1.5l-.4-.24-4.1 1.07 1.1-4-.27-.42A10.85 10.85 0 1 1 16 26.8Zm5.95-8.13c-.33-.17-1.93-.95-2.23-1.06-.3-.11-.51-.17-.72.17-.22.33-.83 1.05-1.01 1.27-.19.22-.37.25-.7.08-.33-.17-1.39-.51-2.65-1.62-.98-.87-1.63-1.94-1.82-2.27-.19-.33-.02-.51.14-.68.15-.15.33-.39.5-.58.16-.2.22-.33.33-.55.11-.22.06-.42-.03-.59-.08-.17-.72-1.74-.99-2.39-.26-.63-.53-.54-.72-.55h-.62c-.22 0-.58.08-.88.42-.3.33-1.16 1.13-1.16 2.76 0 1.63 1.19 3.2 1.35 3.42.17.22 2.34 3.58 5.67 5.02.79.34 1.41.55 1.89.7.79.25 1.51.21 2.08.13.63-.1 1.93-.79 2.2-1.55.28-.77.28-1.43.2-1.57-.08-.14-.3-.22-.63-.39Z"/>
               </svg>
               <span>Tilaa WhatsAppilla / Order on WhatsApp</span>
-              <span className="site-footer-order-arrow" aria-hidden="true">↗</span>
+              <span className="site-footer-order-arrow" aria-hidden="true">Γåù</span>
             </Link>
           </section>
         </div>
         <div className="site-footer-bottom">
-          <span>© {new Date().getFullYear()} Desi Dawat. Kaikki oikeudet pidätetään / All rights reserved.</span>
-          <span>Kasvisintialainen keittiö · Oulu, Suomi / Vegetarian Indian Kitchen · Oulu, Finland</span>
+          <span>┬⌐ {new Date().getFullYear()} Desi Dawat. Kaikki oikeudet pid├ñtet├ñ├ñn / All rights reserved.</span>
+          <span>Kasvisintialainen keitti├╢ ┬╖ Oulu, Suomi / Vegetarian Indian Kitchen ┬╖ Oulu, Finland</span>
         </div>
       </footer>
     </div>
