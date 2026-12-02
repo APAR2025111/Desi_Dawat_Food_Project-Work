@@ -10,7 +10,7 @@ import { getPreferredOrderDecision } from "./openingHours.js";
 import { BIRTHDAY_DISCOUNT_PERCENT, getBirthdayOfferYear, isValidDateOfBirth } from "./birthdayOffer.js";
 import multer from "multer";
 import PDFDocument from "pdfkit";
-import { LETTERHEAD, renderLetterheadHtml, letterheadStyles } from "../../shared/letterhead.js";
+import { LETTERHEAD, renderLetterheadHtml, letterheadStyles } from "./letterhead.js";
 import { createDocumentRouter } from "./documentManagement.js";
 dotenv.config();
 import path from "path";
