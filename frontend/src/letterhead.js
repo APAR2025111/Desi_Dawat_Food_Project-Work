@@ -6,8 +6,8 @@ export const LETTERHEAD = Object.freeze({
   phone: "+358 44 980 3211",
   email: "desidawat.food@gmail.com",
   openingHours: Object.freeze([
-    { days: "Monday–Friday", hours: "19:00–21:00" },
-    { days: "Saturday–Sunday", hours: "16:00–21:00" },
+    { days: "Maanantai–perjantai / Monday–Friday", hours: "19:00–21:00" },
+    { days: "Lauantai–sunnuntai / Saturday–Sunday", hours: "16:00–21:00" },
   ]),
   logo: "/images/LOGO.jpeg",
 });

@@ -25,11 +25,11 @@ const escapeHtml = (value) =>
   })[character]);
 
 const flyerAllergenOptions = [
-  ["A1", "Gluteenia sis├ñlt├ñv├ñt viljat / Cereals containing gluten"],
-  ["A2", "Maap├ñhkin├ñt ja maap├ñhkin├ñtuotteet / Peanuts and peanut products"],
+  ["A1", "Gluteenia sisältävät viljat / Cereals containing gluten"],
+  ["A2", "Maapähkinät ja maapähkinätuotteet / Peanuts and peanut products"],
   ["A3", "Soijapavut ja soijapaputuotteet / Soybeans and soybean products"],
   ["A4", "Maito ja maitotuotteet (laktoosi mukaan lukien) / Milk and milk products (including lactose)"],
-  ["A5", "P├ñhkin├ñt ja p├ñhkin├ñtuotteet / Nuts and nut products"],
+  ["A5", "Pähkinät ja pähkinätuotteet / Nuts and nut products"],
   ["A6", "Sinappi ja sinappituotteet / Mustard and mustard products"],
   ["A7", "Selleri ja sellerituotteet / Celery and celery products"],
   ["A8", "Seesaminsiemenet ja seesaminsiementuotteet / Sesame seeds and sesame seed products"],
@@ -94,7 +94,7 @@ const getFlyerAllergenCodes = (item) => (Array.isArray(item.allergen_codes)
 
 const getFinnishFirstDayLabel = (day) => {
   const label = flyerDays.find(([key]) => key === day)?.[1];
-  if (!label) return "T├ñn├ñ├ñn / Today";
+  if (!label) return "Tänään / Today";
   const [english, finnish] = label.split(" / ");
   return `${finnish} / ${english}`;
 };
@@ -111,10 +111,10 @@ function printBlankLetterhead() {
 const getFlyerPeriod = (entry) => {
   const periods = [];
   if (!entry.morning_closed && entry.morning_open && entry.morning_close) {
-    periods.push(`${String(entry.morning_open).slice(0, 5)}ΓÇô${String(entry.morning_close).slice(0, 5)}`);
+    periods.push(`${String(entry.morning_open).slice(0, 5)}–${String(entry.morning_close).slice(0, 5)}`);
   }
   if (!entry.evening_closed && entry.evening_open && entry.evening_close) {
-    periods.push(`${String(entry.evening_open).slice(0, 5)}ΓÇô${String(entry.evening_close).slice(0, 5)}`);
+    periods.push(`${String(entry.evening_open).slice(0, 5)}–${String(entry.evening_close).slice(0, 5)}`);
   }
   return periods.length ? periods.join(", ") : "Suljettu / Closed";
 };
@@ -122,8 +122,8 @@ const getFlyerPeriod = (entry) => {
 const getFlyerScheduleLines = (hours) => {
   const entries = Array.isArray(hours) ? hours : [];
   const groups = [
-    { keys: ["mon_thu", "fri"], fi: "MaanantaiΓÇôperjantai", en: "MondayΓÇôFriday" },
-    { keys: ["sat", "sun"], fi: "LauantaiΓÇôsunnuntai", en: "SaturdayΓÇôSunday" },
+    { keys: ["mon_thu", "fri"], fi: "Maanantai–perjantai", en: "Monday–Friday" },
+    { keys: ["sat", "sun"], fi: "Lauantai–sunnuntai", en: "Saturday–Sunday" },
   ];
   const lines = [];
 
@@ -141,7 +141,7 @@ const getFlyerScheduleLines = (hours) => {
       });
     }
   }
-  return lines.length ? lines : ["Aukioloajat eiv├ñt saatavilla / Opening hours unavailable"];
+  return lines.length ? lines : ["Aukioloajat eivät saatavilla / Opening hours unavailable"];
 };
 
 const getFlyerScheduleMarkup = (hours, includeSpecialBadge = false) => {
@@ -149,7 +149,7 @@ const getFlyerScheduleMarkup = (hours, includeSpecialBadge = false) => {
     .map((line) => `<p>${escapeHtml(line)}</p>`)
     .join("");
   const badge = includeSpecialBadge
-    ? '<div class="special-badge">Γ£¿ P├äIV├äN ERIKOISET / TODAYΓÇÖS SPECIAL Γ£¿</div>'
+    ? '<div class="special-badge">✨ PÄIVÄN ERIKOISET / TODAY’S SPECIAL ✨</div>'
     : "";
   return `<div class="hours"><strong>Aukioloajat / Opening hours</strong>${lines}${badge}</div>`;
 };
@@ -158,10 +158,10 @@ const getSelectedDayScheduleMarkup = (hours, day, includeSpecialBadge = false) =
   const dayKeys = { mon: ["mon", "mon_thu"], tue: ["tue", "mon_thu"], wed: ["wed", "mon_thu"], thu: ["thu", "mon_thu"], fri: ["fri"], sat: ["sat"], sun: ["sun"] };
   const entry = (dayKeys[day] || [day]).map((key) => hours.find((row) => row.day_key === key)).find(Boolean);
   const label = flyerDays.find(([key]) => key === day)?.[1];
-  const dayName = label ? getFinnishFirstDayLabel(day) : "T├ñn├ñ├ñn / Today";
-  const period = entry ? getFlyerPeriod(entry) : "Aukioloajat eiv├ñt saatavilla / Opening hours unavailable";
+  const dayName = label ? getFinnishFirstDayLabel(day) : "Tänään / Today";
+  const period = entry ? getFlyerPeriod(entry) : "Aukioloajat eivät saatavilla / Opening hours unavailable";
   const badge = includeSpecialBadge
-    ? '<div class="special-badge">Γ£¿ P├äIV├äN ERIKOISET / TODAYΓÇÖS SPECIAL Γ£¿</div>'
+    ? '<div class="special-badge">✨ PÄIVÄN ERIKOISET / TODAY’S SPECIAL ✨</div>'
     : "";
   return `<div class="hours"><strong>${escapeHtml(dayName)}</strong><p><span class="hours-label">Aukioloajat / Timings</span><br><span class="day-hours-time">${escapeHtml(period)}</span></p>${badge}</div>`;
 };
@@ -428,7 +428,11 @@ export default function FlyerManagement({ token, publicMode = false }) {
       const url = URL.createObjectURL(blob);
       communityFlyerBlobUrl.current = url;
       setCommunityFlyerDownload({ url, filename: "desi-dawat-community-flyer.png" });
-      setMessage("Your flyer is ready. Download the PNG below.");
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "desi-dawat-community-flyer.png";
+      link.click();
+      setMessage("Community flyer PNG downloaded.");
     } catch (flyerError) {
       setError(flyerError.message || "Could not create the flyer image.");
     } finally {
@@ -467,7 +471,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
     const categoryIndex = communityFlyerGroups.findIndex((group) => group.category === category);
     const numberOffset = communityFlyerGroups.slice(0, categoryIndex).reduce((total, group) => total + group.items.length, 0);
     const categoryClass = ({ "Curries": "curries", "Breads & Rice": "breads", "Starters & Drinks": "starters", "Combo Meals": "combos" })[category];
-    const categoryLabel = ({ "Curries": "Curryt", "Breads & Rice": "Leiv├ñt ja riisi", "Starters & Drinks": "Alkupalat ja juomat", "Combo Meals": "Yhdistelm├ñannokset" })[category] || category;
+    const categoryLabel = ({ "Curries": "Curryt", "Breads & Rice": "Leivät ja riisi", "Starters & Drinks": "Alkupalat ja juomat", "Combo Meals": "Yhdistelmäannokset" })[category] || category;
     return <section className={`community-ad-menu-category community-ad-menu-${categoryClass}`} key={category}>
       <h3><span>{categoryLabel}</span><small>{dishes.length}</small></h3>
       <ol>
@@ -480,7 +484,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
           return <li key={`${category}-${dish.item_id}`}>
             <span className="community-ad-menu-number">{numberOffset + index + 1}.</span>
             <span className="community-ad-menu-name">{finnishName}{getFlyerAllergenCodes(dish).length > 0 && <small>({getFlyerAllergenCodes(dish).join(", ")})</small>}</span>
-            {dish.price_eur !== undefined && dish.price_eur !== null && <b>Γé¼{Number(dish.price_eur).toFixed(2)}</b>}
+            {dish.price_eur !== undefined && dish.price_eur !== null && <b>€{Number(dish.price_eur).toFixed(2)}</b>}
           </li>;
         })}
       </ol>
@@ -495,9 +499,9 @@ export default function FlyerManagement({ token, publicMode = false }) {
 
   async function downloadCurrentMenu() {
     setError("");
-    setMessage("Starting menu PDF downloadΓÇª");
+    setMessage("Starting menu PDF download…");
     setDownloadingCurrentMenu(true);
-    setCurrentMenuProgress("Starting downloadΓÇª");
+    setCurrentMenuProgress("Starting download…");
     let staging;
     try {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -514,7 +518,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         setMessage(status);
         await new Promise((resolve) => requestAnimationFrame(resolve));
       };
-      await showProgress("Preparing menu pagesΓÇª");
+      await showProgress("Preparing menu pages…");
       const menu = items
         .filter((item) => Boolean(Number(item.is_available)) && selectedIds.includes(String(item.item_id)))
         .sort(compareFlyerItemIds);
@@ -528,7 +532,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         return lines.length > 1 ? lines[finnish ? 1 : 0] : (lines[0] || String(value || ""));
       };
       const categoryName = (category) => finnish ? ({
-        "Curries": "Curry-annokset", "Breads & Rice": "Leiv├ñt ja riisi",
+        "Curries": "Curry-annokset", "Breads & Rice": "Leivät ja riisi",
         "Starters & Drinks": "Alkuruoat ja juomat", "Combo Meals": "Ateriat",
         "Dewali Carnival Special": "Dewali-karnevaalin erikoiset",
       }[category] || category) : category;
@@ -542,13 +546,13 @@ export default function FlyerManagement({ token, publicMode = false }) {
       const hoursEntries = pdfOpeningHours;
       const getPdfPeriod = (entry) => {
         const periods = [];
-        if (!entry.morning_closed && entry.morning_open && entry.morning_close) periods.push(`${String(entry.morning_open).slice(0, 5)}ΓÇô${String(entry.morning_close).slice(0, 5)}`);
-        if (!entry.evening_closed && entry.evening_open && entry.evening_close) periods.push(`${String(entry.evening_open).slice(0, 5)}ΓÇô${String(entry.evening_close).slice(0, 5)}`);
+        if (!entry.morning_closed && entry.morning_open && entry.morning_close) periods.push(`${String(entry.morning_open).slice(0, 5)}–${String(entry.morning_close).slice(0, 5)}`);
+        if (!entry.evening_closed && entry.evening_open && entry.evening_close) periods.push(`${String(entry.evening_open).slice(0, 5)}–${String(entry.evening_close).slice(0, 5)}`);
         return periods.join(", ") || (finnish ? "Suljettu" : "Closed");
       };
       const hourGroups = [
-        { keys: ["mon_thu", "fri"], fi: "MaanantaiΓÇôperjantai", en: "MondayΓÇôFriday" },
-        { keys: ["sat", "sun"], fi: "LauantaiΓÇôsunnuntai", en: "SaturdayΓÇôSunday" },
+        { keys: ["mon_thu", "fri"], fi: "Maanantai–perjantai", en: "Monday–Friday" },
+        { keys: ["sat", "sun"], fi: "Lauantai–sunnuntai", en: "Saturday–Sunday" },
       ];
       const hourLines = hourGroups.flatMap((group) => {
         const rows = group.keys.map((key) => hoursEntries.find((entry) => entry.day_key === key)).filter(Boolean);
@@ -561,7 +565,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
       });
       const hoursSection = document.createElement("section");
       Object.assign(hoursSection.style, { width: "100%", margin: "0", padding: "8px 10px", border: "1.5px solid #d6ae5c", borderRadius: "9px", background: "#fff2d4", textAlign: "left", boxSizing: "border-box" });
-      hoursSection.innerHTML = `<h2 style="margin:0 0 5px;color:#791d2a;font:700 16px Georgia,serif">${finnish ? "Aukioloajat" : "Opening hours"}</h2>${hourLines.length ? `<div style="display:grid;gap:4px">${hourLines.map(({ label, period }) => `<p style="margin:0;color:#791d2a;font:600 13px/1.4 Georgia,serif">${escapeHtml(label)}: ${escapeHtml(period)}</p>`).join("")}</div>` : `<p style="margin:0;color:#791d2a">${finnish ? "Aukioloajat eiv├ñt saatavilla" : "Opening hours unavailable"}</p>`}`;
+      hoursSection.innerHTML = `<h2 style="margin:0 0 5px;color:#791d2a;font:700 16px Georgia,serif">${finnish ? "Aukioloajat" : "Opening hours"}</h2>${hourLines.length ? `<div style="display:grid;gap:4px">${hourLines.map(({ label, period }) => `<p style="margin:0;color:#791d2a;font:600 13px/1.4 Georgia,serif">${escapeHtml(label)}: ${escapeHtml(period)}</p>`).join("")}</div>` : `<p style="margin:0;color:#791d2a">${finnish ? "Aukioloajat eivät saatavilla" : "Opening hours unavailable"}</p>`}`;
       staging.querySelector(".pdf-weekly-hours-slot").append(hoursSection);
       const groups = orderFlyerCategories(new Set(menu.map((item) => item.main_category || "Menu")));
       groups.forEach((category) => {
@@ -584,7 +588,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
           const allergenCodes = getFlyerAllergenCodes(item);
           details.innerHTML = `<strong style="font-size:17px">${escapeHtml(textForLanguage(item.item_name || item.item_name_en))}${allergenCodes.length ? ` <span style="color:#087f8c;font:700 12px Arial,sans-serif">(${allergenCodes.join(", ")})</span>` : ""}</strong>${item.short_information ? `<p style="margin:5px 0 0;color:#554b43;line-height:1.4">${escapeHtml(textForLanguage(item.short_information))}</p>` : ""}`;
           const price = document.createElement("strong");
-          price.textContent = `Γé¼${Number(item.price_eur || 0).toFixed(2)}`;
+          price.textContent = `€${Number(item.price_eur || 0).toFixed(2)}`;
           price.style.cssText = "color:#791d2a;white-space:nowrap";
           row.append(itemNumber, image, details, price);
           section.append(row);
@@ -605,7 +609,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
       const pageHeight = doc.internal.pageSize.getHeight();
       for (const [blockIndex, block] of blocks.entries()) {
         if (blockIndex % 5 === 0) {
-          await showProgress(`Preparing menu content (${blockIndex + 1} of ${blocks.length})ΓÇª`);
+          await showProgress(`Preparing menu content (${blockIndex + 1} of ${blocks.length})…`);
         }
         const canvas = await html2canvas(block, { scale: 1.5, useCORS: true, backgroundColor: "#fffaf3", logging: false });
         const height = canvas.height * contentWidth / canvas.width;
@@ -645,7 +649,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
           return { code, label: finnish ? finnishLabel : englishLabel };
         });
       if (allergenDetails.length) {
-        await showProgress(finnish ? "Luodaan allergeenitietosivuaΓÇª" : "Creating the allergen information pageΓÇª");
+        await showProgress(finnish ? "Luodaan allergeenitietosivua…" : "Creating the allergen information page…");
         doc.addPage();
         drawPanel([202, 151, 43], [255, 253, 248]);
         doc.setFont("times", "bold");
@@ -654,7 +658,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         doc.text(finnish ? "ALLERGEENITIEDOT" : "ALLERGEN INFORMATION", pageWidth / 2, 37, { align: "center" });
         wrappedText(
           finnish
-            ? "Alla lueteltuja allergeeneja saattaa esiinty├ñ annoksissa, joiden kohdalla on vastaava koodi."
+            ? "Alla lueteltuja allergeeneja saattaa esiintyä annoksissa, joiden kohdalla on vastaava koodi."
             : "The allergens listed below may be present in dishes marked with the corresponding code.",
           21, 53, pageWidth - 42, 11, false,
         );
@@ -695,7 +699,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         );
       }
 
-      await showProgress("Creating the order instructions pageΓÇª");
+      await showProgress("Creating the order instructions page…");
       doc.addPage();
       drawPanel([11, 132, 143], [239, 249, 249]);
       doc.setFont("times", "bold");
@@ -705,7 +709,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
       let orderY = 53;
       if (finnish) {
         orderY = wrappedText("Tee tilaus WhatsAppilla:", 21, orderY, 168, 12, false) + 10;
-        orderY = wrappedText("Koska kaikki annokset valmistetaan tuoreina, tee tilauksesi v├ñhint├ñ├ñn tuntia ennen toivomaasi nouto- tai toimitusaikaa.", 21, orderY, 168, 11, true) + 9;
+        orderY = wrappedText("Koska kaikki annokset valmistetaan tuoreina, tee tilauksesi vähintään tuntia ennen toivomaasi nouto- tai toimitusaikaa.", 21, orderY, 168, 11, true) + 9;
       } else {
         orderY = wrappedText("Place your order via WhatsApp:", 21, orderY, 168, 12, false) + 10;
         orderY = wrappedText("As all orders are prepared fresh, please place your order via WhatsApp at least one hour before your preferred pickup or delivery time.", 21, orderY, 168, 11, true) + 9;
@@ -721,10 +725,10 @@ export default function FlyerManagement({ token, publicMode = false }) {
       orderY += 31;
       doc.setFontSize(12);
       doc.setTextColor(7, 91, 101);
-      const finnishOrderDetails = ["Annoksen numero", "M├ñ├ñr├ñ", "Toivottu nouto- tai toimitusaika", "Toimitusosoite kotiinkuljetuksessa", "Mahdolliset ruoka-allergiat"];
+      const finnishOrderDetails = ["Annoksen numero", "Määrä", "Toivottu nouto- tai toimitusaika", "Toimitusosoite kotiinkuljetuksessa", "Mahdolliset ruoka-allergiat"];
       const englishOrderDetails = ["Item number", "Quantity", "Preferred pickup or delivery time", "Delivery address (for home delivery)", "Food allergies (if any)"];
       const orderDetails = finnish ? finnishOrderDetails : englishOrderDetails;
-      doc.text(finnish ? "Ilmoita viestiss├ñsi:" : "Please include these details:", 21, orderY);
+      doc.text(finnish ? "Ilmoita viestissäsi:" : "Please include these details:", 21, orderY);
       let orderLeftY = orderY + 10;
       let orderRightY = orderY + 10;
       orderDetails.forEach((line, index) => {
@@ -732,7 +736,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         else orderRightY = drawBullet(line, 109, orderRightY, 78);
       });
 
-      await showProgress("Creating the delivery charges pageΓÇª");
+      await showProgress("Creating the delivery charges page…");
       doc.addPage();
       drawPanel([202, 151, 43], [255, 253, 248]);
       const deliveryX = 21;
@@ -770,24 +774,24 @@ export default function FlyerManagement({ token, publicMode = false }) {
         });
       };
       if (finnish) {
-        drawDeliveryTitle("TOIMITUSMAKSUT", "Laskettu Lidl Pateniemen myym├ñl├ñst├ñ", 34);
+        drawDeliveryTitle("TOIMITUSMAKSUT", "Laskettu Lidl Pateniemen myymälästä", 34);
         drawDeliveryRows([
-          ["Enint├ñ├ñn 3 km", "Alle 15 Γé¼: 2 Γé¼ toimitusmaksu", "V├ñhint├ñ├ñn 15 Γé¼: ilmainen toimitus"],
-          ["Yli 3 km ΓÇô enint├ñ├ñn 7 km", "3,50 Γé¼ toimitusmaksu"],
-          ["Yli 7 km ΓÇô enint├ñ├ñn 15 km", "6 Γé¼ toimitusmaksu"],
-          ["Yli 75 Γé¼ tilaukset", "Ilmainen toimitus"],
+          ["Enintään 3 km", "Alle 15 €: 2 € toimitusmaksu", "Vähintään 15 €: ilmainen toimitus"],
+          ["Yli 3 km – enintään 7 km", "3,50 € toimitusmaksu"],
+          ["Yli 7 km – enintään 15 km", "6 € toimitusmaksu"],
+          ["Yli 75 € tilaukset", "Ilmainen toimitus"],
         ], 56, 25);
       } else {
         drawDeliveryTitle("DELIVERY CHARGES", "From Lidl Store, Pateniemi", 34);
         drawDeliveryRows([
-          ["Within 3 km", "Orders below Γé¼15: Γé¼2 delivery fee", "Orders of Γé¼15 and above: free delivery"],
-          ["More than 3 km ΓÇô up to 7 km", "Γé¼3.50 delivery fee"],
-          ["More than 7 km ΓÇô up to 15 km", "Γé¼6 delivery fee"],
-          ["Orders above Γé¼75", "Free delivery"],
+          ["Within 3 km", "Orders below €15: €2 delivery fee", "Orders of €15 and above: free delivery"],
+          ["More than 3 km – up to 7 km", "€3.50 delivery fee"],
+          ["More than 7 km – up to 15 km", "€6 delivery fee"],
+          ["Orders above €75", "Free delivery"],
         ], 56, 25);
       }
 
-      await showProgress("Starting the PDF downloadΓÇª");
+      await showProgress("Starting the PDF download…");
       const filename = `desi-dawat-current-menu-${finnish ? "fi" : "en"}.pdf`;
       const pdfUrl = URL.createObjectURL(doc.output("blob"));
       setCurrentMenuDownload((previous) => {
@@ -900,7 +904,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         context.textAlign = "right";
         context.fillStyle = "#791d2a";
         context.font = "bold 25px Arial, sans-serif";
-        context.fillText(`Γé¼${Number(item.price_eur || 0).toFixed(2)}`, width - pad - 18, y + 48);
+        context.fillText(`€${Number(item.price_eur || 0).toFixed(2)}`, width - pad - 18, y + 48);
         context.textAlign = "left";
         context.fillStyle = "#51443a";
         context.font = "19px Arial, sans-serif";
@@ -970,7 +974,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         y = drawWrappedText(context, "Tee tilaus WhatsAppilla:", x, y, contentWidth, 36) + 18;
         y = drawWrappedText(context, "Place your order via WhatsApp:", x, y, contentWidth, 36) + 28;
         context.font = "bold 25px Arial, sans-serif";
-        y = drawWrappedText(context, "Koska kaikki annokset valmistetaan tuoreina, tee tilauksesi v├ñhint├ñ├ñn tuntia ennen toivomaasi nouto- tai toimitusaikaa.", x, y, contentWidth, 36) + 18;
+        y = drawWrappedText(context, "Koska kaikki annokset valmistetaan tuoreina, tee tilauksesi vähintään tuntia ennen toivomaasi nouto- tai toimitusaikaa.", x, y, contentWidth, 36) + 18;
         y = drawWrappedText(context, "As all orders are prepared fresh, please place your order via WhatsApp at least one hour before your preferred pickup or delivery time.", x, y, contentWidth, 36) + 30;
 
         context.fillStyle = "#e8f5ec";
@@ -987,12 +991,12 @@ export default function FlyerManagement({ token, publicMode = false }) {
 
         context.fillStyle = "#07515a";
         context.font = "bold 26px Arial, sans-serif";
-        context.fillText("Ilmoita viestiss├ñsi:", x, y);
+        context.fillText("Ilmoita viestissäsi:", x, y);
         y += 44;
         context.fillStyle = "#30150e";
         context.font = "bold 24px Arial, sans-serif";
-        const fiFields = ["ΓÇó Annoksen numero", "ΓÇó M├ñ├ñr├ñ", "ΓÇó Toivottu nouto- tai toimitusaika", "ΓÇó Toimitusosoite kotiinkuljetuksessa", "ΓÇó Mahdolliset ruoka-allergiat"];
-        const enFields = ["ΓÇó Item number", "ΓÇó Quantity", "ΓÇó Preferred pickup or delivery time", "ΓÇó Delivery address (for home delivery)", "ΓÇó Food allergies (if any)"];
+        const fiFields = ["• Annoksen numero", "• Määrä", "• Toivottu nouto- tai toimitusaika", "• Toimitusosoite kotiinkuljetuksessa", "• Mahdolliset ruoka-allergiat"];
+        const enFields = ["• Item number", "• Quantity", "• Preferred pickup or delivery time", "• Delivery address (for home delivery)", "• Food allergies (if any)"];
         const drawFieldColumns = (fields) => {
           const columnWidth = contentWidth / 2 - 12;
           for (let i = 0; i < fields.length; i += 2) {
@@ -1018,19 +1022,19 @@ export default function FlyerManagement({ token, publicMode = false }) {
         context.fillText("TOIMITUSMAKSUT", width / 2, y);
         y += 42;
         context.font = "bold 21px Arial, sans-serif";
-        context.fillText("Laskettu Lidl Pateniemen myym├ñl├ñst├ñ", width / 2, y);
+        context.fillText("Laskettu Lidl Pateniemen myymälästä", width / 2, y);
         y += 46;
         const rows = [
-          ["Enint├ñ├ñn 3 km", "Alle 15 Γé¼: 2 Γé¼ toimitusmaksu", "V├ñhint├ñ├ñn 15 Γé¼: ilmainen toimitus"],
-          ["Yli 3 km ΓÇô enint├ñ├ñn 7 km", "3,50 Γé¼ toimitusmaksu"],
-          ["Yli 7 km ΓÇô enint├ñ├ñn 15 km", "6 Γé¼ toimitusmaksu"],
-          ["Yli 75 Γé¼ tilaukset", "Ilmainen toimitus"],
+          ["Enintään 3 km", "Alle 15 €: 2 € toimitusmaksu", "Vähintään 15 €: ilmainen toimitus"],
+          ["Yli 3 km – enintään 7 km", "3,50 € toimitusmaksu"],
+          ["Yli 7 km – enintään 15 km", "6 € toimitusmaksu"],
+          ["Yli 75 € tilaukset", "Ilmainen toimitus"],
         ];
         const enRows = [
-          ["Within 3 km", "Orders below Γé¼15: Γé¼2 delivery fee", "Orders of Γé¼15 and above: free delivery"],
-          ["More than 3 km ΓÇô up to 7 km", "Γé¼3.50 delivery fee"],
-          ["More than 7 km ΓÇô up to 15 km", "Γé¼6 delivery fee"],
-          ["Orders above Γé¼75", "Free delivery"],
+          ["Within 3 km", "Orders below €15: €2 delivery fee", "Orders of €15 and above: free delivery"],
+          ["More than 3 km – up to 7 km", "€3.50 delivery fee"],
+          ["More than 7 km – up to 15 km", "€6 delivery fee"],
+          ["Orders above €75", "Free delivery"],
         ];
         const drawChargeRows = (data) => {
           data.forEach((row, index) => {
@@ -1078,7 +1082,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         y += 44;
         context.fillStyle = "#51443c";
         context.font = "21px Arial, sans-serif";
-        context.fillText("Annoksen koodi kertoo, mit├ñ allergeeneja annos voi sis├ñlt├ñ├ñ.", width / 2, y);
+        context.fillText("Annoksen koodi kertoo, mitä allergeeneja annos voi sisältää.", width / 2, y);
         y += 30;
         context.fillText("Dish codes show which allergens a dish may contain.", width / 2, y);
 
@@ -1355,7 +1359,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         context.font = "18px Arial, sans-serif";
         drawWrappedText(
           context,
-          "Allergens listed below may be present in dishes marked with the corresponding code. / Alla lueteltuja allergeeneja saattaa esiinty├ñ ruoissa, joissa on vastaava koodi.",
+          "Allergens listed below may be present in dishes marked with the corresponding code. / Alla lueteltuja allergeeneja saattaa esiintyä ruoissa, joissa on vastaava koodi.",
           legendX + 24,
           legendTop + 70,
           legendWidth - 48,
@@ -1460,14 +1464,14 @@ export default function FlyerManagement({ token, publicMode = false }) {
         return { canvas, context };
       };
       const scheduleLines = getFlyerScheduleLines(latestHours);
-      const eveningText = scheduleLines.join(" ΓÇó ");
+      const eveningText = scheduleLines.join(" • ");
 
       const first = await pageCanvas();
       const ctx = first.context;
-      const flyerTitle = day === "all-menu" ? "MENU CARD / RUOKALISTA" : `${(flyerDays.find(([key]) => key === day)?.[1] || "Daily").toUpperCase()} MENU / P├äIV├äN RUOKALISTA`;
+      const flyerTitle = day === "all-menu" ? "MENU CARD / RUOKALISTA" : `${(flyerDays.find(([key]) => key === day)?.[1] || "Daily").toUpperCase()} MENU / PÄIVÄN RUOKALISTA`;
       ctx.fillStyle = "#791d2a";
       ctx.font = "bold 30px Georgia, serif";
-      ctx.fillText(isTodaySpecial ? "P├äIV├äN ERIKOISET / TODAYΓÇÖS SPECIAL" : flyerTitle, width / 2, 390);
+      ctx.fillText(isTodaySpecial ? "PÄIVÄN ERIKOISET / TODAY’S SPECIAL" : flyerTitle, width / 2, 390);
       let y = 430;
       if (isTodaySpecial) {
         const selectedDay = flyerDays.find(([key]) => key === day)?.[1] || "Today";
@@ -1482,7 +1486,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         ctx.strokeRect(width / 2 - 225, y, 450, 66);
         ctx.fillStyle = "#07515a";
         ctx.font = "bold 28px Arial, sans-serif";
-        ctx.fillText("Γ£¿ TODAYΓÇÖS SPECIAL Γ£¿", width / 2, y + 43);
+        ctx.fillText("✨ TODAY’S SPECIAL ✨", width / 2, y + 43);
         y += 94;
       }
       ctx.fillStyle = "#07515a";
@@ -1516,7 +1520,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
           ctx.textAlign = "right";
           ctx.fillStyle = "#791d2a";
           ctx.font = `bold ${compact ? 18 : 22}px Arial, sans-serif`;
-          ctx.fillText(`Γé¼${Number(item.price_eur || 0).toFixed(2)}`, width - pad - 12, y + (compact ? 27 : 30));
+          ctx.fillText(`€${Number(item.price_eur || 0).toFixed(2)}`, width - pad - 12, y + (compact ? 27 : 30));
           ctx.textAlign = "left";
           ctx.fillStyle = "#555";
           ctx.font = `${compact ? 14 : 17}px Arial, sans-serif`;
@@ -1562,40 +1566,40 @@ export default function FlyerManagement({ token, publicMode = false }) {
         c2.fillText("WhatsApp: +358 44 980 3211", cardX + 52, cardY + 204);
         c2.fillStyle = "#07515a";
         c2.font = "bold 22px Georgia, serif";
-        c2.fillText("Ilmoita viestiss├ñsi:", cardX + 32, cardY + 274);
+        c2.fillText("Ilmoita viestissäsi:", cardX + 32, cardY + 274);
         c2.fillStyle = "#30150e";
         c2.font = "bold 21px Georgia, serif";
         const fiY = [cardY + 316, cardY + 354];
-        ["ΓÇó  Annoksen numero", "ΓÇó  Toivottu nouto- tai toimitusaika", "ΓÇó  Mahdolliset ruoka-allergiat"].forEach((text, index) => c2.fillText(text, cardX + 42, fiY[index] || cardY + 392));
-        ["ΓÇó  M├ñ├ñr├ñ", "ΓÇó  Toimitusosoite kotiinkuljetuksessa"].forEach((text, index) => c2.fillText(text, cardX + 500, fiY[index]));
+        ["•  Annoksen numero", "•  Toivottu nouto- tai toimitusaika", "•  Mahdolliset ruoka-allergiat"].forEach((text, index) => c2.fillText(text, cardX + 42, fiY[index] || cardY + 392));
+        ["•  Määrä", "•  Toimitusosoite kotiinkuljetuksessa"].forEach((text, index) => c2.fillText(text, cardX + 500, fiY[index]));
         c2.fillStyle = "#07515a";
         c2.font = "bold 22px Georgia, serif";
         c2.fillText("Please include these details:", cardX + 32, cardY + 432);
         c2.fillStyle = "#30150e";
         c2.font = "bold 21px Georgia, serif";
-        ["ΓÇó  Item number", "ΓÇó  Preferred pickup or delivery time", "ΓÇó  Food allergies (if any)"].forEach((text, index) => c2.fillText(text, cardX + 42, cardY + 474 + index * 38));
-        ["ΓÇó  Quantity", "ΓÇó  Delivery address (for home delivery)"].forEach((text, index) => c2.fillText(text, cardX + 500, cardY + 474 + index * 38));
+        ["•  Item number", "•  Preferred pickup or delivery time", "•  Food allergies (if any)"].forEach((text, index) => c2.fillText(text, cardX + 42, cardY + 474 + index * 38));
+        ["•  Quantity", "•  Delivery address (for home delivery)"].forEach((text, index) => c2.fillText(text, cardX + 500, cardY + 474 + index * 38));
         c2.textAlign = "center";
         c2.fillStyle = "#791d2a";
         c2.font = "bold 22px Georgia, serif";
-        c2.fillText("≡ƒÖÅ Kiitos, ett├ñ valitset Desi Dawatin! Γ¥ñ∩╕Å", width / 2, cardY + 690);
-        c2.fillText("≡ƒÖÅ Thank you for choosing Desi Dawat! Γ¥ñ∩╕Å", width / 2, cardY + 730);
+        c2.fillText("🙏 Kiitos, että valitset Desi Dawatin! ❤️", width / 2, cardY + 690);
+        c2.fillText("🙏 Thank you for choosing Desi Dawat! ❤️", width / 2, cardY + 730);
       } else {
         c2.textAlign = "center";
         c2.fillStyle = "#791d2a";
         c2.font = "bold 38px Georgia, serif";
-        c2.fillText("N├äIN TILAAT / HOW TO ORDER", width / 2, 386);
+        c2.fillText("NÄIN TILAAT / HOW TO ORDER", width / 2, 386);
         c2.fillStyle = "#07515a";
         c2.font = "bold 28px Arial, sans-serif";
         c2.fillText("WhatsApp: +358 44 980 3211", width / 2, 456);
         c2.fillStyle = "#30150e";
         c2.font = "24px Arial, sans-serif";
-        c2.fillText("L├ñhet├ñ tuotenumero, m├ñ├ñr├ñ ja toivottu nouto- tai toimitusaika.", width / 2, 510, width - 2 * pad);
+        c2.fillText("Lähetä tuotenumero, määrä ja toivottu nouto- tai toimitusaika.", width / 2, 510, width - 2 * pad);
         c2.fillText("Send the item number, quantity and preferred pickup or delivery time.", width / 2, 550, width - 2 * pad);
 
         let boxY = 620;
         const orderCards = [
-          ["1. Valitse annokset / Choose your items", "Ilmoita ruokalistan tuotenumero ja m├ñ├ñr├ñ. / Include each menu item number and quantity."],
+          ["1. Valitse annokset / Choose your items", "Ilmoita ruokalistan tuotenumero ja määrä. / Include each menu item number and quantity."],
           ["2. Nouto tai kotiinkuljetus / Pickup or delivery", "Kerro toivottu aika ja toimitusosoite kotiinkuljetuksessa. / State your preferred time and delivery address for home delivery."],
           ["3. Aukioloajat / Opening hours", eveningText || "Tarkista ajantasaiset aukioloajat / Check current opening hours."],
         ];
@@ -1617,7 +1621,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         c2.textAlign = "center";
         c2.fillStyle = "#791d2a";
         c2.font = "bold 25px Georgia, serif";
-        c2.fillText("Kiitos, ett├ñ valitset Desi Dawatin!", width / 2, boxY + 35);
+        c2.fillText("Kiitos, että valitset Desi Dawatin!", width / 2, boxY + 35);
         c2.fillText("Thank you for choosing Desi Dawat!", width / 2, boxY + 75);
       }
 
@@ -1644,16 +1648,16 @@ export default function FlyerManagement({ token, publicMode = false }) {
     <text x="202" y="634" font-family="Arial,sans-serif" font-size="24" font-weight="bold" fill="#075e36" text-decoration="underline">WhatsApp: +358 44 980 3211</text>
   </a>
   <g font-family="Georgia,serif" fill="#30150e" font-size="21" font-weight="bold">
-    <text x="182" y="704" fill="#07515a" font-size="22">Ilmoita viestiss├ñsi:</text>
-    <text x="192" y="746">ΓÇó Annoksen numero</text><text x="192" y="784">ΓÇó Toivottu nouto- tai toimitusaika</text><text x="192" y="822">ΓÇó Mahdolliset ruoka-allergiat</text>
-    <text x="650" y="746">ΓÇó M├ñ├ñr├ñ</text><text x="650" y="784">ΓÇó Toimitusosoite kotiinkuljetuksessa</text>
+    <text x="182" y="704" fill="#07515a" font-size="22">Ilmoita viestissäsi:</text>
+    <text x="192" y="746">• Annoksen numero</text><text x="192" y="784">• Toivottu nouto- tai toimitusaika</text><text x="192" y="822">• Mahdolliset ruoka-allergiat</text>
+    <text x="650" y="746">• Määrä</text><text x="650" y="784">• Toimitusosoite kotiinkuljetuksessa</text>
     <text x="182" y="862" fill="#07515a" font-size="22">Please include these details:</text>
-    <text x="192" y="904">ΓÇó Item number</text><text x="192" y="942">ΓÇó Preferred pickup or delivery time</text><text x="192" y="980">ΓÇó Food allergies (if any)</text>
-    <text x="650" y="904">ΓÇó Quantity</text><text x="650" y="942">ΓÇó Delivery address (for home delivery)</text>
+    <text x="192" y="904">• Item number</text><text x="192" y="942">• Preferred pickup or delivery time</text><text x="192" y="980">• Food allergies (if any)</text>
+    <text x="650" y="904">• Quantity</text><text x="650" y="942">• Delivery address (for home delivery)</text>
   </g>
   <g text-anchor="middle" font-family="Georgia,serif" font-size="22" font-weight="bold" fill="#791d2a">
-    <text x="600" y="1120">≡ƒÖÅ Kiitos, ett├ñ valitset Desi Dawatin! Γ¥ñ∩╕Å</text>
-    <text x="600" y="1160">≡ƒÖÅ Thank you for choosing Desi Dawat! Γ¥ñ∩╕Å</text>
+    <text x="600" y="1120">🙏 Kiitos, että valitset Desi Dawatin! ❤️</text>
+    <text x="600" y="1160">🙏 Thank you for choosing Desi Dawat! ❤️</text>
   </g>
 </svg>`;
         const svgUrl = URL.createObjectURL(new Blob([svgPage], { type: "image/svg+xml;charset=utf-8" }));
@@ -1816,30 +1820,30 @@ export default function FlyerManagement({ token, publicMode = false }) {
           <body>
             ${renderLetterheadHtml()}
             <p class="welcome-opening-hours">
-              ≡ƒòÆ <strong>AU KIOLOAJAT / OPENING HOURS</strong>
+              🕒 <strong>AU KIOLOAJAT / OPENING HOURS</strong>
             </p>
             <p class="welcome-opening-hours">${welcomeHoursMarkup}</p>
-            <p>Tarjoamme tuoretta ja aitoa intialaista kasvisruokaa: herkullisia aterioita, leipi├ñ, riisi├ñ ja v├ñlipaloja.</p>
+            <p>Tarjoamme tuoretta ja aitoa intialaista kasvisruokaa: herkullisia aterioita, leipiä, riisiä ja välipaloja.</p>
             <p>We offer fresh, authentic Indian vegetarian food, including delicious meals, breads, rice and snacks.</p>
-            <p>≡ƒÜù Kotiinkuljetus ja nouto saatavilla!</p>
-            <p>≡ƒÜù Home delivery and pickup available!</p>
+            <p>🚗 Kotiinkuljetus ja nouto saatavilla!</p>
+            <p>🚗 Home delivery and pickup available!</p>
             <hr />
-            <h2>≡ƒôï RUOKALISTAN ENNAKKOTILAUKSET / MENU PRE-ORDERS</h2>
+            <h2>📋 RUOKALISTAN ENNAKKOTILAUKSET / MENU PRE-ORDERS</h2>
             <p>
               <a class="welcome-link" href="https://drive.google.com/file/d/148Jb31MPW50SbUWmTFwsH1td9DkigM6V/view?usp=sharing" target="_blank" rel="noopener noreferrer">
                 Avaa ruokalista/View Menu
               </a>
             </p>
-            <h2>≡ƒô▓ N├äIN TEET ENNAKKOTILAUKSEN / HOW TO PRE-ORDER</h2>
-            <p>≡ƒç½≡ƒç« Tee ennakkotilaus WhatsAppilla ja ilmoita tuotenumero, m├ñ├ñr├ñ sek├ñ toivottu nouto- tai toimitusaika.</p>
-            <p>≡ƒç¼≡ƒçº Place your pre-order via WhatsApp and include the item number, quantity, and preferred pickup or delivery time.</p>
+            <h2>📲 NÄIN TEET ENNAKKOTILAUKSEN / HOW TO PRE-ORDER</h2>
+            <p>🇫🇮 Tee ennakkotilaus WhatsAppilla ja ilmoita tuotenumero, määrä sekä toivottu nouto- tai toimitusaika.</p>
+            <p>🇬🇧 Place your pre-order via WhatsApp and include the item number, quantity, and preferred pickup or delivery time.</p>
             <p><a class="welcome-link welcome-whatsapp" href="https://wa.me/358449803211">WhatsApp: +358 44 980 3211</a></p>
             <hr />
             <hr />
-            <h2>≡ƒô₧KYSYMYKSET JA APU/QUERIES &amp; ASSISTANCE</h2>
+            <h2>📞KYSYMYKSET JA APU/QUERIES &amp; ASSISTANCE</h2>
             <p><a class="welcome-link" href="tel:+358413279444">+358 41 327 9444</a></p>
-            <p>≡ƒÖÅ Kiitos, ett├ñ valitset Desi Dawatin! Γ¥ñ∩╕Å</p>
-            <p>≡ƒÖÅ Thank you for choosing Desi Dawat! Γ¥ñ∩╕Å</p>
+            <p>🙏 Kiitos, että valitset Desi Dawatin! ❤️</p>
+            <p>🙏 Thank you for choosing Desi Dawat! ❤️</p>
           </body>
         </html>
       `);
@@ -1875,7 +1879,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
           try { imageOrigin = new URL(rawImageUrl, window.location.origin).origin; } catch { /* fallback below */ }
           const canCanvasOptimize = imageOrigin === window.location.origin || imageOrigin === API_ORIGIN;
           const crossOrigin = canCanvasOptimize ? 'crossorigin="anonymous"' : "";
-          return `<article class="dish">${number}<img ${crossOrigin} src="${imageUrl}" alt="${itemName}" data-fallback="${escapeHtml(new URL(getFlyerFallbackUrl(item), window.location.origin).href)}"><div class="details"><strong>${name}${allergenCodeMarkup}</strong>${desc}</div><b class="dish-price">Γé¼${Number(item.price_eur || 0).toFixed(2)}</b></article>`;
+          return `<article class="dish">${number}<img ${crossOrigin} src="${imageUrl}" alt="${itemName}" data-fallback="${escapeHtml(new URL(getFlyerFallbackUrl(item), window.location.origin).href)}"><div class="details"><strong>${name}${allergenCodeMarkup}</strong>${desc}</div><b class="dish-price">€${Number(item.price_eur || 0).toFixed(2)}</b></article>`;
         }).join("");
         // A Today's Special flyer is a curated list of dishes, so category
         // headings (such as Combo Meals or Starters & Drinks) are omitted.
@@ -1885,38 +1889,38 @@ export default function FlyerManagement({ token, publicMode = false }) {
       const selectedAllergens = flyerAllergenOptions.filter(([code]) => usedAllergenCodes.has(code));
       const allergenIconImages = new Map(await Promise.all(selectedAllergens.map(async ([code]) => [code, await renderAllergenIconPng(code)])));
       const allergenLegendMarkup = selectedAllergens.length
-        ? `<aside class="flyer-allergen-legend"><h2>Allergen information / Allergeenitiedot</h2><p>Allergens listed below may be present in dishes marked with the corresponding code. / Alla lueteltuja allergeeneja saattaa esiinty├ñ ruoissa, joissa on vastaava koodi.</p><ul>${selectedAllergens.map(([code, label]) => `<li><img src="${allergenIconImages.get(code)}" alt=""><strong>${code}</strong><span>ΓÇö ${escapeHtml(label)}</span></li>`).join("")}</ul><small>Kerrothan meille mahdollisista ruoka-allergioistasi. / Please inform us of any food allergies.</small></aside>`
+        ? `<aside class="flyer-allergen-legend"><h2>Allergen information / Allergeenitiedot</h2><p>Allergens listed below may be present in dishes marked with the corresponding code. / Alla lueteltuja allergeeneja saattaa esiintyä ruoissa, joissa on vastaava koodi.</p><ul>${selectedAllergens.map(([code, label]) => `<li><img src="${allergenIconImages.get(code)}" alt=""><strong>${code}</strong><span>— ${escapeHtml(label)}</span></li>`).join("")}</ul><small>Kerrothan meille mahdollisista ruoka-allergioistasi. / Please inform us of any food allergies.</small></aside>`
         : "";
       const title = format === "today-special"
-        ? "P├äIV├äN ERIKOISET / TODAYΓÇÖS SPECIAL"
-        : day === "all-menu" ? "MENU CARD / RUOKALISTA" : `${escapeHtml((flyerDays.find(([key]) => key === day)?.[1] || "Daily").split(" /")[0].toUpperCase())} MENU / P├äIV├äN RUOKALISTA`;
-      const specialIntro = isSelectedDayFlyer ? "" : `<div class="hours-grid">${hoursMarkup}</div>`;
+        ? "PÄIVÄN ERIKOISET / TODAY’S SPECIAL"
+        : day === "all-menu" ? "MENU CARD / RUOKALISTA" : `${escapeHtml((flyerDays.find(([key]) => key === day)?.[1] || "Daily").split(" /")[0].toUpperCase())} MENU / PÄIVÄN RUOKALISTA`;
+      const specialIntro = isSelectedDayFlyer || day === "all-menu" ? "" : `<div class="hours-grid">${hoursMarkup}</div>`;
       const preOrderMarkup = format === "today-special"
-        ? `<section class="preorder"><h2>ENNAKKOTILAUS / PRE-ORDER</h2><p><strong>Tee ennakkotilaus nyt.</strong> Tilaukset valmistetaan noutoa tai toimitusta varten klo 16ΓÇô21.</p><p><strong>Place your pre-order now via WhatsApp.</strong> Orders will be prepared for pickup or delivery between 4:00 PM and 9:00 PM.</p><p><a class="whatsapp-link" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">WhatsApp: +358 44 980 3211</a></p><p class="order-prompt"><strong>Ilmoita viestiss├ñsi:</strong></p><ul class="order-fields"><li>Annoksen numero</li><li>M├ñ├ñr├ñ</li><li>Toivottu nouto- tai toimitusaika</li><li>Toimitusosoite kotiinkuljetuksessa</li><li>Mahdolliset ruoka-allergiat</li></ul><p class="order-prompt"><strong>Please include these details:</strong></p><ul class="order-fields"><li>Item number</li><li>Quantity</li><li>Preferred pickup or delivery time</li><li>Delivery address (for home delivery)</li><li>Food allergies (if any)</li></ul></section>`
-        : `<section class="preorder"><h2>TILAUS / ORDER</h2><p>Tee tilaus WhatsAppilla:</p><p>Place your order via WhatsApp:</p><p>Koska kaikki annokset valmistetaan tuoreina, tee tilauksesi v├ñhint├ñ├ñn tuntia ennen toivomaasi nouto- tai toimitusaikaa.</p><p>As all orders are prepared fresh, please place your order via WhatsApp at least one hour before your preferred pickup or delivery time.</p><p><a class="whatsapp-link" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">WhatsApp: +358 44 980 3211</a></p><p class="order-prompt"><strong>Ilmoita viestiss├ñsi:</strong></p><ul class="order-fields"><li>Annoksen numero</li><li>M├ñ├ñr├ñ</li><li>Toivottu nouto- tai toimitusaika</li><li>Toimitusosoite kotiinkuljetuksessa</li><li>Mahdolliset ruoka-allergiat</li></ul><p class="order-prompt"><strong>Please include these details:</strong></p><ul class="order-fields"><li>Item number</li><li>Quantity</li><li>Preferred pickup or delivery time</li><li>Delivery address (for home delivery)</li><li>Food allergies (if any)</li></ul></section>`;
+        ? `<section class="preorder"><h2>ENNAKKOTILAUS / PRE-ORDER</h2><p><strong>Tee ennakkotilaus nyt.</strong> Tilaukset valmistetaan noutoa tai toimitusta varten klo 16–21.</p><p><strong>Place your pre-order now via WhatsApp.</strong> Orders will be prepared for pickup or delivery between 4:00 PM and 9:00 PM.</p><p><a class="whatsapp-link" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">WhatsApp: +358 44 980 3211</a></p><p class="order-prompt"><strong>Ilmoita viestissäsi:</strong></p><ul class="order-fields"><li>Annoksen numero</li><li>Määrä</li><li>Toivottu nouto- tai toimitusaika</li><li>Toimitusosoite kotiinkuljetuksessa</li><li>Mahdolliset ruoka-allergiat</li></ul><p class="order-prompt"><strong>Please include these details:</strong></p><ul class="order-fields"><li>Item number</li><li>Quantity</li><li>Preferred pickup or delivery time</li><li>Delivery address (for home delivery)</li><li>Food allergies (if any)</li></ul></section>`
+        : `<section class="preorder"><h2>TILAUS / ORDER</h2><p>Tee tilaus WhatsAppilla:</p><p>Place your order via WhatsApp:</p><p>Koska kaikki annokset valmistetaan tuoreina, tee tilauksesi vähintään tuntia ennen toivomaasi nouto- tai toimitusaikaa.</p><p>As all orders are prepared fresh, please place your order via WhatsApp at least one hour before your preferred pickup or delivery time.</p><p><a class="whatsapp-link" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">WhatsApp: +358 44 980 3211</a></p><p class="order-prompt"><strong>Ilmoita viestissäsi:</strong></p><ul class="order-fields"><li>Annoksen numero</li><li>Määrä</li><li>Toivottu nouto- tai toimitusaika</li><li>Toimitusosoite kotiinkuljetuksessa</li><li>Mahdolliset ruoka-allergiat</li></ul><p class="order-prompt"><strong>Please include these details:</strong></p><ul class="order-fields"><li>Item number</li><li>Quantity</li><li>Preferred pickup or delivery time</li><li>Delivery address (for home delivery)</li><li>Food allergies (if any)</li></ul></section>`;
       const orderPage = preOrderMarkup ? `<section class="order-page">${preOrderMarkup}</section>` : "";
       deliveryChargesPage = format !== "welcome-message" ? `
         <section class="delivery-charges-page">
           <h1>TOIMITUSMAKSUT</h1>
-          <p class="delivery-source">Laskettu Lidl Pateniemen myym├ñl├ñst├ñ</p>
-          <div class="delivery-charge-row"><h2>Enint├ñ├ñn 3 km</h2><p>Alle 15 Γé¼: 2 Γé¼ toimitusmaksu</p><p>V├ñhint├ñ├ñn 15 Γé¼: ilmainen toimitus</p></div>
-          <div class="delivery-charge-row"><h2>Yli 3 km ΓÇô enint├ñ├ñn 7 km</h2><p>3,50 Γé¼ toimitusmaksu</p></div>
-          <div class="delivery-charge-row"><h2>Yli 7 km ΓÇô enint├ñ├ñn 15 km</h2><p>6 Γé¼ toimitusmaksu</p></div>
-          <div class="delivery-charge-row delivery-free"><h2>Yli 75 Γé¼ tilaukset</h2><p>Ilmainen toimitus</p></div>
+          <p class="delivery-source">Laskettu Lidl Pateniemen myymälästä</p>
+          <div class="delivery-charge-row"><h2>Enintään 3 km</h2><p>Alle 15 €: 2 € toimitusmaksu</p><p>Vähintään 15 €: ilmainen toimitus</p></div>
+          <div class="delivery-charge-row"><h2>Yli 3 km – enintään 7 km</h2><p>3,50 € toimitusmaksu</p></div>
+          <div class="delivery-charge-row"><h2>Yli 7 km – enintään 15 km</h2><p>6 € toimitusmaksu</p></div>
+          <div class="delivery-charge-row delivery-free"><h2>Yli 75 € tilaukset</h2><p>Ilmainen toimitus</p></div>
           <hr />
           <h1>DELIVERY CHARGES</h1>
           <p class="delivery-source">From Lidl Store, Pateniemi</p>
-          <div class="delivery-charge-row"><h2>Within 3 km</h2><p>Orders below Γé¼15: Γé¼2 delivery fee</p><p>Orders of Γé¼15 and above: free delivery</p></div>
-          <div class="delivery-charge-row"><h2>More than 3 km ΓÇô up to 7 km</h2><p>Γé¼3.50 delivery fee</p></div>
-          <div class="delivery-charge-row"><h2>More than 7 km ΓÇô up to 15 km</h2><p>Γé¼6 delivery fee</p></div>
-          <div class="delivery-charge-row delivery-free"><h2>Orders above Γé¼75</h2><p>Free delivery</p></div>
+          <div class="delivery-charge-row"><h2>Within 3 km</h2><p>Orders below €15: €2 delivery fee</p><p>Orders of €15 and above: free delivery</p></div>
+          <div class="delivery-charge-row"><h2>More than 3 km – up to 7 km</h2><p>€3.50 delivery fee</p></div>
+          <div class="delivery-charge-row"><h2>More than 7 km – up to 15 km</h2><p>€6 delivery fee</p></div>
+          <div class="delivery-charge-row delivery-free"><h2>Orders above €75</h2><p>Free delivery</p></div>
         </section>` : "";
-      flyerWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtml(window.location.origin)}/"><title>Desi Dawat - ${format === "today-special" ? "Today's Special" : "Menu Flyer"}</title><style>body{font:14px Georgia,serif;color:#30150e;background:#fff8ef;margin:0;padding:14mm}.flyer-heading{text-align:center;border-bottom:3px solid #c79b35;padding-bottom:10px}.flyer-heading .desi-letterhead{border:0;margin:0;padding:0}.flyer-heading .desi-letterhead img{width:97px;height:97px}.flyer-heading .desi-letterhead h1{margin:5px 0}.flyer-heading .desi-letterhead p{margin:2px 0;font-size:14.3px;line-height:1.35}.flyer-heading .desi-letterhead h1{font-size:28.6px;line-height:1.2}.flyer-heading>.flyer-title{margin:0}h1,h2{color:#791d2a}.dish{display:flex;gap:12px;align-items:center;border-bottom:1px dotted #c79b35;padding:8px 0}.dish img{width:53px;height:53px;object-fit:cover}.details{flex:1}.details>strong{font-size:18px;line-height:1.25}.dish-allergen-codes{color:#075e6b;font:bold 15px Arial,sans-serif;white-space:nowrap}.dish-menu-code{color:#07515a;font:bold 14px Arial,sans-serif;white-space:nowrap}.flyer-allergen-legend{margin:18px 0;padding:13px 16px;border:1.5px solid #c79b35;border-left:5px solid #791d2a;border-radius:6px;background:#fffaf2;break-inside:avoid;page-break-inside:avoid;font:15px/1.45 Arial,sans-serif}.flyer-allergen-legend h2{margin:0 0 8px;font:bold 20px Georgia,serif}.flyer-allergen-legend p{margin:5px 0 9px;font-size:15px;line-height:1.4}.flyer-allergen-legend ul{columns:2;column-gap:24px;margin:5px 0;padding-left:20px}.flyer-allergen-legend li{display:flex;align-items:center;gap:7px;break-inside:avoid;margin:3px 0;font-size:15px;line-height:1.4}.flyer-allergen-legend li img{flex:0 0 34px;width:34px;height:34px;object-fit:contain}.flyer-allergen-legend small{display:block;margin-top:9px;color:#51443a;font-size:13px;line-height:1.35}.dish-price{font-size:17px;white-space:nowrap}.description{margin:5px 0 2px;color:#49413b;font:15px/1.35 Arial,sans-serif}.dish-number{min-width:24px;color:#087f8c;font:700 16px Arial,sans-serif}.hours-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:16px auto;max-width:620px;text-align:center}.hours{padding:13px 16px;background:#fff0c2;border:2px solid #c79b35;border-radius:8px;color:#791d2a}.hours strong{display:block;font-size:19px;margin-bottom:5px}.hours p{margin:4px 0;font-size:19px;line-height:1.35}.hours-label{font-size:18px;font-weight:700}.day-hours-time{display:inline-block;margin-top:3px;font-size:24px;font-weight:800;letter-spacing:.2px}.hours-time{display:inline-block;color:#075e36;font-size:22px;font-weight:800;letter-spacing:.3px}.special-badge{display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:8px auto;padding:12px 22px;border:3px solid #087f8c;border-radius:12px;background:#d7f7f5;color:#07515a;font-family:Arial,sans-serif;font-size:21px;font-weight:900;letter-spacing:1.2px;text-align:center;box-shadow:0 3px 0 #087f8c,0 6px 16px rgba(8,127,140,.22);animation:special-pulse 1.4s ease-in-out infinite alternate}@keyframes special-pulse{from{filter:brightness(.94);transform:scale(.99)}to{filter:brightness(1.06);transform:scale(1.03)}}.order-page{page-break-before:always;break-before:page;min-height:240mm;display:flex;align-items:center;justify-content:center;padding:0}.preorder{width:100%;margin:0 auto;min-height:210mm;box-sizing:border-box;page-break-before:auto;break-before:auto;padding:24px 30px;border:3px solid #087f8c;border-radius:16px;background:#eefafa;page-break-inside:avoid;break-inside:avoid;font:18px/1.35 Arial,sans-serif}.preorder h2{margin:0 0 12px;color:#07515a;font-size:28px;line-height:1.2}.preorder p{margin:11px 0;font-size:18px;line-height:1.35}.whatsapp-link{display:inline-block;padding:10px 18px;border:3px solid #128c4a;border-radius:10px;background:#e8f5ec;color:#075e36!important;font:bold 22px Arial,sans-serif;text-decoration:underline;-webkit-print-color-adjust:exact;print-color-adjust:exact}.order-prompt{margin:12px 0 4px!important;color:#07515a;font-size:18px}.order-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;margin:6px 0;padding-left:22px;font-weight:bold;font-size:17px;line-height:1.3}.thanks{margin-top:14px!important;text-align:center;font-weight:bold;color:#791d2a;font-size:18px}.second-page{page-break-before:always;break-before:page}@media print{.order-page{page-break-before:always;break-before:page}}@page{size:A4;margin:12mm}@media print{.special-badge{animation:none;filter:none;opacity:1;transform:none}}${letterheadStyles()}</style></head><body><section><div class="flyer-heading">${renderLetterheadHtml()}${format === "today-special" ? "" : `<h2 class="flyer-title">${title}</h2>`}</div>${specialIntro}${menuMarkup}${allergenLegendMarkup}</section>${orderPage}</body></html>`);
+      flyerWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtml(window.location.origin)}/"><title>Desi Dawat - ${format === "today-special" ? "Today's Special" : "Menu Flyer"}</title><style>body{font:14px Georgia,serif;color:#30150e;background:#fff8ef;margin:0;padding:14mm}.flyer-heading{text-align:center;border-bottom:3px solid #c79b35;padding-bottom:10px}.flyer-heading .desi-letterhead{border:0;margin:0;padding:0}.flyer-heading .desi-letterhead img{width:74px;height:74px}.flyer-heading .desi-letterhead h1{margin:5px 0}.flyer-heading .desi-letterhead p{margin:2px 0;font-size:14.3px;line-height:1.35}.flyer-heading .desi-letterhead h1{font-size:28.6px;line-height:1.2}.flyer-heading>.flyer-title{margin:0}h1,h2{color:#791d2a}.dish{display:flex;gap:12px;align-items:center;border-bottom:1px dotted #c79b35;padding:8px 0}.dish img{width:53px;height:53px;object-fit:cover}.details{flex:1}.details>strong{font-size:18px;line-height:1.25}.dish-allergen-codes{color:#075e6b;font:bold 15px Arial,sans-serif;white-space:nowrap}.dish-menu-code{color:#07515a;font:bold 14px Arial,sans-serif;white-space:nowrap}.flyer-allergen-legend{margin:18px 0;padding:13px 16px;border:1.5px solid #c79b35;border-left:5px solid #791d2a;border-radius:6px;background:#fffaf2;break-inside:avoid;page-break-inside:avoid;font:15px/1.45 Arial,sans-serif}.flyer-allergen-legend h2{margin:0 0 8px;font:bold 20px Georgia,serif}.flyer-allergen-legend p{margin:5px 0 9px;font-size:15px;line-height:1.4}.flyer-allergen-legend ul{columns:2;column-gap:24px;margin:5px 0;padding-left:20px}.flyer-allergen-legend li{display:flex;align-items:center;gap:7px;break-inside:avoid;margin:3px 0;font-size:15px;line-height:1.4}.flyer-allergen-legend li img{flex:0 0 34px;width:34px;height:34px;object-fit:contain}.flyer-allergen-legend small{display:block;margin-top:9px;color:#51443a;font-size:13px;line-height:1.35}.dish-price{font-size:17px;white-space:nowrap}.description{margin:5px 0 2px;color:#49413b;font:15px/1.35 Arial,sans-serif}.dish-number{min-width:24px;color:#087f8c;font:700 16px Arial,sans-serif}.hours-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:16px auto;max-width:620px;text-align:center}.hours{padding:13px 16px;background:#fff0c2;border:2px solid #c79b35;border-radius:8px;color:#791d2a}.hours strong{display:block;font-size:19px;margin-bottom:5px}.hours p{margin:4px 0;font-size:19px;line-height:1.35}.hours-label{font-size:18px;font-weight:700}.day-hours-time{display:inline-block;margin-top:3px;font-size:24px;font-weight:800;letter-spacing:.2px}.hours-time{display:inline-block;color:#075e36;font-size:22px;font-weight:800;letter-spacing:.3px}.special-badge{display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:8px auto;padding:12px 22px;border:3px solid #087f8c;border-radius:12px;background:#d7f7f5;color:#07515a;font-family:Arial,sans-serif;font-size:21px;font-weight:900;letter-spacing:1.2px;text-align:center;box-shadow:0 3px 0 #087f8c,0 6px 16px rgba(8,127,140,.22);animation:special-pulse 1.4s ease-in-out infinite alternate}@keyframes special-pulse{from{filter:brightness(.94);transform:scale(.99)}to{filter:brightness(1.06);transform:scale(1.03)}}.order-page{page-break-before:always;break-before:page;min-height:240mm;display:flex;align-items:center;justify-content:center;padding:0}.preorder{width:100%;margin:0 auto;min-height:210mm;box-sizing:border-box;page-break-before:auto;break-before:auto;padding:24px 30px;border:3px solid #087f8c;border-radius:16px;background:#eefafa;page-break-inside:avoid;break-inside:avoid;font:18px/1.35 Arial,sans-serif}.preorder h2{margin:0 0 12px;color:#07515a;font-size:28px;line-height:1.2}.preorder p{margin:11px 0;font-size:18px;line-height:1.35}.whatsapp-link{display:inline-block;padding:10px 18px;border:3px solid #128c4a;border-radius:10px;background:#e8f5ec;color:#075e36!important;font:bold 22px Arial,sans-serif;text-decoration:underline;-webkit-print-color-adjust:exact;print-color-adjust:exact}.order-prompt{margin:12px 0 4px!important;color:#07515a;font-size:18px}.order-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;margin:6px 0;padding-left:22px;font-weight:bold;font-size:17px;line-height:1.3}.thanks{margin-top:14px!important;text-align:center;font-weight:bold;color:#791d2a;font-size:18px}.second-page{page-break-before:always;break-before:page}@media print{.order-page{page-break-before:always;break-before:page}}@page{size:A4;margin:12mm}@media print{.special-badge{animation:none;filter:none;opacity:1;transform:none}}${letterheadStyles()}</style></head><body><section><div class="flyer-heading">${renderLetterheadHtml()}${format === "today-special" ? "" : `<h2 class="flyer-title">${title}</h2>`}</div>${specialIntro}${menuMarkup}${allergenLegendMarkup}</section>${orderPage}</body></html>`);
     }
       if (isSelectedDayFlyer) {
         const heading = flyerWindow.document.querySelector(".flyer-heading");
         heading.classList.add("day-flyer-heading");
-        heading.innerHTML = `${dayFlyerHeaderMarkup}<h2 class="flyer-title day-flyer-title">P├äIV├äN ERIKOISET / TODAYΓÇÖS SPECIAL</h2>`;
+        heading.innerHTML = `${dayFlyerHeaderMarkup}<h2 class="flyer-title day-flyer-title">PÄIVÄN ERIKOISET / TODAY’S SPECIAL</h2>`;
         flyerWindow.document.querySelector(".hours-grid")?.remove();
         const headerStyle = flyerWindow.document.createElement("style");
         headerStyle.textContent = `
@@ -1959,52 +1963,44 @@ export default function FlyerManagement({ token, publicMode = false }) {
       {error && <p className="form-error">{error}</p>}
       {message && <p className="form-success">{message}</p>}
       {!loading && !error && <>
-        <div className={publicMode ? "form-grid" : "form-grid flyer-day-only-grid"}>
-          <label>Select day / Valitse p├ñiv├ñ
-            <select value={day} onChange={(event) => setDay(event.target.value)}>
-              {flyerDays.filter(([key]) => key !== "all-menu").map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </label>
-          {publicMode && (
-          <label>Flyer format / Esitteen muoto
-            <select value={format} onChange={(event) => changeFlyerFormat(event.target.value)}>
-              <option value="one-page">One-page menu / Yhden sivun menu</option>
-              <option value="today-special">Today's Special / P├ñiv├ñn erikoiset</option>
-            </select>
-          </label>
-          )}
-        </div>
-        {format !== "welcome-message" && <div className="flyer-item-selection">
-          <h3>{format === "today-special" ? "Select Today's Special dishes / Valitse p├ñiv├ñn erikoisannokset" : "Select dishes / Valitse annokset"}</h3>
-          <p>{availableItems.length} available item(s) selected.</p>
-          <div className="flyer-selection-actions">
-            <button type="button" onClick={() => setSelectedIds(items.filter((item) => Boolean(Number(item.is_available))).map((item) => String(item.item_id)))}>Select all available</button>
-            <button type="button" onClick={() => setSelectedIds([])}>Deselect all</button>
+        {format !== "welcome-message" && <details className="flyer-section-accordion flyer-available-dishes">
+          <summary>
+            <span>Available Dishes</span>
+            <small>{availableMenuItems.length} available · {availableItems.length} selected</small>
+          </summary>
+          <div className="flyer-item-selection">
+            <h3>{format === "today-special" ? "Select Today's Special dishes / Valitse päivän erikoisannokset" : "Select dishes / Valitse annokset"}</h3>
+            <p>{availableItems.length} available item(s) selected.</p>
+            <div className="flyer-selection-actions">
+              <button type="button" onClick={() => setSelectedIds(items.filter((item) => Boolean(Number(item.is_available))).map((item) => String(item.item_id)))}>Select all available</button>
+              <button type="button" onClick={() => setSelectedIds([])}>Deselect all</button>
+            </div>
+            {availableMenuItems.length === 0 && <p>No available menu items were found.</p>}
+            <div className="flyer-category-grid">{availableMenuCategories.map((category) => {
+              const categoryItems = availableMenuItems.filter((item) => (item.main_category || "Menu") === category);
+              const categoryIds = categoryItems.map((item) => String(item.item_id));
+              const selectedCount = categoryIds.filter((id) => selectedIds.includes(id)).length;
+              return <div className="flyer-category" key={category}>
+                <div className="flyer-category-heading"><h4>{category}</h4><div className="flyer-category-actions">
+                  <button type="button" onClick={() => toggleCategory(category, true)}>Select all</button>
+                  <button type="button" onClick={() => toggleCategory(category, false)}>Clear</button>
+                </div></div>
+                <p className="flyer-category-count">{selectedCount} / {categoryItems.length} selected</p>
+                {categoryItems.map((item) => <label className="check-label" key={item.item_id}>
+                  <input type="checkbox" checked={selectedIds.includes(String(item.item_id))} onChange={(event) => toggleItem(item.item_id, event.target.checked)} />
+                  {item.item_name || item.item_name_en}{item.display_code ? ` (${item.display_code})` : ""} — €{Number(item.price_eur || 0).toFixed(2)}
+                </label>)}
+              </div>;
+            })}</div>
           </div>
-          {availableMenuItems.length === 0 && <p>No available menu items were found.</p>}
-          <div className="flyer-category-grid">{availableMenuCategories.map((category) => {
-            const categoryItems = availableMenuItems.filter((item) => (item.main_category || "Menu") === category);
-            const categoryIds = categoryItems.map((item) => String(item.item_id));
-            const selectedCount = categoryIds.filter((id) => selectedIds.includes(id)).length;
-            return <div className="flyer-category" key={category}>
-            <div className="flyer-category-heading"><h4>{category}</h4><div className="flyer-category-actions">
-              <button type="button" onClick={() => toggleCategory(category, true)}>Select all</button>
-              <button type="button" onClick={() => toggleCategory(category, false)}>Clear</button>
-            </div></div>
-            <p className="flyer-category-count">{selectedCount} / {categoryItems.length} selected</p>
-            {categoryItems.map((item) => <label className="check-label" key={item.item_id}>
-              <input type="checkbox" checked={selectedIds.includes(String(item.item_id))} onChange={(event) => toggleItem(item.item_id, event.target.checked)} />
-              {item.item_name || item.item_name_en}{item.display_code ? ` (${item.display_code})` : ""} ΓÇö Γé¼{Number(item.price_eur || 0).toFixed(2)}
-            </label>)}
-          </div>})}</div>
-        </div>}
-        <div className="form-actions flyer-generate-actions">
-          <button type="button" onClick={generateFlyer} disabled={generating}>
-            {generating ? "Preparing..." : "Generate day flyer"}
-          </button>
-        </div>
-        <section className="flyer-download-panel" aria-label="Flyer print and download options">
-          <h3>Flyer files / Esitteet</h3>
+        </details>}
+        <details className="flyer-section-accordion flyer-all-menu">
+          <summary>
+            <span>All Menu</span>
+            <small>Main menu PDF · English / Finnish</small>
+          </summary>
+          <section className="flyer-download-panel" aria-label="All menu print and download options">
+            <h3>Main menu / Pääruokalista</h3>
           <div className="flyer-download-row current-menu-download-row">
             <span>Current Menu PDF</span>
             <div className="flyer-download-actions current-menu-actions">
@@ -2026,25 +2022,30 @@ export default function FlyerManagement({ token, publicMode = false }) {
             <small>Includes available dishes, photos, ordering details, and delivery fees.</small>
             {currentMenuDownload && <a className="current-menu-pdf-link" href={currentMenuDownload.url} download={currentMenuDownload.filename}>Download {currentMenuDownload.language} menu PDF</a>}
           </div>
+          </section>
+        </details>
+        <details className="flyer-section-accordion flyer-other-flyers">
+          <summary>
+            <span>Other Flyers</span>
+            <small>Community flyer, letterhead, and information pages</small>
+          </summary>
+          <section className="flyer-download-panel" aria-label="Other flyer and information downloads">
+            <h3>Other flyers and information / Muut esitteet ja tiedot</h3>
           {/* COMMUNITY FLYER START: removable download control for the coded local-group advertisement. */}
           <div className="flyer-download-row community-flyer-download-row">
-            <span>Local community advertisement / Paikallisen ryhm├ñn mainos</span>
+            <span>Local community advertisement / Paikallisen ryhmän mainos</span>
             <div className="flyer-download-actions">
               <button type="button" onClick={downloadCommunityFlyer} disabled={downloadingCommunityFlyer || loading}>
-                {downloadingCommunityFlyer ? "Creating flyerΓÇª" : "Create community flyer PNG"}
+                {downloadingCommunityFlyer ? "Creating flyer…" : "Create community flyer PNG"}
               </button>
-              {communityFlyerDownload && <a href={communityFlyerDownload.url} download={communityFlyerDownload.filename}>Download flyer PNG</a>}
             </div>
-            <small>A one-page flyer with the available main-menu items, opening times, allergen guide, food photos, and WhatsApp ordering.</small>
             {communityFlyerDownload && <img className="community-flyer-preview" src={communityFlyerDownload.url} alt="Preview of the Desi Dawat community flyer" />}
           </div>
           {/* COMMUNITY FLYER END */}
           <div className="flyer-download-row">
             <span>Letterhead & information pages / Kirjelomake ja tietosivut</span>
-            <div className="flyer-download-actions">
+            <div className="flyer-download-actions other-flyer-actions">
               <button type="button" className="button button-outline flyer-letterhead-button" onClick={() => setMessage(printBlankLetterhead() ? "Blank letterhead opened. Choose Print or Save as PDF." : "Please allow pop-ups to print the blank letterhead.")}>Print blank letterhead</button>
-              {format === "today-special" && <button type="button" onClick={downloadTodaySpecialImage} disabled={generating}>{generating ? "Preparing image..." : "Download Today's Special image"}</button>}
-              {imageUrl && format === "today-special" && <a href={imageUrl} download={`desi-dawat-todays-special-${day}.png`}>Download Today's Special PNG</a>}
               <button type="button" onClick={() => downloadInfoImage("order")} disabled={Boolean(downloadingInfoImage)}>
                 {downloadingInfoImage === "order" ? "Preparing..." : "Order instructions"}
               </button>
@@ -2055,9 +2056,64 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 {downloadingInfoImage === "allergens" ? "Preparing..." : "Allergen information"}
               </button>
             </div>
-            <small>The letterhead, order instructions, delivery charges, and allergen information are available as separate images.</small>
           </div>
-        </section>
+          </section>
+        </details>
+        {/* QR CODES START: separate top-level gallery and original downloadable assets. */}
+        <details className="flyer-section-accordion flyer-qr-codes">
+          <summary>
+            <span>QR Codes</span>
+            <small>Google Reviews · WhatsApp Group · Payment · Online Order Form</small>
+          </summary>
+          <section className="flyer-download-panel flyer-qr-code-panel" aria-label="QR code downloads">
+            <div className="flyer-qr-code-grid">
+              {[
+                { label: "Google Reviews", src: "/images/qr-codes/google-reviews.png", filename: "google-reviews.png", alt: "QR code for Google Reviews" },
+                { label: "Join WhatsApp Group", src: "/images/qr-codes/whatsapp-group.jpeg", previewSrc: "/images/whatsapp-community-group-qr.png", filename: "whatsapp-group.jpeg", alt: "QR code for the Desi Dawat WhatsApp group" },
+                { label: "Payment QR", src: "/images/qr-codes/payment.jpeg", filename: "payment.jpeg", alt: "Desi Dawat payment QR code" },
+                { label: "Online Order Form", src: "/images/qr-codes/online-order-form.png", filename: "online-order-form.png", alt: "QR code for the online order form" },
+              ].map(({ label, src, previewSrc, filename, alt }) => <article className="flyer-qr-code-card" key={label}>
+                <h4>{label}</h4>
+                <a className="flyer-qr-code-preview flyer-qr-code-image" href={src} download={filename} aria-label={`Download ${label}`}>
+                  <img src={previewSrc || src} alt={alt} />
+                </a>
+                <a className="flyer-qr-code-download" href={src} download={filename}>Download {label}</a>
+              </article>)}
+            </div>
+          </section>
+        </details>
+        {/* QR CODES END */}
+        <details className="flyer-section-accordion flyer-daywise-menu">
+          <summary>
+            <span>Day-wise Menu</span>
+            <small>Choose a day and create or download its flyer</small>
+          </summary>
+          <div className="flyer-daywise-content">
+            <div className={publicMode ? "form-grid" : "form-grid flyer-day-only-grid"}>
+              <label>Select day / Valitse päivä
+                <select value={day} onChange={(event) => setDay(event.target.value)}>
+                  {flyerDays.filter(([key]) => key !== "all-menu").map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </label>
+              {publicMode && (
+                <label>Flyer format / Esitteen muoto
+                  <select value={format} onChange={(event) => changeFlyerFormat(event.target.value)}>
+                    <option value="one-page">One-page menu / Yhden sivun menu</option>
+                    <option value="today-special">Today's Special / Päivän erikoiset</option>
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="flyer-download-actions flyer-daywise-action-row">
+              <button type="button" onClick={generateFlyer} disabled={generating}>
+                {generating ? "Preparing..." : format === "today-special" ? "Generate Today's Special PDF" : "Generate day flyer"}
+              </button>
+              {format === "today-special" && <button type="button" onClick={downloadTodaySpecialImage} disabled={generating}>
+                {generating ? "Preparing image..." : "Download Today's Special image"}
+              </button>}
+            </div>
+          </div>
+        </details>
         {/* COMMUNITY FLYER START: content-sized flyer canvas, captured as a PNG above. */}
         <div className="community-flyer-capture-stage" aria-hidden="true">
           <article className="community-ad-flyer" ref={communityFlyerRef}>
@@ -2080,9 +2136,9 @@ export default function FlyerManagement({ token, publicMode = false }) {
             </header>
 
             <div className="community-ad-heading">
-              <span>RUOKALISTA ┬╖ {communityFlyerGroups.reduce((total, group) => total + group.items.length, 0)} ANNOSTA ┬╖ OULU</span>
+              <span>RUOKALISTA · {communityFlyerGroups.reduce((total, group) => total + group.items.length, 0)} ANNOSTA · OULU</span>
               <h2>Tuoretta kasvisruokaa kotiovellesi</h2>
-              <p>Valmistamme ruoat omassa kotikeitti├╢ss├ñmme ja toimitamme ne suoraan kotiovellesi ΓÇô ilman v├ñlik├ñsi├ñ.</p>
+              <p>Valmistamme ruoat omassa kotikeittiössämme ja toimitamme ne suoraan kotiovellesi – ilman välikäsiä.</p>
             </div>
 
             <main className="community-ad-menu-grid">
@@ -2097,10 +2153,10 @@ export default function FlyerManagement({ token, publicMode = false }) {
             <section className="community-ad-order">
               <div className="community-ad-order-title">
                 <svg className="community-ad-leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M26.5 4.5C16 4.5 7 8.7 7 17.1c0 4 2.8 6.3 6.5 6.3 8.2 0 13-9 13-18.9Z"/><path d="M5 28c3.8-7 9.2-11.8 17.5-16"/></svg>
-                <div><h3>Tilaa helposti WhatsAppilla</h3><p>Suoraan keitti├╢lt├ñ kotiovellesi</p></div>
+                <div><h3>Tilaa helposti WhatsAppilla</h3><p>Suoraan keittiöltä kotiovellesi</p></div>
               </div>
               <div className="community-ad-steps">
-                {["Kerro annoksen numero", "Kerro annosten m├ñ├ñr├ñ", "Valitse nouto tai kotiinkuljetus ja kerro aika", "Jos valitset kotiinkuljetuksen, anna toimitusosoite", "Jos sinulla on ruoka-allergioita, kerro niist├ñ meille"].map((step, index) => <div className="community-ad-step" key={step}>
+                {["Kerro annoksen numero", "Kerro annosten määrä", "Valitse nouto tai kotiinkuljetus ja kerro aika", "Jos valitset kotiinkuljetuksen, anna toimitusosoite", "Jos sinulla on ruoka-allergioita, kerro niistä meille"].map((step, index) => <div className="community-ad-step" key={step}>
                   <span>{index + 1}</span><p>{step}</p>
                 </div>)}
               </div>
@@ -2115,12 +2171,21 @@ export default function FlyerManagement({ token, publicMode = false }) {
               <div className="community-ad-allergens">
                 <h3>Allergeenikoodit</h3>
                 <div className="community-ad-allergen-grid">
-                  {[["A1", "Gluteenia sis├ñlt├ñv├ñt viljat"], ["A3", "Soija"], ["A4", "Maito ja maitotuotteet"], ["A5", "P├ñhkin├ñt"]].map(([code, label]) => <div className="community-ad-allergen" key={code}>
+                  {[["A1", "Gluteenia sisältävät viljat"], ["A3", "Soija"], ["A4", "Maito ja maitotuotteet"], ["A5", "Pähkinät"]].map(([code, label]) => <div className="community-ad-allergen" key={code}>
                     <img src={allergenIconAssetPaths[code]} alt="" /><span><b>{code}</b> {label}</span>
                   </div>)}
                 </div>
               </div>
-              <p>Kasvisruokaa ┬╖ Tuoreena valmistettua ┬╖ Aitoja intialaisia makuja</p>
+              {/* COMMUNITY FLYER START: WhatsApp group invitation and supplied, scannable join QR. */}
+              <aside className="community-ad-group-invite">
+                <div>
+                  <h3>Liity WhatsApp-ryhmäämme</h3>
+                  <p>Skannaa QR-koodi ja liity mukaan</p>
+                </div>
+                <img src="/images/whatsapp-community-group-qr.png" alt="QR-koodi Desi Dawatin WhatsApp-ryhmään liittymiseen" />
+              </aside>
+              {/* COMMUNITY FLYER END */}
+              <p>Kasvisruokaa · Tuoreena valmistettua · Aitoja intialaisia makuja</p>
             </footer>
           </article>
         </div>
