@@ -18,34 +18,30 @@ export default function OrderNowPage({ mode = "choose" }) {
     <section className="order-entry-page order-entry-member-page" aria-labelledby="order-now-title">
       <p className="eyebrow"><span className="order-entry-member-sparkle" aria-hidden="true">✦</span> DESI DAWAT · OULU · MEMBER ACCESS</p>
       <h1 id="order-now-title">Tervetuloa Desi Dawatiin <span className="order-entry-title-en">Welcome to Desi Dawat</span></h1>
-      <p className="order-entry-member-intro">Kirjaudu asiakastilillesi tai rekisteröidy nauttiaksesi ravintolan tarjouksista ja jäseneduista.<span>Sign in or create an account to enjoy restaurant offers and member benefits.</span></p>
+      <p className="order-entry-member-intro">Kirjaudu sisään tai luo asiakastili. <span>Log in or create an account.</span></p>
 
-      <article className="order-entry-member-card">
-        <div className="order-entry-member-card-top">
-          <div className="order-entry-member-emblem" aria-hidden="true">
-            <svg viewBox="0 0 64 64" focusable="false"><circle cx="32" cy="32" r="29"/><circle cx="32" cy="24" r="9"/><path d="M15 51c2.5-9 8.2-13 17-13s14.5 4 17 13"/><path d="m48 12 2.4 4.8 5.3.8-3.9 3.8.9 5.3-4.7-2.5-4.7 2.5.9-5.3-3.9-3.8 5.3-.8L48 12Z"/></svg>
-          </div>
-          <div className="order-entry-member-card-title">
-            <span className="order-entry-member-kicker">YOUR DESI DAWAT ACCOUNT</span>
-            <h2>Registered User <span>Rekisteröitynyt asiakas</span></h2>
-            <p>Already have an account? Sign in to see your offers and manage your orders.<span>Onko sinulla jo tili? Kirjaudu sisään nähdäksesi tarjouksesi ja hallitaksesi tilauksiasi.</span></p>
-          </div>
-        </div>
+      <div className="order-entry-member-columns">
+        <article className="order-entry-member-card order-entry-login-card">
+          <span className="order-entry-member-kicker">ONKO SINULLA JO TILI? · ALREADY A MEMBER?</span>
+          <h2>Kirjaudu sisään <span>Log in</span></h2>
+          <p>Näe jäsenetusi ja hallitse tilauksiasi.<span>See your member offers and manage your orders.</span></p>
+          <Link className="button order-entry-login-button" to="/order-now/login">Kirjaudu sisään <span>Log in to your account</span><b aria-hidden="true">→</b></Link>
+        </article>
 
-        <div className="order-entry-member-benefits" aria-label="Account benefits">
-          <div><span aria-hidden="true">✦</span><p><strong>Restaurant offers</strong><small>Ravintolan tarjoukset</small></p></div>
-          <div><span aria-hidden="true">♡</span><p><strong>Member rewards</strong><small>Jäsenedut ja palkinnot</small></p></div>
-          <div><span aria-hidden="true">✓</span><p><strong>Easy reordering</strong><small>Sujuvampi tilaaminen</small></p></div>
-        </div>
-
-        <div className="order-entry-member-actions">
-          <Link className="button" to="/order-now/login">Kirjaudu sisään <span>Log in to your account</span><b aria-hidden="true">→</b></Link>
-          <div className="order-entry-member-register">
-            <p><strong>Uusi asiakas?</strong> Rekisteröidy saadaksesi ravintolan tarjouksia ja jäsenetuja.<span><strong>New to Desi Dawat?</strong> Register to receive restaurant offers and benefits.</span></p>
-            <Link className="button button-secondary" to="/order-now/sign-up">Luo asiakastili <span>Create account</span></Link>
+        <article className="order-entry-member-card order-entry-register-card">
+          <div className="order-entry-register-copy">
+            <span className="order-entry-member-kicker">UUSI ASIAKAS? · NEW CUSTOMER?</span>
+            <h2>Luo asiakastili <span>Create an account</span></h2>
+            <p>Rekisteröidy ja nauti asiakaseduista.<span>Register to enjoy customer benefits.</span></p>
+            <Link className="button button-secondary order-entry-register-button" to="/order-now/sign-up">Luo asiakastili <span>Create account</span></Link>
           </div>
-        </div>
-      </article>
+          <div className="order-entry-member-benefits" aria-label="Registration benefits">
+            <div><span aria-hidden="true">✦</span><p><strong>Ravintolan tarjoukset</strong><small>Restaurant offers</small></p></div>
+            <div><span aria-hidden="true">♡</span><p><strong>Jäsenedut ja palkinnot</strong><small>Member rewards</small></p></div>
+            <div><span aria-hidden="true">✓</span><p><strong>Helppo uudelleentilaus</strong><small>Easy reordering</small></p></div>
+          </div>
+        </article>
+      </div>
     </section>
   );
 }
