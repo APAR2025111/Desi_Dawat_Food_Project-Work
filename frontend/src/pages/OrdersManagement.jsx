@@ -1,6 +1,7 @@
+import { useLanguage } from "../Language.jsx";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { deleteOrder, getAdminOrders, updateDeliveryCharge, updateOrderDiscount, updateOrderStatus, updateOrderRemark } from "../api.js";
+import { getAdminOrders, updateDeliveryCharge, updateOrderDiscount, updateOrderStatus, updateOrderRemark } from "../api.js";
 import { buildReceiptPaymentDetails } from "../utils/receiptPayment.js";
 import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 import CustomerManagement from "./CustomerManagement.jsx";
@@ -14,6 +15,7 @@ const formatMoney = (value) => Number(value || 0).toFixed(2);
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 
 export default function OrdersManagement({ token }) {
+  const { ui } = useLanguage();
   const [orders, setOrders] = useState([]);
   const [deliveryCharges, setDeliveryCharges] = useState({});
   const [discountPercents, setDiscountPercents] = useState({});
@@ -130,17 +132,15 @@ export default function OrdersManagement({ token }) {
     }
   }
   async function removeOrder(order) {
-    if (!window.confirm(`Permanently delete order #${order.receipt_number || order.order_id} for ${order.customer_name}? This cannot be undone.`)) return;
+    if (!window.confirm(ui(`Cancel order #${order.receipt_number || order.order_id} for ${order.customer_name}? Its history and number will be kept. This does not refund a payment.`))) return;
     setError("");
     setMessage("");
     try {
-      const result = await deleteOrder(token, order.order_id);
-      setOrders((current) => current.filter((item) => item.order_id !== order.order_id));
-      setMessage(result.customer_archived
-        ? `Order #${order.receipt_number || order.order_id} deleted. The customer was archived because no orders remain.`
-        : `Order #${order.receipt_number || order.order_id} deleted.`);
+      const result = await updateOrderStatus(token, order.order_id, "cancelled");
+      setOrders((current) => current.map((item) => item.order_id === order.order_id ? {...item,order_status:"cancelled"} : item));
+      setMessage(`Order #${order.receipt_number || order.order_id} cancelled. Its number and history are preserved.`);
     } catch (deleteError) {
-      setError(deleteError.message || "Could not delete the order.");
+      setError(deleteError.message || "Could not cancel the order.");
     }
   }
 
@@ -278,43 +278,43 @@ export default function OrdersManagement({ token }) {
     <div className="time-management order-management">
       <div className="panel-heading">
         <div>
-          <h2>Customer Orders / Asiakastilaukset</h2>
-          <p>{orders.length} order(s) · <Link to="/admin/customers">Open customer management</Link></p>
+          <h2>{ui("Customer Orders / Asiakastilaukset")}</h2>
+          <p>{ui(orders.length)}{ui("order(s) ·")}<Link to="/admin/customers">{ui("Open customer management")}</Link></p>
         </div>
         <div className="order-management-toolbar">
-          <button type="button" className="button button-outline" onClick={openDeliveryChargesImage}>Delivery charges / Toimitusmaksut</button>
-          <button type="button" className="button button-outline" onClick={() => loadOrders()} disabled={loading}>{loading ? "Loading..." : "Refresh orders"}</button>
+          <button type="button" className="button button-outline" onClick={openDeliveryChargesImage}>{ui("Delivery charges / Toimitusmaksut")}</button>
+          <button type="button" className="button button-outline" onClick={() => loadOrders()} disabled={loading}>{ui(loading ? "Loading..." : "Refresh orders")}</button>
         </div>
       </div>
-      {error && <p className="form-error">{error}</p>}
-      {message && <p className="form-success">{message}{deliveryChargesImageUrl && <> <a href={deliveryChargesImageUrl} download="desi-dawat-delivery-charges.png">Download delivery charges image</a></>}</p>}
-      {loading ? <p>Loading customer orders...</p> : !orders.length ? <p className="notice">No customer orders found.</p> : (
+      {error && <p className="form-error">{ui(error)}</p>}
+      {message && <p className="form-success">{ui(message)}{deliveryChargesImageUrl && <> <a href={deliveryChargesImageUrl} download="desi-dawat-delivery-charges.png">{ui("Download delivery charges image")}</a></>}</p>}
+      {ui(loading ? <p>{ui("Loading customer orders...")}</p> : !orders.length ? <p className="notice">{ui("No customer orders found.")}</p> : (
         <div className="table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Delivery charge</th><th>Discount</th><th>Final bill</th><th>Status</th><th>Actions</th></tr></thead>
+            <thead><tr><th>{ui("Order")}</th><th>{ui("Customer")}</th><th>{ui("Items")}</th><th>{ui("Delivery charge")}</th><th>{ui("Discount")}</th><th>{ui("Final bill")}</th><th>{ui("Status")}</th><th>{ui("Actions")}</th></tr></thead>
             <tbody>{orders.map((order) => (
               <tr key={order.order_id}>
-                <td><strong>Receipt #{order.receipt_number || order.order_id}</strong><small>{order.created_at ? new Date(order.created_at).toLocaleString() : ""}</small></td>
+                <td><strong>{ui("Receipt #")}{ui(order.receipt_number || order.order_id)}</strong><small>{ui(order.created_at ? new Date(order.created_at).toLocaleString() : "")}</small></td>
                 <td><strong>{order.customer_name}</strong><small>{order.customer_phone}</small>{Boolean(Number(order.is_registered))
-                  ? <><small><span className="status status-on">Registered</span></small><small>Customer ID: #{order.customer_id}</small><small>Login email: {order.login_email || "—"}</small></>
-                  : <><small><span className="status status-off">Guest / not registered</span></small><small>Customer ID: —</small><small>Login email: —</small></>}
-                  <small>{order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</small>{order.delivery_address && <small>{order.delivery_address}</small>}{(order.preferred_date || order.preferred_time) && <small>Requested for: {order.preferred_date || "-"} at {String(order.preferred_time || "-").slice(0, 5)}</small>}{getCustomerNoteForOrderPanel(order.customer_notes) && <small>Note: {getCustomerNoteForOrderPanel(order.customer_notes)}</small>}<label htmlFor={`remark-${order.order_id}`}>Receipt remark</label><textarea id={`remark-${order.order_id}`} maxLength={1000} value={remarks[order.order_id] ?? ""} onChange={(event) => setRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-primary" onClick={() => saveRemark(order)} disabled={Boolean(savingCharge[`remark-${order.order_id}`])}>{savingCharge[`remark-${order.order_id}`] ? "Saving..." : "Save remark"}</button></td>
-                <td>{(order.items || []).map((dish, index) => <small key={`${dish.item_id}-${index}`}><strong>{dish.item_name}</strong><br />Quantity: {dish.quantity} · Unit price: €{formatMoney(dish.unit_price)} · Item total: €{formatMoney(dish.line_total)}</small>)}</td>
+                  ? <><small><span className="status status-on">{ui("Registered")}</span></small><small>{ui("Customer ID: #")}{ui(order.customer_id)}</small><small>{ui("Login email:")}{ui(order.login_email || "—")}</small></>
+                  : <><small><span className="status status-off">{ui("Guest / not registered")}</span></small><small>{ui("Customer ID: —")}</small><small>{ui("Login email: —")}</small></>}
+                  <small>{ui(order.order_type === "delivery" ? "Home delivery" : "Takeaway")}</small>{order.delivery_address && <small>{order.delivery_address}</small>}{(order.preferred_date || order.preferred_time) && <small>{ui("Requested for:")}{ui(order.preferred_date || "-")}{ui("at")}{ui(String(order.preferred_time || "-").slice(0, 5))}</small>}{getCustomerNoteForOrderPanel(order.customer_notes) && <small>{ui("Note:")}{ui(getCustomerNoteForOrderPanel(order.customer_notes))}</small>}<label htmlFor={`remark-${order.order_id}`}>{ui("Receipt remark")}</label><textarea id={`remark-${order.order_id}`} maxLength={1000} value={remarks[order.order_id] ?? ""} onChange={(event) => setRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-primary" onClick={() => saveRemark(order)} disabled={Boolean(savingCharge[`remark-${order.order_id}`])}>{ui(savingCharge[`remark-${order.order_id}`] ? "Saving..." : "Save remark")}</button></td>
+                <td>{(order.items || []).map((dish, index) => <small key={`${dish.item_id}-${index}`}><strong>{ui(dish.item_name)}</strong><br />{ui("Quantity:")}{ui(dish.quantity)}{ui("· Unit price: €")}{ui(formatMoney(dish.unit_price))}{ui("· Item total: €")}{ui(formatMoney(dish.line_total))}</small>)}</td>
                 <td>{order.order_type === "delivery" ? <div className="order-delivery-charge">
-                  <label htmlFor={`delivery-charge-${order.order_id}`}>Delivery charge (€)</label>
+                  <label htmlFor={`delivery-charge-${order.order_id}`}>{ui("Delivery charge (€)")}</label>
                   <input id={`delivery-charge-${order.order_id}`} type="number" min="0" step="0.01" value={deliveryCharges[order.order_id] ?? "0.00"} onChange={(event) => setDeliveryCharges((current) => ({ ...current, [order.order_id]: event.target.value }))} disabled={Boolean(savingCharge[order.order_id])} />
-                  <button type="button" className="button button-primary" onClick={() => saveCharge(order)} disabled={Boolean(savingCharge[order.order_id])}>{savingCharge[order.order_id] ? "Saving..." : "Save charge"}</button>
-                </div> : <span>€0.00 — Takeaway</span>}</td>
-                <td><div className="order-discount-control"><label htmlFor={`order-discount-${order.order_id}`}>Discount (%)</label><input id={`order-discount-${order.order_id}`} type="number" min="0" max="100" step="0.01" value={discountPercents[order.order_id] ?? "0"} onChange={(event) => setDiscountPercents((current) => ({ ...current, [order.order_id]: event.target.value }))} disabled={Boolean(savingCharge[`discount-${order.order_id}`])} /><button type="button" className="button button-primary" onClick={() => saveDiscount(order)} disabled={Boolean(savingCharge[`discount-${order.order_id}`])}>{savingCharge[`discount-${order.order_id}`] ? "Saving..." : "Apply discount"}</button></div><small>Discount: −€{formatMoney(order.discount_amount)} ({formatMoney(order.discount_percent)}%)</small></td><td><small>Food subtotal: €{formatMoney(Number(order.total_amount) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0))}</small><br /><strong>Final bill: €{formatMoney(order.total_amount)}</strong></td>
+                  <button type="button" className="button button-primary" onClick={() => saveCharge(order)} disabled={Boolean(savingCharge[order.order_id])}>{ui(savingCharge[order.order_id] ? "Saving..." : "Save charge")}</button>
+                </div> : <span>{ui("€0.00 — Takeaway")}</span>}</td>
+                <td><div className="order-discount-control"><label htmlFor={`order-discount-${order.order_id}`}>{ui("Discount (%)")}</label><input id={`order-discount-${order.order_id}`} type="number" min="0" max="100" step="0.01" value={discountPercents[order.order_id] ?? "0"} onChange={(event) => setDiscountPercents((current) => ({ ...current, [order.order_id]: event.target.value }))} disabled={Boolean(savingCharge[`discount-${order.order_id}`])} /><button type="button" className="button button-primary" onClick={() => saveDiscount(order)} disabled={Boolean(savingCharge[`discount-${order.order_id}`])}>{ui(savingCharge[`discount-${order.order_id}`] ? "Saving..." : "Apply discount")}</button></div><small>{ui("Discount: −€")}{ui(formatMoney(order.discount_amount))} ({ui(formatMoney(order.discount_percent))}%)</small></td><td><small>{ui("Food subtotal: €")}{ui(formatMoney(Number(order.total_amount) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0)))}</small><br /><strong>{ui("Final bill: €")}{ui(formatMoney(order.total_amount))}</strong></td>
                 <td>{["cancelled", "canceled"].includes(String(order.order_status || "").toLowerCase())
-                  ? <span className={`receipt-order-status status-${String(order.order_status).toLowerCase()}`}>Cancelled</span>
-                  : <select aria-label={`Order status for ${order.receipt_number || order.order_id}`} value={statusForControl(order.order_status)} disabled={Boolean(updatingStatus[order.order_id])} onChange={(event) => changeStatus(order, event.target.value)}>{orderStatuses.map((status) => <option key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</option>)}</select>}</td>
-                <td><div className="order-action-buttons"><button type="button" className="button" onClick={() => printReceipt(order)}>Print receipt</button><button type="button" className="button button-outline" onClick={() => printReceipt(order, true)}>Download first-page image</button><button type="button" className="button button-outline" onClick={() => removeOrder(order)}>Delete order</button></div></td>
+                  ? <span className={`receipt-order-status status-${String(order.order_status).toLowerCase()}`}>{ui("Cancelled")}</span>
+                  : <select aria-label={`Order status for ${order.receipt_number || order.order_id}`} value={statusForControl(order.order_status)} disabled={Boolean(updatingStatus[order.order_id])} onChange={(event) => changeStatus(order, event.target.value)}>{orderStatuses.map((status) => <option key={status} value={status}>{ui(status.charAt(0).toUpperCase() + status.slice(1))}</option>)}</select>}</td>
+                <td><div className="order-action-buttons"><button type="button" className="button" onClick={() => printReceipt(order)}>{ui("Print receipt")}</button><button type="button" className="button button-outline" onClick={() => printReceipt(order, true)}>{ui("Download first-page image")}</button><button type="button" className="button button-outline" disabled={order.order_status === "cancelled"} onClick={() => removeOrder(order)}>{ui("Cancel order")}</button></div></td>
               </tr>
             ))}</tbody>
           </table>
         </div>
-      )}
+      ))}
     </div>
   );
 }

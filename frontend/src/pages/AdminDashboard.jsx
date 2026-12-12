@@ -1,3 +1,4 @@
+import { useLanguage } from "../Language.jsx";
 
 import React from "react";
 // Admin dashboard sign-out navigation: return to the public sign-in page after clearing the saved token.
@@ -61,6 +62,7 @@ const sections = [
 ];
 
 export default function AdminDashboard() {
+  const { ui } = useLanguage();
   const navigate = useNavigate();
 
   // Admin dashboard sign-out: end this browser session and go back to sign-in.
@@ -74,8 +76,8 @@ export default function AdminDashboard() {
       <section className="admin-dashboard-card">
         <header className="admin-dashboard-brand">
           <div>
-            <h1>Welcome to Admin Dashboard</h1>
-            <p>Manage your restaurant operations from one place.</p>
+            <h1>{ui("Welcome to Admin Dashboard")}</h1>
+            <p>{ui("Manage your restaurant operations from one place.")}</p>
           </div>
 
           {/* Admin sign-out: keep the signed-in session control visible from the dashboard header. */}
@@ -83,18 +85,14 @@ export default function AdminDashboard() {
             type="button"
             className="button button-outline admin-dashboard-signout"
             onClick={handleSignOut}
-          >
-            Sign out
-          </button>
+          >{ui("Sign out")}</button>
         </header>
 
         
  
 
         {/* Admin console entry: keep the existing management tools available after sign-in. */}
-        <Link to="/admin/console" className="button button-primary">
-          Open full admin console
-        </Link>
+        <Link to="/admin/console" className="button button-primary">{ui("Open full admin console")}</Link>
 
         <div className="admin-dashboard-grid">
           {sections.map((section) => (
@@ -104,18 +102,16 @@ export default function AdminDashboard() {
               key={section.path}
             >
               <span className="admin-dashboard-icon" aria-hidden="true">
-                {section.icon}
+                {ui(section.icon)}
               </span>
 
-              <h3>{section.title}</h3>
-              <p>{section.description}</p>
+              <h3>{ui(section.title)}</h3>
+              <p>{ui(section.description)}</p>
             </Link>
           ))}
         </div>
 
-        <Link to="/" className="admin-dashboard-back">
-          Return to customer menu
-        </Link>
+        <Link to="/" className="admin-dashboard-back">{ui("Return to customer menu")}</Link>
       </section>
     </div>
   );

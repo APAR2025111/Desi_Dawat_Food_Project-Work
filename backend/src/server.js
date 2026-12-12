@@ -1,5 +1,13 @@
+import { isOnlineOrder, isSettledOnlineOrder, savePaidCorrection, buildCorrectionPdf } from "./paidReceiptCorrections.js";
+import { createPasswordRecoveryRouter } from "./reminders/passwordRecovery.js";
+import { createExpiryReminderRouter } from "./reminders/expiryReminders.js";
+import { passwordTag, isCustomerSessionCurrent } from "./reminders/sessionSecurity.js";
+import {normalizeOrderTimestamp} from "./reportingTime.js";
+import { orderDashboard, pollLiveOrders } from "./orderDashboard.js";
+import { normalizeInventoryBatches } from "./inventoryBatches.js";
 
 import express from "express";
+import { createScreenImageRouter } from "./screenImages.js";
 import cors from "cors";
 import dotenv from "dotenv";
 import bcrypt from "bcryptjs";
@@ -12,23 +20,16 @@ import multer from "multer";
 import PDFDocument from "pdfkit";
 import { LETTERHEAD, renderLetterheadHtml, letterheadStyles } from "./letterhead.js";
 import { createDocumentRouter } from "./documentManagement.js";
+import { initializeStorage, storageConfigErrors } from "./storage.js";
 dotenv.config();
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 
-// Let production hosts place uploads on durable storage outside an immutable release directory.
-const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads"));
-// Legal and business records use a separate private directory and are never exposed through /uploads.
-const documentDir = path.resolve(process.env.DOCUMENT_STORAGE_DIR || path.join(process.cwd(), "private-documents"));
-
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-if (!fs.existsSync(documentDir)) {
-  fs.mkdirSync(documentDir, { recursive: true });
-}
+// Resolve development paths relative to the backend, independent of shell cwd.
+// Production requires separate persistent locations outside the release; see storage-cli.js.
+const { uploads: uploadDir, documents: documentDir } = initializeStorage();
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -117,6 +118,7 @@ export function getProductionConfigErrors(env = process.env) {
   if (Boolean(env.STRIPE_SECRET_KEY) !== Boolean(env.STRIPE_WEBHOOK_SECRET)) {
     errors.push("STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET must be configured together");
   }
+  errors.push(...storageConfigErrors(env));
   return [...new Set(errors)];
 }
 
@@ -170,7 +172,7 @@ function verifyStripeSignature(rawBody, signatureHeader, secret) {
   });
 }
 
-async function createStripeCheckoutSession({ orderId, totalAmount, orderType, accepted, origin, paymentMethod, customerEmail, customerName, customerPhone }) {
+async function createStripeCheckoutSession({ language, confirmationToken, orderId, totalAmount, orderType, accepted, origin, paymentMethod, customerEmail, customerName, customerPhone }) {
   const secretKey = process.env.STRIPE_SECRET_KEY;
   if (!secretKey) {
     const error = new Error("Online payments are not configured yet. Please choose another payment method.");
@@ -188,7 +190,7 @@ async function createStripeCheckoutSession({ orderId, totalAmount, orderType, ac
   const frontendOrigin = origin && allowedOrigins.has(origin)
     ? origin
     : (allowedOrigins.values().next().value || "http://localhost:5173");
-  const successUrl = `${frontendOrigin}/order-confirmation?order=${orderId}&session_id={CHECKOUT_SESSION_ID}`;
+  const successUrl = `${frontendOrigin}/order-confirmation?order=${orderId}&session_id={CHECKOUT_SESSION_ID}#confirmation=${encodeURIComponent(confirmationToken)}`;
   const cancelUrl = `${frontendOrigin}/?payment=cancelled`;
   const stripeMethodTypes = {
     card: "card",
@@ -240,13 +242,14 @@ async function createStripeCheckoutSession({ orderId, totalAmount, orderType, ac
     stripeCustomerId = stripeCustomer.id;
   }
   const form = new URLSearchParams({
+    locale: language === "en" ? "en" : "fi",
     mode: "payment",
     ui_mode: "hosted_page",
     success_url: successUrl,
     cancel_url: cancelUrl,
     "line_items[0][price_data][currency]": "eur",
-    "line_items[0][price_data][product_data][name]": `Desi Dawat order #${orderId}`,
-    "line_items[0][price_data][product_data][description]": orderType === "delivery" ? "Home delivery order" : "Pickup order",
+    "line_items[0][price_data][product_data][name]": `Desi Dawat ${language === "en" ? "order" : "tilaus"} #${orderId}`,
+    "line_items[0][price_data][product_data][description]": language === "en" ? (orderType === "delivery" ? "Home delivery order" : "Pickup order") : (orderType === "delivery" ? "Kotiinkuljetustilaus" : "Noutotilaus"),
     "line_items[0][price_data][unit_amount]": String(Math.round(Number(totalAmount) * 100)),
     "line_items[0][quantity]": "1",
     ...(customerEmail && !stripeCustomerId ? { customer_email: customerEmail } : {}),
@@ -380,6 +383,61 @@ async function markStripeOrderPaid(orderId, session, details = stripeCardDetails
   }
 }
 
+// Release only offers owned by the matching unpaid checkout, atomically with
+// cancellation. Checkout also locks the customer before touching offer state.
+export async function failStripeOrderAndReleaseOffers(orderId, sessionId, status) {
+  if (!["failed", "expired"].includes(status)) throw new Error("Invalid terminal Stripe status.");
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [owners] = await connection.execute(
+      "SELECT customer_id FROM customer_orders WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe'",
+      [orderId, sessionId]
+    );
+    if (!owners.length) { await connection.rollback(); return; }
+    if (owners[0].customer_id) {
+      await connection.execute("SELECT customer_id FROM customers WHERE customer_id = ? FOR UPDATE", [owners[0].customer_id]);
+    }
+    const [orders] = await connection.execute(
+      `SELECT customer_id, payment_status FROM customer_orders
+       WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe' FOR UPDATE`,
+      [orderId, sessionId]
+    );
+    if (!orders.length || orders[0].payment_status !== "pending") { await connection.rollback(); return; }
+    const [reservations] = await connection.execute(
+      "SELECT * FROM stripe_offer_reservations WHERE order_id = ? AND released_at IS NULL FOR UPDATE", [orderId]
+    );
+    for (const offer of reservations) {
+      if (offer.offer_type === "signup") {
+        await connection.execute("UPDATE customers SET signup_offer_used_at = NULL WHERE customer_id = ?", [offer.customer_id]);
+      } else if (offer.offer_type === "birthday") {
+        await connection.execute(
+          "UPDATE customers SET birthday_offer_used_year = ? WHERE customer_id = ? AND birthday_offer_used_year = ?",
+          [offer.previous_birthday_offer_year, offer.customer_id, offer.birthday_offer_year]
+        );
+      } else if (offer.offer_type === "surprise") {
+        await connection.execute(
+          `UPDATE customer_surprise_rewards SET redeemed_at = NULL, redemption_order_id = NULL,
+             expires_at = DATE_ADD(expires_at, INTERVAL GREATEST(0, TIMESTAMPDIFF(SECOND, ?, CURRENT_TIMESTAMP)) SECOND)
+           WHERE reward_id = ? AND customer_id = ? AND redemption_order_id = ?`,
+          [offer.reserved_at, offer.reward_id, offer.customer_id, orderId]
+        );
+      }
+    }
+    await connection.execute(
+      "UPDATE stripe_offer_reservations SET released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND released_at IS NULL", [orderId]
+    );
+    await connection.execute(
+      "UPDATE customer_orders SET payment_status = ?, order_status = 'cancelled' WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_status = 'pending'",
+      [status, orderId, sessionId]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
+
 app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "100kb" }), async (req, res) => {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!webhookSecret) return res.status(503).json({ error: "Stripe webhook is not configured." });
@@ -410,17 +468,9 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "
       }
       await markStripeOrderPaid(orderId, session, stripeCardDetails(cardSession));
     } else if (event.type === "checkout.session.expired") {
-      await pool.execute(
-        `UPDATE customer_orders SET payment_status = 'expired', order_status = 'cancelled'
-         WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe' AND payment_status = 'pending'`,
-        [orderId, session.id]
-      );
+      await failStripeOrderAndReleaseOffers(orderId, session.id, "expired");
     } else if (event.type === "checkout.session.async_payment_failed") {
-      await pool.execute(
-        `UPDATE customer_orders SET payment_status = 'failed', order_status = 'cancelled'
-         WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe' AND payment_status = 'pending'`,
-        [orderId, session.id]
-      );
+      await failStripeOrderAndReleaseOffers(orderId, session.id, "failed");
     } else if (event.type === "charge.refunded") {
       const paymentIntentId = typeof session.payment_intent === "string"
         ? session.payment_intent
@@ -457,6 +507,8 @@ app.post("/api/stripe/webhook", express.raw({ type: "application/json", limit: "
 });
 
 app.use(express.json({ limit: "100kb" }));
+app.use("/api/customer-auth", createPasswordRecoveryRouter({ pool }));
+app.use("/api/reminders", createExpiryReminderRouter({ pool }));
 
 // Verify a Checkout return with Stripe itself; never trust the browser's success URL alone.
 app.post("/api/stripe/checkout/verify", async (req, res) => {
@@ -480,9 +532,10 @@ app.post("/api/stripe/checkout/verify", async (req, res) => {
     );
     if (!orders.length) return res.status(404).json({ error: "The Stripe checkout session does not match this order." });
     if (session.payment_status === "paid") await markStripeOrderPaid(orderId, session);
+    else if (session.status === "expired") await failStripeOrderAndReleaseOffers(orderId, sessionId, "expired");
     const card = stripeCardDetails(session);
     return res.json({
-      payment_status: session.payment_status === "paid" ? "paid" : orders[0].payment_status,
+      payment_status: session.payment_status === "paid" ? "paid" : session.status === "expired" ? "expired" : orders[0].payment_status,
       card_brand: card.brand,
       card_last4: card.last4,
       order_status: orders[0].order_status,
@@ -514,11 +567,7 @@ app.post("/api/admin/orders/refresh-stripe-payments", requireAdmin, async (_req,
           await markStripeOrderPaid(order.order_id, session);
           updated += 1;
         } else if (Number(session.metadata?.order_id) === Number(order.order_id) && session.status === "expired") {
-          await pool.execute(
-            `UPDATE customer_orders SET payment_status = 'expired', order_status = 'cancelled'
-             WHERE order_id = ? AND stripe_checkout_session_id = ? AND payment_method = 'stripe' AND payment_status = 'pending'`,
-            [order.order_id, order.stripe_checkout_session_id]
-          );
+          await failStripeOrderAndReleaseOffers(order.order_id, session.id, "expired");
         }
       } catch (lookupError) {
         console.error("Pending Stripe session reconciliation failed:", lookupError.code || "UNKNOWN");
@@ -531,6 +580,7 @@ app.post("/api/admin/orders/refresh-stripe-payments", requireAdmin, async (_req,
   }
 });
 
+app.use("/api/screen-images", createScreenImageRouter(uploadDir));
 app.use("/uploads", express.static(uploadDir));
 app.use("/api/admin/documents", createDocumentRouter({
   pool,
@@ -954,7 +1004,7 @@ app.post("/api/customer-auth/login", async (req, res) => {
 
     customerLoginAttempts.delete(key);
     const token = jwt.sign(
-      { role: "customer", customer_id: Number(account.customer_id) },
+      { role: "customer", customer_id: Number(account.customer_id), password_tag: passwordTag(account.password_hash) },
       process.env.JWT_SECRET,
       { expiresIn: "8h" }
     );
@@ -1051,10 +1101,7 @@ app.get("/api/customer/orders", requireCustomer, async (req, res) => {
   try {
     const [orders] = await pool.execute(
       `SELECT o.order_id,
-              (SELECT COUNT(*)
-               FROM customer_orders AS earlier
-               WHERE earlier.created_at < o.created_at
-                  OR (earlier.created_at = o.created_at AND earlier.order_id <= o.order_id)) AS receipt_number,
+              o.order_id AS receipt_number,
               o.created_at, o.order_type, o.order_status, o.total_amount,
               DATE_FORMAT(o.preferred_date, '%Y-%m-%d') AS preferred_date, o.preferred_time
        FROM customer_orders AS o
@@ -1098,11 +1145,7 @@ app.get("/api/customer/orders/:id/receipt.pdf", requireCustomer, async (req, res
       [orderId]
     );
     const [receiptNumberRows] = await pool.execute(
-      `SELECT COUNT(*) AS receipt_number
-       FROM customer_orders AS candidate
-       JOIN customer_orders AS target ON target.order_id = ?
-       WHERE candidate.created_at < target.created_at
-          OR (candidate.created_at = target.created_at AND candidate.order_id <= target.order_id)`,
+      `SELECT order_id AS receipt_number FROM customer_orders WHERE order_id = ?`,
       [orderId]
     );
     const receiptNumber = Number(receiptNumberRows[0]?.receipt_number) || orderId;
@@ -1131,10 +1174,7 @@ app.get("/api/customer/surprise-rewards", requireCustomer, async (req, res) => {
               customer_surprise_rewards.reward_value,
               customer_surprise_rewards.qualifying_order_id,
               qualifying_order.created_at AS qualifying_order_date,
-              (SELECT COUNT(*)
-               FROM customer_orders AS earlier
-               WHERE earlier.created_at < qualifying_order.created_at
-                  OR (earlier.created_at = qualifying_order.created_at AND earlier.order_id <= qualifying_order.order_id)) AS qualifying_order_receipt_number,
+              qualifying_order.order_id AS qualifying_order_receipt_number,
               customer_surprise_rewards.addon_item_id,
               menu_items.item_name AS addon_item_name,
               customer_surprise_rewards.expires_at,
@@ -1142,10 +1182,7 @@ app.get("/api/customer/surprise-rewards", requireCustomer, async (req, res) => {
               customer_surprise_rewards.redeemed_at,
               customer_surprise_rewards.redemption_order_id,
               redemption_order.created_at AS redemption_order_date,
-              (SELECT COUNT(*)
-               FROM customer_orders AS earlier
-               WHERE earlier.created_at < redemption_order.created_at
-                  OR (earlier.created_at = redemption_order.created_at AND earlier.order_id <= redemption_order.order_id)) AS redemption_receipt_number
+              redemption_order.order_id AS redemption_receipt_number
        FROM customer_surprise_rewards
        LEFT JOIN menu_items ON menu_items.item_id = customer_surprise_rewards.addon_item_id
        LEFT JOIN customer_orders AS qualifying_order
@@ -1153,6 +1190,9 @@ app.get("/api/customer/surprise-rewards", requireCustomer, async (req, res) => {
        LEFT JOIN customer_orders AS redemption_order
          ON redemption_order.order_id = customer_surprise_rewards.redemption_order_id
        WHERE customer_surprise_rewards.customer_id = ?
+         AND (customer_surprise_rewards.redeemed_at IS NOT NULL
+              OR (qualifying_order.order_status = 'completed'
+                  AND (qualifying_order.payment_method <> 'stripe' OR qualifying_order.payment_status = 'paid')))
          AND (customer_surprise_rewards.redeemed_at IS NOT NULL
               OR customer_surprise_rewards.expires_at > NOW())
        ORDER BY (customer_surprise_rewards.redeemed_at IS NOT NULL) ASC,
@@ -1174,7 +1214,7 @@ app.get("/api/customer/surprise-rewards", requireCustomer, async (req, res) => {
 app.get("/api/admin/surprise-reward-dishes", requireAdmin, async (_req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT menu_items.item_id, menu_items.item_name, menu_items.price_eur,
+      `SELECT menu_items.item_id, menu_items.item_name, menu_items.price_eur, menu_items.main_category,
               menu_items.is_available, (surprise_reward_addon_items.item_id IS NOT NULL) AS is_reward_choice
        FROM menu_items
        LEFT JOIN surprise_reward_addon_items ON surprise_reward_addon_items.item_id = menu_items.item_id
@@ -1225,11 +1265,10 @@ app.put("/api/admin/surprise-reward-settings", requireAdmin, async (req, res) =>
   try {
     const [addonRows] = await pool.query(
       `SELECT COUNT(*) AS total FROM surprise_reward_addon_items
-       JOIN menu_items ON menu_items.item_id = surprise_reward_addon_items.item_id
-       WHERE menu_items.is_available = 1`
+       JOIN menu_items ON menu_items.item_id = surprise_reward_addon_items.item_id`
     );
     if (cycle.some((slot) => slot.type === "addon") && Number(addonRows[0]?.total) === 0) {
-      return res.status(400).json({ error: "Select at least one available add-on dish before saving a cycle that includes free dishes." });
+      return res.status(400).json({ error: "Select at least one add-on dish before saving a cycle that includes free dishes." });
     }
     await pool.execute(
       "UPDATE surprise_reward_settings SET validity_days = ?, cycle_config = ? WHERE settings_id = 1",
@@ -1244,7 +1283,7 @@ app.put("/api/admin/surprise-reward-settings", requireAdmin, async (req, res) =>
 
 app.put("/api/admin/surprise-reward-dishes", requireAdmin, async (req, res) => {
   const itemIds = req.body?.item_ids;
-  if (!Array.isArray(itemIds) || itemIds.length < 1 || itemIds.length > 200 || itemIds.some((id) => !Number.isInteger(Number(id)) || Number(id) < 1)) {
+  if (!Array.isArray(itemIds) || itemIds.length > 200 || itemIds.some((id) => !Number.isInteger(Number(id)) || Number(id) < 1)) {
     return res.status(400).json({ error: "Choose at least one valid menu dish for add-on rewards." });
   }
   const ids = [...new Set(itemIds.map(Number))];
@@ -1255,11 +1294,11 @@ app.put("/api/admin/surprise-reward-dishes", requireAdmin, async (req, res) => {
     if (ids.length) {
       const placeholders = ids.map(() => "?").join(",");
       const [available] = await connection.execute(
-        `SELECT item_id FROM menu_items WHERE is_available = 1 AND item_id IN (${placeholders})`, ids
+        `SELECT item_id FROM menu_items WHERE item_id IN (${placeholders})`, ids
       );
       if (available.length !== ids.length) {
         await connection.rollback();
-        return res.status(400).json({ error: "Only currently available dishes can be add-on rewards." });
+        return res.status(400).json({ error: "Choose existing menu dishes for the reward pool." });
       }
     }
     await connection.query("DELETE FROM surprise_reward_addon_items");
@@ -1501,15 +1540,13 @@ app.post("/api/customer-auth/register", async (req, res) => {
     }
 
     const [phoneRows] = await connection.execute(
-      "SELECT customer_id, is_registered FROM customers WHERE phone_normalized = ? LIMIT 1 FOR UPDATE",
-      [normalizedPhone]
+      "SELECT customer_id, is_registered FROM customers WHERE phone_normalized IN (?, ?) AND is_registered = TRUE LIMIT 1 FOR UPDATE",
+      [normalizedPhone, `account:${normalizedPhone}`]
     );
     if (phoneRows.length) {
       await connection.rollback();
       return res.status(409).json({
-        error: phoneRows[0].is_registered
-          ? "This phone number is already linked to an account. Please use another number or log in."
-          : "This phone number is already associated with a guest profile. Please contact the restaurant to register it safely.",
+        error: "This phone number is already linked to an account. Please use another number or log in.",
       });
     }
 
@@ -1518,7 +1555,8 @@ app.post("/api/customer-auth/register", async (req, res) => {
       `INSERT INTO customers
        (customer_name, customer_phone, phone_normalized, email, login_email, password_hash, is_registered, delivery_address)
        VALUES (?, ?, ?, ?, ?, ?, TRUE, ?)` ,
-      [name, phone, normalizedPhone, email, email, passwordHash, address || null]
+      // Account keys are separate from guest phone keys. Matching contact details never claim guest profiles or orders.
+      [name, phone, `account:${normalizedPhone}`, email, email, passwordHash, address || null]
     );
 
     await connection.commit();
@@ -1549,13 +1587,13 @@ export function buildCustomerReceiptHtml(order, items, receiptNumber) {
   let logoImage = "";
   let mobilePayQr = "";
   try {
-    const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/public/images/LOGO.jpeg");
+    const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/receipts/LOGO.jpeg");
     logoImage = `data:image/jpeg;base64,${fs.readFileSync(logoPath).toString("base64")}`;
   } catch (error) {
     console.error("Restaurant logo is unavailable for receipt:", error.code || "UNKNOWN");
   }
   try {
-    const qrPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/public/images/Mobile_Pay_QR.jpeg");
+    const qrPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/receipts/Mobile_Pay_QR.jpeg");
     mobilePayQr = `data:image/jpeg;base64,${fs.readFileSync(qrPath).toString("base64")}`;
   } catch (error) {
     console.error("MobilePay QR is unavailable for receipt:", error.code || "UNKNOWN");
@@ -1681,8 +1719,8 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     const customerNotes = String(order.customer_notes || "").split(/\r?\n/)
       .filter((line) => !/^(DELIVERY CHARGE PENDING MANUAL REVIEW|ORDER REVIEW REQUIRED:)/.test(line.trim()))
       .join(" ").trim();
-    const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/public/images/LOGO.jpeg");
-    const qrPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/public/images/Mobile_Pay_QR.jpeg");
+    const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/receipts/LOGO.jpeg");
+    const qrPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../assets/receipts/Mobile_Pay_QR.jpeg");
     const printText = (text, x, y, width, options = {}) => {
       doc.text(String(text ?? "—"), x, y, { width, height: options.height || 12, lineBreak: false, ellipsis: true, ...options });
     };
@@ -2027,8 +2065,10 @@ app.post("/api/orders", (req, res, next) => {
     });
   }
 
-  const idempotencyKey = payment_method === "stripe" ? String(req.get("Idempotency-Key") || "").trim() : "";
-  if (payment_method === "stripe" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+  // Shared retry ledger also protects cash, MobilePay and bank-transfer orders.
+  // Legacy non-Stripe callers without a key remain compatible; current clients always send one.
+  const idempotencyKey = String(req.get("Idempotency-Key") || "").trim();
+  if ((payment_method === "stripe" || idempotencyKey) && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
     return res.status(400).json({ code: "IDEMPOTENCY_KEY_REQUIRED", message: "Refresh checkout and try your order again." });
   }
   const requestHash = idempotencyKey
@@ -2061,6 +2101,7 @@ app.post("/api/orders", (req, res, next) => {
     let customerId = null;
     let signupOfferAvailable = false;
     let birthdayOfferYear = null;
+    let previousBirthdayOfferYear = null;
     let surpriseReward = null;
     if (req.customer) {
       const [accounts] = await connection.execute(
@@ -2075,6 +2116,7 @@ app.post("/api/orders", (req, res, next) => {
       customerId = accounts[0].customer_id;
       signupOfferAvailable = accounts[0].signup_offer_used_at === null;
       birthdayOfferYear = getBirthdayOfferYear(accounts[0]);
+      previousBirthdayOfferYear = accounts[0].birthday_offer_used_year ?? null;
       if (apply_surprise_reward_id == null && apply_birthday_offer === true && !birthdayOfferYear) {
         await connection.rollback();
         return res.status(409).json({
@@ -2096,9 +2138,12 @@ app.post("/api/orders", (req, res, next) => {
           return res.status(400).json({ error: "Choose a valid surprise reward." });
         }
         const [rewardRows] = await connection.execute(
-          `SELECT reward_id, reward_type, reward_value, addon_item_id
-           FROM customer_surprise_rewards
-           WHERE reward_id = ? AND customer_id = ? AND redeemed_at IS NULL AND expires_at > NOW()
+          `SELECT r.reward_id, r.reward_type, r.reward_value, r.addon_item_id
+           FROM customer_surprise_rewards AS r
+           JOIN customer_orders AS qualifying ON qualifying.order_id = r.qualifying_order_id
+           WHERE r.reward_id = ? AND r.customer_id = ? AND r.redeemed_at IS NULL AND r.expires_at > NOW()
+             AND qualifying.order_status = 'completed'
+             AND (qualifying.payment_method <> 'stripe' OR qualifying.payment_status = 'paid')
            FOR UPDATE`,
           [rewardId, customerId]
         );
@@ -2188,6 +2233,10 @@ app.post("/api/orders", (req, res, next) => {
         console.warn("Delivery route unavailable; order saved for manual fee review:", quoteError.message);
       }
     }
+    if (deliveryChargePendingManualReview && payment_method !== "pay_on_delivery") {
+      await connection.rollback();
+      return res.status(409).json({code:"DELIVERY_FEE_UNRESOLVED", error:"Delivery could not be calculated. Edit your address or continue with Pay on delivery. The delivery fee will be added to your food total and paid on delivery."});
+    }
     const foodSubtotal = totalAmount;
     let rewardAddonItem = null;
     if (surpriseReward?.reward_type === "addon") {
@@ -2199,7 +2248,7 @@ app.post("/api/orders", (req, res, next) => {
         `SELECT menu_items.item_id, menu_items.item_name
          FROM menu_items
          JOIN surprise_reward_addon_items ON surprise_reward_addon_items.item_id = menu_items.item_id
-         WHERE menu_items.item_id = ? AND menu_items.is_available = 1`,
+         WHERE menu_items.item_id = ?`,
         [surpriseReward.addon_item_id]
       );
       if (!addonRows.length) {
@@ -2274,9 +2323,15 @@ app.post("/api/orders", (req, res, next) => {
       );
     }
 
+    const confirmationToken = jwt.sign(
+      { purpose: "order-confirmation", orderId: Number(orderId), initiallyAccepted: Boolean(acceptanceDecision.confirmed) },
+      process.env.JWT_SECRET, { expiresIn: "30d" }
+    );
     let stripeSession = null;
     if (payment_method === "stripe") {
       stripeSession = await createStripeCheckoutSession({
+        confirmationToken,
+        language: req.body?.language === "en" ? "en" : "fi",
         orderId,
         totalAmount,
         orderType: order_type,
@@ -2314,59 +2369,18 @@ app.post("/api/orders", (req, res, next) => {
       );
     }
 
-    let earnedSurpriseReward = null;
-    if (req.customer && foodSubtotal > 30) {
-      const [[rewardSettings]] = await connection.query(
-        "SELECT validity_days, cycle_config FROM surprise_reward_settings WHERE settings_id = 1 FOR UPDATE"
-      );
-      if (!rewardSettings) throw new Error("Surprise reward settings are not configured. Apply database migration 018.");
-      let cycleConfig = rewardSettings.cycle_config;
-      if (typeof cycleConfig === "string") cycleConfig = JSON.parse(cycleConfig);
-      cycleConfig = normalizeRewardCycle(cycleConfig);
-      if (!cycleConfig) throw new Error("Surprise reward cycle settings are invalid.");
-      const [[sequence]] = await connection.query(
-        "SELECT qualifying_order_count FROM surprise_reward_state WHERE state_id = 1 FOR UPDATE"
-      );
-      const nextCount = Number(sequence?.qualifying_order_count || 0) + 1;
-      const sequencePosition = ((nextCount - 1) % 15) + 1;
+    if (payment_method === "stripe" && customerId && (surpriseReward || discountAmount > 0)) {
+      const offerType = surpriseReward ? "surprise" : apply_birthday_offer === true && birthdayOfferYear ? "birthday" : "signup";
       await connection.execute(
-        "UPDATE surprise_reward_state SET qualifying_order_count = ? WHERE state_id = 1",
-        [nextCount]
+        `INSERT INTO stripe_offer_reservations
+         (order_id, customer_id, offer_type, birthday_offer_year, previous_birthday_offer_year, reward_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [orderId, customerId, offerType, offerType === "birthday" ? birthdayOfferYear : null,
+         offerType === "birthday" ? previousBirthdayOfferYear : null, surpriseReward?.reward_id || null]
       );
-
-      const cycleSlot = cycleConfig[sequencePosition - 1];
-      let rewardType = cycleSlot.type;
-      let rewardValue;
-      let addonItemId = null;
-      if (cycleSlot.type === "percent") {
-        rewardValue = randomInt(cycleSlot.min, cycleSlot.max + 1);
-      } else {
-        const [choices] = await connection.query(
-          `SELECT menu_items.item_id FROM menu_items
-           JOIN surprise_reward_addon_items ON surprise_reward_addon_items.item_id = menu_items.item_id
-           WHERE menu_items.is_available = 1`
-        );
-        if (choices.length) addonItemId = choices[randomInt(0, choices.length)].item_id;
-      }
-
-      if (rewardType !== "addon" || addonItemId != null) {
-        const [rewardResult] = await connection.execute(
-          `INSERT INTO customer_surprise_rewards
-           (sequence_position, customer_id, qualifying_order_id, reward_type, reward_value, addon_item_id, expires_at)
-           VALUES (?, ?, ?, ?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY))`,
-          [sequencePosition, customerId, orderId, rewardType, rewardValue ?? null, addonItemId, Number(rewardSettings.validity_days)]
-        );
-        const [rewardDetails] = await connection.execute(
-          `SELECT reward_id, sequence_position, reward_type, reward_value,
-                  addon_item_id, menu_items.item_name AS addon_item_name, expires_at
-           FROM customer_surprise_rewards
-           LEFT JOIN menu_items ON menu_items.item_id = customer_surprise_rewards.addon_item_id
-           WHERE reward_id = ?`,
-          [rewardResult.insertId]
-        );
-        earnedSurpriseReward = rewardDetails[0] || null;
-      }
     }
+
+    const earnedSurpriseReward = null; // Rewards are issued only when the order is completed.
 
     const receiptToken = acceptanceDecision.confirmed
       ? jwt.sign(
@@ -2377,14 +2391,10 @@ app.post("/api/orders", (req, res, next) => {
       : null;
     let receiptNumber = null;
     if (acceptanceDecision.confirmed) {
-      // Match the Admin receipt number (position in its created-at ordered list).
+      // Receipt numbers use the immutable order ID; gaps are retained.
       try {
         const [receiptNumberRows] = await connection.execute(
-          `SELECT COUNT(*) AS receipt_number
-           FROM customer_orders AS candidate
-           JOIN customer_orders AS target ON target.order_id = ?
-           WHERE candidate.created_at < target.created_at
-              OR (candidate.created_at = target.created_at AND candidate.order_id <= target.order_id)`,
+          `SELECT order_id AS receipt_number FROM customer_orders WHERE order_id = ?`,
           [orderId]
         );
         receiptNumber = Number(receiptNumberRows[0]?.receipt_number) || Number(orderId);
@@ -2401,6 +2411,7 @@ app.post("/api/orders", (req, res, next) => {
           ? "Your order has been placed and accepted. / Tilauksesi on tehty ja hyväksytty."
           : "Your order request was received and is waiting for restaurant confirmation. / Tilauspyyntösi vastaanotettiin ja odottaa ravintolan vahvistusta.",
       order_id: orderId,
+      confirmation_token: confirmationToken,
       accepted: Boolean(acceptanceDecision.confirmed),
       ...(acceptanceDecision.confirmed ? { receipt_number: receiptNumber, receipt_token: receiptToken } : {}),
       order_status: "pending",
@@ -2442,7 +2453,7 @@ app.post("/api/orders", (req, res, next) => {
           if (storedResponse) return res.status(200).json(storedResponse);
         }
       } catch (replayError) {
-        console.error("Stripe order retry lookup failed:", replayError.code || "UNKNOWN");
+        console.error("Order retry lookup failed:", replayError.code || "UNKNOWN");
       }
     }
     console.error("Order creation failed:", error.code || "ORDER_SAVE_FAILED");
@@ -2458,6 +2469,63 @@ app.post("/api/orders", (req, res, next) => {
     });
   } finally {
     connection?.release();
+  }
+});
+
+// Confirmation links are bearer capabilities: order-scoped, signed and expiring.
+// Tokens travel in Authorization, not query strings or server access logs.
+app.get("/api/orders/:id/confirmation", async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  const orderId = Number(req.params.id);
+  if (!Number.isSafeInteger(orderId) || orderId < 1) return res.status(400).json({ error: "Invalid order number." });
+  let access;
+  try {
+    const header = req.headers.authorization || "";
+    access = jwt.verify(header.startsWith("Bearer ") ? header.slice(7) : "", process.env.JWT_SECRET, { algorithms: ["HS256"] });
+  } catch {
+    return res.status(401).json({ error: "Sign in or use the private confirmation link supplied with your order." });
+  }
+  const guest = access.purpose === "order-confirmation" && Number(access.orderId) === orderId;
+  const customer = access.role === "customer" && Number.isSafeInteger(Number(access.customer_id)) && Number(access.customer_id) > 0;
+  if (!guest && !customer) return res.status(403).json({ error: "This link does not grant access to this order." });
+  try {
+    if (customer && !guest && !(await isCustomerSessionCurrent(pool, access))) return res.status(401).json({ error: "Your password was changed. Please log in again." });
+    const [orders] = await pool.execute(
+      `SELECT o.order_id, o.customer_name, o.customer_phone, o.order_type, o.payment_method,
+              o.payment_status, o.stripe_card_brand, o.stripe_card_last4,
+              o.delivery_address, DATE_FORMAT(o.preferred_date, '%Y-%m-%d') AS preferred_date,
+              o.preferred_time, o.customer_notes, o.delivery_charge, o.discount_amount,
+              o.total_amount, o.order_status, o.created_at,
+              o.order_id AS receipt_number
+       FROM customer_orders AS o WHERE o.order_id = ?${customer && !guest ? " AND o.customer_id = ? AND EXISTS (SELECT 1 FROM customers AS c WHERE c.customer_id = o.customer_id AND c.is_registered = TRUE)" : ""} LIMIT 1`,
+      customer && !guest ? [orderId, Number(access.customer_id)] : [orderId]
+    );
+    if (!orders.length) return res.status(404).json({ error: "Order not found or access unavailable." });
+    const order = orders[0];
+    const [items] = await pool.execute(
+      "SELECT item_name, quantity, unit_price, line_total FROM customer_order_items WHERE order_id = ? ORDER BY order_item_id", [orderId]
+    );
+    const subtotal = items.reduce((sum, item) => sum + Number(item.line_total), 0);
+    const accepted = ["confirmed", "preparing", "ready", "out_for_delivery", "completed"].includes(String(order.order_status).toLowerCase())
+      || (guest && access.initiallyAccepted === true && order.order_status === "pending" && (order.payment_method !== "stripe" || order.payment_status === "paid"));
+    return res.json({
+      orderId, accepted, orderStatus: order.order_status, receiptNumber: order.receipt_number,
+      receiptToken: order.payment_method === "stripe" && order.payment_status === "paid"
+        ? jwt.sign({ orderId, purpose: "customer-receipt" }, process.env.JWT_SECRET, { expiresIn: "30d" }) : null,
+      customerName: order.customer_name, customerPhone: order.customer_phone,
+      orderType: order.order_type, paymentMethod: order.payment_method, paymentStatus: order.payment_status,
+      cardBrand: order.stripe_card_brand, cardLast4: order.stripe_card_last4,
+      deliveryAddress: order.delivery_address, preferredDate: order.preferred_date,
+      preferredTime: order.preferred_time, customerNotes: order.customer_notes, createdAt: order.created_at,
+      subtotal, discountAmount: Number(order.discount_amount), totalAmount: Number(order.total_amount),
+      deliveryCharge: order.delivery_charge == null ? null : Number(order.delivery_charge),
+      deliveryChargePendingManualReview: order.order_type === "delivery" && (order.delivery_charge == null || String(order.customer_notes || "").includes("DELIVERY CHARGE PENDING MANUAL REVIEW")),
+      items: items.map(item => ({ name: item.item_name, quantity: Number(item.quantity), unitPrice: Number(item.unit_price), lineTotal: Number(item.line_total) })),
+    });
+  } catch (error) {
+    console.error("GET order confirmation failed:", error.code || "UNKNOWN");
+    return res.status(500).json({ error: "Could not load your order. Please try again." });
   }
 });
 
@@ -2494,11 +2562,7 @@ app.get("/api/orders/:id/receipt", async (req, res) => {
       [orderId]
     );
     const [receiptNumberRows] = await pool.execute(
-      `SELECT COUNT(*) AS receipt_number
-       FROM customer_orders AS candidate
-       JOIN customer_orders AS target ON target.order_id = ?
-       WHERE candidate.created_at < target.created_at
-          OR (candidate.created_at = target.created_at AND candidate.order_id <= target.order_id)`,
+      `SELECT order_id AS receipt_number FROM customer_orders WHERE order_id = ?`,
       [orderId]
     );
     const receiptNumber = Number(receiptNumberRows[0]?.receipt_number) || orderId;
@@ -2537,11 +2601,7 @@ app.get("/api/admin/orders/:id/receipt.pdf", requireAdmin, async (req, res) => {
       [orderId]
     );
     const [receiptNumberRows] = await pool.execute(
-      `SELECT COUNT(*) AS receipt_number
-       FROM customer_orders AS candidate
-       JOIN customer_orders AS target ON target.order_id = ?
-       WHERE candidate.created_at < target.created_at
-          OR (candidate.created_at = target.created_at AND candidate.order_id <= target.order_id)`,
+      `SELECT order_id AS receipt_number FROM customer_orders WHERE order_id = ?`,
       [orderId]
     );
     const receiptNumber = Number(receiptNumberRows[0]?.receipt_number) || orderId;
@@ -2561,6 +2621,11 @@ app.get("/api/admin/orders/:id/receipt.pdf", requireAdmin, async (req, res) => {
 /* Admin: list customer orders with their ordered dishes. */
 app.get("/api/admin/orders", requireAdmin, async (req, res) => {
   try {
+    if (req.query.dashboard === "live") return res.json(await pollLiveOrders(pool));
+    if (req.query.dashboard === "1") {
+      try { return res.json(await orderDashboard(pool, req.query)); }
+      catch (error) { if (error.message === "Invalid date filter.") return res.status(400).json({error:error.message}); throw error; }
+    }
     const [orders] = await pool.query(`
       SELECT
         o.order_id,
@@ -2585,30 +2650,26 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
         o.stripe_card_last4,
         o.refunded_amount,
         o.order_status,
-        o.created_at
+        o.created_at, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch
       FROM customer_orders AS o
       LEFT JOIN customers AS c ON c.customer_id = o.customer_id
       ORDER BY o.created_at DESC, o.order_id DESC
     `);
-orders.forEach((order, index) => {
-  order.receipt_number = orders.length - index;
+orders.forEach((order) => {
+  order.receipt_number = order.order_id;
 });
 
-    for (const order of orders) {
-            const [items] = await pool.query(
-        `SELECT order_items.item_id, menu_items.display_code, order_items.item_name,
-                order_items.quantity, order_items.unit_price, order_items.line_total
-         FROM customer_order_items AS order_items
-         LEFT JOIN menu_items ON menu_items.item_id = order_items.item_id
-         WHERE order_items.order_id = ?
-         ORDER BY order_items.order_item_id`,
-        [order.order_id]
-      );
-
-      order.items = items;
+    const selected = req.query.orderId ? orders.filter(order => String(order.order_id) === String(req.query.orderId)) : orders;
+    if (selected.length) {
+      const [items] = await pool.query(`SELECT order_items.order_item_id, order_items.order_id, order_items.item_id, menu_items.display_code, order_items.item_name,
+        order_items.quantity, order_items.unit_price, order_items.line_total
+        FROM customer_order_items AS order_items LEFT JOIN menu_items ON menu_items.item_id=order_items.item_id
+        WHERE order_items.order_id IN (${selected.map(()=>"?").join(",")}) ORDER BY order_items.order_item_id`, selected.map(order=>order.order_id));
+      const grouped = new Map();
+      for (const item of items) { if (!grouped.has(item.order_id)) grouped.set(item.order_id,[]); grouped.get(item.order_id).push(item); }
+      for (const order of selected) order.items=grouped.get(order.order_id)||[];
     }
-
-    res.json(orders);
+    res.json(selected.map(normalizeOrderTimestamp));
   } catch (error) {
     console.error("GET /api/admin/orders:", error);
     res.status(500).json({
@@ -2815,6 +2876,76 @@ app.delete("/api/admin/customers/:id", requireAdmin, async (req, res) => {
 });
 
 /* Admin: update a customer's order status. */
+// Called inside the order-status transaction with its order row locked.
+// A persistent marker prevents retries, reopening orders, or empty add-on slots
+// from advancing the shared reward cycle twice.
+export async function awardCompletedOrderReward(connection, order) {
+  if (order.surprise_reward_processed_at || order.order_status !== "completed") return null;
+  if (order.payment_method === "stripe" && order.payment_status !== "paid") return null;
+  let earnedSurpriseReward = null;
+  const foodSubtotal = Number((Number(order.total_amount) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0)).toFixed(2));
+  const [existingRewards] = await connection.execute(
+    "SELECT reward_id FROM customer_surprise_rewards WHERE qualifying_order_id = ? LIMIT 1",
+    [order.order_id]
+  );
+  if (!existingRewards.length && Number(order.is_registered) === 1 && order.customer_id && foodSubtotal > 30) {
+      const [[rewardSettings]] = await connection.query(
+        "SELECT validity_days, cycle_config FROM surprise_reward_settings WHERE settings_id = 1 FOR UPDATE"
+      );
+      if (!rewardSettings) throw new Error("Surprise reward settings are not configured. Apply database migration 018.");
+      let cycleConfig = rewardSettings.cycle_config;
+      if (typeof cycleConfig === "string") cycleConfig = JSON.parse(cycleConfig);
+      cycleConfig = normalizeRewardCycle(cycleConfig);
+      if (!cycleConfig) throw new Error("Surprise reward cycle settings are invalid.");
+      const [[sequence]] = await connection.query(
+        "SELECT qualifying_order_count FROM surprise_reward_state WHERE state_id = 1 FOR UPDATE"
+      );
+      const nextCount = Number(sequence?.qualifying_order_count || 0) + 1;
+      const sequencePosition = ((nextCount - 1) % 15) + 1;
+      await connection.execute(
+        "UPDATE surprise_reward_state SET qualifying_order_count = ? WHERE state_id = 1",
+        [nextCount]
+      );
+
+      const cycleSlot = cycleConfig[sequencePosition - 1];
+      let rewardType = cycleSlot.type;
+      let rewardValue;
+      let addonItemId = null;
+      if (cycleSlot.type === "percent") {
+        rewardValue = randomInt(cycleSlot.min, cycleSlot.max + 1);
+      } else {
+        const [choices] = await connection.query(
+          `SELECT menu_items.item_id FROM menu_items
+           JOIN surprise_reward_addon_items ON surprise_reward_addon_items.item_id = menu_items.item_id`
+        );
+        if (choices.length) addonItemId = choices[randomInt(0, choices.length)].item_id;
+      }
+
+      if (rewardType !== "addon" || addonItemId != null) {
+        const [rewardResult] = await connection.execute(
+          `INSERT INTO customer_surprise_rewards
+           (sequence_position, customer_id, qualifying_order_id, reward_type, reward_value, addon_item_id, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY))`,
+          [sequencePosition, order.customer_id, order.order_id, rewardType, rewardValue ?? null, addonItemId, Number(rewardSettings.validity_days)]
+        );
+        const [rewardDetails] = await connection.execute(
+          `SELECT reward_id, sequence_position, reward_type, reward_value,
+                  addon_item_id, menu_items.item_name AS addon_item_name, expires_at
+           FROM customer_surprise_rewards
+           LEFT JOIN menu_items ON menu_items.item_id = customer_surprise_rewards.addon_item_id
+           WHERE reward_id = ?`,
+          [rewardResult.insertId]
+        );
+        earnedSurpriseReward = rewardDetails[0] || null;
+      }
+  }
+  await connection.execute(
+    "UPDATE customer_orders SET surprise_reward_processed_at = CURRENT_TIMESTAMP WHERE order_id = ?",
+    [order.order_id]
+  );
+  return earnedSurpriseReward;
+}
+
 app.put(
   "/api/admin/orders/:id/status",
   requireAdmin,
@@ -2823,6 +2954,7 @@ app.put(
       "pending",
       "preparing",
       "completed",
+      "cancelled",
     ];
 
     const orderId = Number(req.params.id);
@@ -2836,26 +2968,36 @@ app.put(
       return res.status(400).json({ error: "Invalid order status." });
     }
 
+    let connection;
     try {
-      const [result] = await pool.execute(
-        "UPDATE customer_orders SET order_status = ? WHERE order_id = ?",
-        [order_status, orderId]
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+      const [orders] = await connection.execute(
+        `SELECT o.*, c.is_registered FROM customer_orders AS o
+         LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+         WHERE o.order_id = ? FOR UPDATE`, [orderId]
       );
-
-      if (result.affectedRows === 0) {
+      if (!orders.length) {
+        await connection.rollback();
         return res.status(404).json({ error: "Order not found." });
       }
-
-      res.json({
-        message: "Order status updated successfully.",
-        order_id: orderId,
-        order_status,
-      });
+      const order = orders[0];
+      if (order_status === "completed" && order.payment_method === "stripe" && order.payment_status !== "paid") {
+        await connection.rollback();
+        return res.status(409).json({ error: "The Stripe payment must be paid before completing this order." });
+      }
+      await connection.execute(
+        "UPDATE customer_orders SET order_status = ? WHERE order_id = ?", [order_status, orderId]
+      );
+      const earnedReward = await awardCompletedOrderReward(connection, { ...order, order_status });
+      await connection.commit();
+      res.json({ message: "Order status updated successfully.", order_id: orderId, order_status, earned_surprise_reward: earnedReward });
     } catch (error) {
-      console.error("PUT /api/admin/orders/:id/status:", error);
-      res.status(500).json({
-        error: "Could not update order status.",
-      });
+      if (connection) await connection.rollback();
+      console.error("PUT /api/admin/orders/:id/status:", error.code || error.message);
+      res.status(500).json({ error: "Could not update order status." });
+    } finally {
+      connection?.release();
     }
   }
 );
@@ -2889,7 +3031,7 @@ app.put(
 
     try {
       const [orders] = await pool.execute(
-        `SELECT order_id, order_type, total_amount, delivery_charge, discount_amount, customer_notes
+        `SELECT order_id, order_type, total_amount, delivery_charge, discount_amount, customer_notes, payment_method
          FROM customer_orders
          WHERE order_id = ?`,
         [orderId]
@@ -2900,6 +3042,7 @@ app.put(
       }
 
       const order = orders[0];
+      if (isOnlineOrder(order)) return res.status(409).json({error:"Use Edit receipt to issue a linked correction for an online payment."});
 
       if (order.order_type !== "delivery" && roundedCharge !== 0) {
         return res.status(400).json({
@@ -2933,7 +3076,7 @@ app.put(
       await pool.execute(
         `UPDATE customer_orders
          SET delivery_charge = ?, total_amount = ?, customer_notes = ?
-         WHERE order_id = ?`,
+         WHERE order_id = ? AND payment_method <> 'stripe'`,
         [roundedCharge, newTotal, updatedCustomerNotes, orderId]
       );
 
@@ -2967,12 +3110,13 @@ app.put("/api/admin/orders/:id/discount", requireAdmin, async (req, res) => {
   }
   try {
     const [orders] = await pool.execute(
-      `SELECT order_id, total_amount, delivery_charge, discount_amount
+      `SELECT order_id, total_amount, delivery_charge, discount_amount, payment_method
        FROM customer_orders WHERE order_id = ?`,
       [orderId]
     );
     if (orders.length === 0) return res.status(404).json({ error: "Order not found." });
     const order = orders[0];
+      if (isOnlineOrder(order)) return res.status(409).json({error:"Use Edit receipt to issue a linked correction for an online payment."});
     const deliveryCharge = Number(order.delivery_charge || 0);
     const foodSubtotal = Number((Number(order.total_amount) - deliveryCharge + Number(order.discount_amount || 0)).toFixed(2));
     if (foodSubtotal < 0) return res.status(500).json({ error: "The existing order total is invalid." });
@@ -2985,7 +3129,7 @@ app.put("/api/admin/orders/:id/discount", requireAdmin, async (req, res) => {
     await pool.execute(
       `UPDATE customer_orders
        SET discount_percent = ?, discount_amount = ?, total_amount = ?
-       WHERE order_id = ?`,
+       WHERE order_id = ? AND payment_method <> 'stripe'`,
       [storedPercent, discountAmount, newTotal, orderId]
     );
     return res.json({ message: "Order discount saved successfully.", order_id: orderId, discount_type: discountType, discount_percent: storedPercent, discount_amount: discountAmount, food_subtotal: foodSubtotal, delivery_charge: deliveryCharge, total_amount: newTotal });
@@ -2993,6 +3137,25 @@ app.put("/api/admin/orders/:id/discount", requireAdmin, async (req, res) => {
     console.error("PUT /api/admin/orders/:id/discount:", error);
     return res.status(500).json({ error: "Could not save the order discount." });
   }
+});
+
+/* Admin-only immutable correction history and printable copies. */
+app.get("/api/admin/orders/:id/corrections", requireAdmin, async (req,res)=>{
+  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid order ID."});
+  try {
+    const [rows]=await pool.execute("SELECT correction_id, order_id, created_at, admin_name, reason, original_amount, net_paid_amount, corrected_amount, balance_due FROM paid_receipt_corrections WHERE order_id = ? ORDER BY correction_id DESC",[id]);
+    res.setHeader("Cache-Control","private, no-store");return res.json(rows);
+  }catch(error){return res.status(503).json({error:"Correction history is unavailable. Apply database migration 033 before using paid receipt corrections."});}
+});
+app.get("/api/admin/orders/:id/corrections/:correctionId/pdf", requireAdmin, async(req,res)=>{
+  const id=Number(req.params.id),correctionId=Number(req.params.correctionId);
+  if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(correctionId)||correctionId<1)return res.status(400).send("Invalid correction ID.");
+  try {
+    const [rows]=await pool.execute("SELECT * FROM paid_receipt_corrections WHERE order_id = ? AND correction_id = ?",[id,correctionId]);
+    if(!rows.length)return res.status(404).send("Correction not found.");
+    const pdf=await buildCorrectionPdf(rows[0]);
+    res.setHeader("Content-Type","application/pdf");res.setHeader("Content-Disposition",`inline; filename=desi-dawat-correction-${correctionId}.pdf`);res.setHeader("Cache-Control","private, no-store");res.send(pdf);
+  }catch{return res.status(503).send("Could not load the correction copy.");}
 });
 
 /* Admin: update the editable receipt details and its item snapshot atomically. */
@@ -3008,45 +3171,87 @@ app.put("/api/admin/orders/:id/edit", requireAdmin, async (req, res) => {
   const customerNotes = String(body.customer_notes || "").trim();
   const discountType = body.discount_type === "flat" ? "flat" : "percent";
   const discountValue = Number(body.discount_value || 0);
+  const additionalDiscountType = body.additional_discount_type === "percent" ? "percent" : "flat";
+  const additionalDiscountValue = Number(body.additional_discount_value || 0);
   const requestedDeliveryCharge = Number(body.delivery_charge || 0);
   if (!Number.isInteger(orderId) || orderId < 1) return res.status(400).json({ error: "Invalid order ID." });
   if (customerName.length < 2 || customerName.length > 120 || !/^[\p{L}\p{M}\s'-]+$/u.test(customerName)) return res.status(400).json({ error: "Enter a valid customer name." });
   if (!/^[+]?[0-9\s()-]{7,30}$/.test(customerPhone) || customerPhone.replace(/\D/g, "").length < 7) return res.status(400).json({ error: "Enter a valid customer phone number." });
-  if (!["delivery", "takeaway"].includes(orderType) || !["mobile_scan_pay", "iban_transfer", "pay_on_delivery"].includes(paymentMethod)) return res.status(400).json({ error: "Choose a valid order type and payment method." });
+  if (!["delivery", "takeaway"].includes(orderType) || !["mobile_scan_pay", "iban_transfer", "pay_on_delivery", "stripe"].includes(paymentMethod)) return res.status(400).json({ error: "Choose a valid order type and payment method." });
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(preferredTime) || customerNotes.length > 1000) return res.status(400).json({ error: "Enter a valid preferred time and customer note." });
   if (orderType === "delivery" && deliveryAddress.length < 6) return res.status(400).json({ error: "A valid delivery address is required." });
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) return res.status(400).json({ error: "Keep between 1 and 50 menu items on the receipt." });
   if (!Number.isFinite(discountValue) || discountValue < 0 || (discountType === "percent" && discountValue > 100)) return res.status(400).json({ error: "Enter a valid percentage or flat discount." });
+  if (!Number.isFinite(additionalDiscountValue) || additionalDiscountValue < 0 || (additionalDiscountType === "percent" && additionalDiscountValue > 100)) return res.status(400).json({ error: "Enter a valid additional discount." });
   if (!Number.isFinite(requestedDeliveryCharge) || requestedDeliveryCharge < 0) return res.status(400).json({ error: "Enter a valid delivery charge." });
 
   let connection;
   try {
     connection = await pool.getConnection();
     await connection.beginTransaction();
-    const [orders] = await connection.execute("SELECT order_id, delivery_charge FROM customer_orders WHERE order_id = ? FOR UPDATE", [orderId]);
+    const [orders] = await connection.execute("SELECT order_id, delivery_charge, customer_id, customer_phone, customer_name, order_type, payment_method, payment_status, total_amount, discount_amount, discount_percent, refunded_amount, delivery_address, preferred_time, customer_notes FROM customer_orders WHERE order_id = ? FOR UPDATE", [orderId]);
     if (!orders.length) {
       await connection.rollback();
       return res.status(404).json({ error: "Order not found." });
     }
+    if (isOnlineOrder(orders[0]) && !isSettledOnlineOrder(orders[0])) throw Object.assign(new Error("Only settled online payments support correction copies. Do not change an active or unpaid checkout."), {statusCode:409});
+    if (!isOnlineOrder(orders[0]) && paymentMethod === "stripe") throw Object.assign(new Error("An offline receipt cannot be changed into a Stripe payment."), {statusCode:400});
+    const [originalItems] = await connection.execute(
+      "SELECT order_item_id, item_id, item_name, quantity, unit_price, line_total FROM customer_order_items WHERE order_id = ? ORDER BY order_item_id FOR UPDATE", [orderId]
+    );
+    const usedLines = new Set();
     const deliveryCharge = orderType === "delivery" ? Number(requestedDeliveryCharge.toFixed(2)) : 0;
     const savedItems = [];
     let foodSubtotal = 0;
     for (const entry of body.items) {
-      const itemId = Number(entry.item_id);
       const quantity = Number(entry.quantity);
-      if (!Number.isInteger(itemId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw Object.assign(new Error("Each item needs a valid quantity."), { statusCode: 400 });
-      const [menuRows] = await connection.execute("SELECT item_id, item_name, display_code, price_eur FROM menu_items WHERE item_id = ?", [itemId]);
-      if (!menuRows.length) throw Object.assign(new Error("One selected menu item no longer exists."), { statusCode: 409 });
-      const unitPrice = Number(menuRows[0].price_eur);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw Object.assign(new Error("Each item needs a valid quantity."), { statusCode: 400 });
+      let original;
+      if (entry.order_item_id != null) {
+        original = originalItems.find(item => Number(item.order_item_id) === Number(entry.order_item_id));
+        if (!original) throw Object.assign(new Error("Original receipt item not found."), { statusCode: 409 });
+      } else {
+        const matches = originalItems.filter(item => item.item_id != null && Number(item.item_id) === Number(entry.item_id));
+        if (matches.length > 1) throw Object.assign(new Error("Reload this receipt before editing its items."), { statusCode: 409 });
+        original = matches[0];
+      }
+      let itemId, itemName, unitPrice;
+      if (original) {
+        if (usedLines.has(original.order_item_id)) throw Object.assign(new Error("A receipt item was submitted twice."), { statusCode: 400 });
+        usedLines.add(original.order_item_id);
+        itemId = original.item_id; itemName = original.item_name; unitPrice = Number(original.unit_price);
+      } else {
+        itemId = Number(entry.item_id);
+        if (!Number.isInteger(itemId) || itemId < 1) throw Object.assign(new Error("Invalid menu item."), { statusCode: 400 });
+        const [menuRows] = await connection.execute("SELECT item_id, item_name, display_code, price_eur FROM menu_items WHERE item_id = ?", [itemId]);
+        if (!menuRows.length) throw Object.assign(new Error("One selected menu item no longer exists."), { statusCode: 409 });
+        unitPrice = Number(menuRows[0].price_eur);
+        itemName = menuRows[0].display_code ? `${menuRows[0].item_name} (${menuRows[0].display_code})` : menuRows[0].item_name;
+      }
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) throw Object.assign(new Error("The stored item price is invalid."), { statusCode: 409 });
       const lineTotal = Number((unitPrice * quantity).toFixed(2));
       foodSubtotal += lineTotal;
-      savedItems.push({ item_id: itemId, item_name: menuRows[0].display_code ? `${menuRows[0].item_name} (${menuRows[0].display_code})` : menuRows[0].item_name, quantity, unit_price: unitPrice, line_total: lineTotal });
+      savedItems.push({ item_id: itemId, item_name: itemName, quantity, unit_price: unitPrice, line_total: lineTotal });
     }
     foodSubtotal = Number(foodSubtotal.toFixed(2));
-    const discountAmount = discountType === "flat" ? Number(discountValue.toFixed(2)) : Number((foodSubtotal * Number(discountValue.toFixed(2)) / 100).toFixed(2));
+    const baseDiscountAmount = discountType === "flat" ? Number(discountValue.toFixed(2)) : Number((foodSubtotal * Number(discountValue.toFixed(2)) / 100).toFixed(2));
+    if (baseDiscountAmount > foodSubtotal) throw Object.assign(new Error("The discount cannot exceed the food subtotal."), { statusCode: 400 });
+    const remainingSubtotal = Number((foodSubtotal - baseDiscountAmount).toFixed(2));
+    const additionalAmount = additionalDiscountType === "percent" ? Number((remainingSubtotal * additionalDiscountValue / 100).toFixed(2)) : Number(additionalDiscountValue.toFixed(2));
+    const discountAmount = Number((baseDiscountAmount + additionalAmount).toFixed(2));
     if (discountAmount > foodSubtotal) throw Object.assign(new Error("The discount cannot exceed the food subtotal."), { statusCode: 400 });
-    const discountPercent = discountType === "flat" ? 0 : Number(discountValue.toFixed(2));
+    const discountPercent = discountType === "flat" || additionalDiscountValue > 0 ? 0 : Number(discountValue.toFixed(2));
     const totalAmount = Number((foodSubtotal - discountAmount + deliveryCharge).toFixed(2));
+    if (isSettledOnlineOrder(orders[0])) {
+      if (paymentMethod !== "stripe") throw Object.assign(new Error("Keep the original online payment method."), {statusCode:400});
+      const correction = await savePaidCorrection(connection, req, orders[0], originalItems, {
+        ...orders[0], customer_name:customerName, customer_phone:customerPhone, order_type:orderType,
+        delivery_address:orderType === "delivery"?deliveryAddress:null, preferred_time:preferredTime, customer_notes:customerNotes,
+        delivery_charge:deliveryCharge, discount_percent:discountPercent, discount_amount:discountAmount, total_amount:totalAmount
+      }, savedItems);
+      await connection.commit();
+      return res.json({message:"Correction saved. Original receipt and payment are unchanged. Settle any difference separately.", correction});
+    }
     const normalizedPhone = normalizeCustomerPhone(customerPhone);
     await connection.execute(
       `INSERT INTO customers (customer_name, customer_phone, phone_normalized, delivery_address)
@@ -3059,8 +3264,12 @@ app.put("/api/admin/orders/:id/edit", requireAdmin, async (req, res) => {
       [customerName, customerPhone, normalizedPhone, orderType === "delivery" ? deliveryAddress : null]
     );
     await connection.execute(
-      `UPDATE customer_orders SET customer_name = ?, customer_phone = ?, order_type = ?, payment_method = ?, delivery_address = ?, preferred_time = ?, customer_notes = ?, delivery_charge = ?, discount_percent = ?, discount_amount = ?, total_amount = ? WHERE order_id = ?`,
-      [customerName, customerPhone, orderType, paymentMethod, orderType === "delivery" ? deliveryAddress : null, preferredTime, customerNotes || null, deliveryCharge, discountPercent, discountAmount, totalAmount, orderId]
+      `UPDATE customer_orders SET customer_name = ?, customer_phone = ?, order_type = ?, payment_method = ?, delivery_address = ?, preferred_time = ?, customer_notes = ?, delivery_charge = ?, discount_percent = ?, discount_amount = ?, total_amount = ?, customer_id = ? WHERE order_id = ?`,
+      [customerName, customerPhone, orderType, paymentMethod, orderType === "delivery" ? deliveryAddress : null, preferredTime, customerNotes || null, deliveryCharge, discountPercent, discountAmount, totalAmount,
+        // A changed recipient must not remain visible to the original account.
+        // Do not grant a different account access merely by matching an unverified phone.
+        normalizeCustomerPhone(orders[0].customer_phone) === normalizedPhone ? (orders[0].customer_id ?? null) : null,
+        orderId]
     );
     await connection.execute("DELETE FROM customer_order_items WHERE order_id = ?", [orderId]);
     for (const item of savedItems) {
@@ -3076,81 +3285,10 @@ app.put("/api/admin/orders/:id/edit", requireAdmin, async (req, res) => {
     connection?.release();
   }
 });
-/* Admin: delete a customer order. */
-app.delete(
-  "/api/admin/orders/:id",
-  requireAdmin,
-  async (req, res) => {
-    const orderId = Number(req.params.id);
-
-    if (!Number.isInteger(orderId) || orderId < 1) {
-      return res.status(400).json({ error: "Invalid order ID." });
-    }
-
-    let connection;
-
-    try {
-      connection = await pool.getConnection();
-      await connection.beginTransaction();
-
-      const [orders] = await connection.execute(
-        "SELECT order_id, customer_phone FROM customer_orders WHERE order_id = ? FOR UPDATE",
-        [orderId]
-      );
-
-      if (orders.length === 0) {
-        await connection.rollback();
-        return res.status(404).json({ error: "Order not found." });
-      }
-
-      await connection.execute(
-        "DELETE FROM customer_order_items WHERE order_id = ?",
-        [orderId]
-      );
-
-      await connection.execute(
-        "DELETE FROM customer_orders WHERE order_id = ?",
-        [orderId]
-      );
-
-      const normalizedPhone = normalizeCustomerPhone(orders[0].customer_phone);
-      const [remainingOrders] = await connection.execute(
-        `SELECT order_id
-         FROM customer_orders
-         WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(customer_phone), ' ', ''), '-', ''), '(', ''), ')', ''), '+', ''), '.', '') = ?
-         LIMIT 1`,
-        [normalizedPhone]
-      );
-      const customerArchived = remainingOrders.length === 0;
-      if (customerArchived) {
-        await connection.execute(
-          "UPDATE customers SET is_archived = TRUE WHERE phone_normalized = ?",
-          [normalizedPhone]
-        );
-      }
-
-      await connection.commit();
-
-      return res.json({
-        message: customerArchived
-          ? `Order #${orderId} deleted successfully. Customer archived because no orders remain.`
-          : `Order #${orderId} deleted successfully.`,
-        order_id: orderId,
-        customer_archived: customerArchived,
-      });
-    } catch (error) {
-      if (connection) await connection.rollback();
-
-      console.error("DELETE /api/admin/orders/:id:", error);
-
-      return res.status(500).json({
-        error: "Could not delete the order.",
-      });
-    } finally {
-      connection?.release();
-    }
-  }
-);
+/* Historical records and paid receipt links must never be physically deleted. */
+app.delete("/api/admin/orders/:id", requireAdmin, (req, res) => {
+  return res.status(409).json({code:"ORDER_DELETION_DISABLED", error:"Orders cannot be deleted. Cancel the order instead; its number and history will be preserved."});
+});
 
 // Delivery-distance provider settings. Keep the public routing API key in the backend environment only.
 const DESI_DAWAT_DELIVERY_ORIGIN = "Lidl Pateniemi, Pateniementie, Oulu, Finland";
@@ -3490,7 +3628,7 @@ app.use("/uploads", express.static(uploadDir));
 
 // Inventory size validation: the Size column accepts gm/ml measurements only; package counts belong in Unit.
 function isValidInventorySize(value) {
-  return value == null || String(value).trim() === "" || /^[0-9]+(?:\.[0-9]+)?\s*(?:gm|ml)$/i.test(String(value).trim());
+  return value == null || String(value).trim() === "" || /^[0-9]+(?:\.[0-9]+)?\s*(?:gm|ml|kg|l)$/i.test(String(value).trim());
 }
 const inventoryFields = [
   "item_name",
@@ -3503,6 +3641,8 @@ const inventoryFields = [
   "availability",
   "expiry_date",
   "expiry_note",
+  "expiry_batches",
+  "store_name",
   "notes",
 ];
 
@@ -3515,6 +3655,9 @@ function normalizeInventoryCategory(value) {
 function withInventoryCategoryAlias(row) {
   return {
     ...row,
+    expiry_batches: row.expiry_batches
+      ? (typeof row.expiry_batches === "string" ? JSON.parse(row.expiry_batches) : row.expiry_batches)
+      : [{ quantity: row.quantity ?? 0, expiry_date: row.expiry_date || null }],
     item_category: row.category === "food" ? "food_item" : "packing_material",
   };
 }
@@ -3532,6 +3675,24 @@ app.get("/api/admin/inventory", requireAdmin, async (req, res) => {
 });
 
 app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
+  if (!Object.prototype.hasOwnProperty.call(req.body, "expiry_batches") && req.body.quantity != null && req.body.quantity !== "" && (!Number.isSafeInteger(Number(req.body.quantity)) || Number(req.body.quantity) < 0)) {
+    return res.status(400).json({ message: "Quantity must be a non-negative whole number." });
+  }
+
+  if (Object.prototype.hasOwnProperty.call(req.body, "expiry_batches")) {
+    try {
+      const normalized = normalizeInventoryBatches(req.body.expiry_batches);
+      req.body.expiry_batches = JSON.stringify(normalized.batches);
+      req.body.quantity = normalized.quantity;
+      req.body.expiry_date = normalized.expiry_date;
+    } catch (error) { return res.status(400).json({ message: error.message }); }
+  } else {
+    // Legacy clients retain a single quantity/date pair; never leave stale batches.
+    if (Object.prototype.hasOwnProperty.call(req.body, "quantity") || Object.prototype.hasOwnProperty.call(req.body, "expiry_date")) req.body.expiry_batches = null;
+  }
+
+  if (req.body.store_name != null && (typeof req.body.store_name !== "string" || req.body.store_name.trim().length > 200)) return res.status(400).json({ message: "Store name must be 200 characters or fewer." });
+  if (typeof req.body.store_name === "string") req.body.store_name = req.body.store_name.trim();
   try {
     const category = normalizeInventoryCategory(req.body.item_category ?? req.body.category);
     if (!category) {
@@ -3539,9 +3700,11 @@ app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
     }
     // Inventory size API guard: reject labels such as "can" or "pieces" in item_size.
     if (!isValidInventorySize(req.body.item_size)) {
-      return res.status(400).json({ message: "Size must use gm or ml only. Put can/pieces in Unit." });
+      return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
     }
     const values = inventoryFields.map((field) => {
+      if (field === "unit") return req.body.unit || "pieces";
+      if (field === "availability") return ({ Available: "available", "Low stock": "low_stock", Unavailable: "out_of_stock" })[req.body.availability] || req.body.availability || "available";
       const value = req.body[field];
       return value === "" || value === undefined ? null : value;
     });
@@ -3569,6 +3732,24 @@ app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
 });
 
 app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
+  if (!Object.prototype.hasOwnProperty.call(req.body, "expiry_batches") && req.body.quantity != null && req.body.quantity !== "" && (!Number.isSafeInteger(Number(req.body.quantity)) || Number(req.body.quantity) < 0)) {
+    return res.status(400).json({ message: "Quantity must be a non-negative whole number." });
+  }
+
+  if (Object.prototype.hasOwnProperty.call(req.body, "expiry_batches")) {
+    try {
+      const normalized = normalizeInventoryBatches(req.body.expiry_batches);
+      req.body.expiry_batches = JSON.stringify(normalized.batches);
+      req.body.quantity = normalized.quantity;
+      req.body.expiry_date = normalized.expiry_date;
+    } catch (error) { return res.status(400).json({ message: error.message }); }
+  } else {
+    // Legacy clients retain a single quantity/date pair; never leave stale batches.
+    if (Object.prototype.hasOwnProperty.call(req.body, "quantity") || Object.prototype.hasOwnProperty.call(req.body, "expiry_date")) req.body.expiry_batches = null;
+  }
+
+  if (req.body.store_name != null && (typeof req.body.store_name !== "string" || req.body.store_name.trim().length > 200)) return res.status(400).json({ message: "Store name must be 200 characters or fewer." });
+  if (typeof req.body.store_name === "string") req.body.store_name = req.body.store_name.trim();
   try {
     const hasCategory = Object.prototype.hasOwnProperty.call(req.body, "item_category") ||
       Object.prototype.hasOwnProperty.call(req.body, "category");
@@ -3580,7 +3761,7 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
     }
     // Inventory size API guard: apply the gm/ml rule when editing existing stock.
     if (Object.prototype.hasOwnProperty.call(req.body, "item_size") && !isValidInventorySize(req.body.item_size)) {
-      return res.status(400).json({ message: "Size must use gm or ml only. Put can/pieces in Unit." });
+      return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
     }
     const updates = inventoryFields.filter((field) =>
       Object.prototype.hasOwnProperty.call(req.body, field)
@@ -3600,6 +3781,8 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
 
     const values = updates.map((field) => {
       if (field === "category") return category;
+      if (field === "unit") return req.body.unit || "pieces";
+      if (field === "availability") return ({ Available: "available", "Low stock": "low_stock", Unavailable: "out_of_stock" })[req.body.availability] || req.body.availability || "available";
       const value = req.body[field];
       return value === "" || value === undefined ? null : value;
     });

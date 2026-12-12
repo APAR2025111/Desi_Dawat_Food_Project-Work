@@ -1,6 +1,7 @@
+import { useLanguage } from "../Language.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE, API_ORIGIN, deleteMenuItem, getAdminMenu, getLocalAiModels, saveMenuItem, resolveImageUrl, translateMenuText } from "../api.js";
-import { getBilingualMenuLines, isFinnishMenuText } from "../utils/bilingualMenuText.js";
+import { getBilingualMenuLines, getLocalizedMenuLines, isFinnishMenuText } from "../utils/bilingualMenuText.js";
 
 // Menu dashboard: provide the same item editing, availability, and removal actions as the full admin console.
 const emptyMenuItem = {
@@ -77,6 +78,8 @@ function joinBilingualValue(english, finnish) {
 }
 
 export default function MenuManagement({ token }) {
+  const { ui } = useLanguage();
+  const { language, t } = useLanguage();
   const allergenPickerRef = useRef(null);
   const translationTimers = useRef({});
   const translationTasks = useRef({ name: Promise.resolve(null), description: Promise.resolve(null) });
@@ -428,7 +431,7 @@ export default function MenuManagement({ token }) {
   }
 
   async function removeItem(item) {
-    if (!window.confirm(`Permanently delete "${item.item_name}" from the menu? This cannot be undone.`)) return;
+    if (!window.confirm(ui(`Permanently delete "${item.item_name}" from the menu? This cannot be undone.`))) return;
     setError("");
     setMessage("");
     try {
@@ -474,82 +477,76 @@ export default function MenuManagement({ token }) {
       {/* Menu editor: mirror the full admin console fields and save behavior. */}
       {isEditorOpen && <form id="menu-item-editor" className="panel editor-form" onSubmit={saveItem}>
         <div className="panel-heading">
-          <h3>{editingId ? `Edit item #${editingId}` : "Add New Menu Item"}</h3>
-          <button type="button" className="text-button" onClick={() => { resetForm(); setIsEditorOpen(false); }}>Sulje / Close</button>
+          <h3>{ui(editingId ? `${t("Muokkaa annosta", "Edit item")} #${editingId}` : t("Lisää uusi ruoka-annos", "Add New Menu Item"))}</h3>
+          <button type="button" className="text-button" onClick={() => { resetForm(); setIsEditorOpen(false); }}>{ui(t("Sulje", "Close"))}</button>
         </div>
         <div className="form-grid">
-          <label>Dish name — English *
-            <input value={form.item_name} onChange={(event) => updateEnglishText("item_name", event.target.value)} required maxLength="200" disabled={saving} />
+          <label>{ui("Dish name — English *")}<input value={form.item_name} onChange={(event) => updateEnglishText("item_name", event.target.value)} required maxLength="200" disabled={saving} />
           </label>
-          <label>Dish name — Finnish
-            <input value={form.item_name_fi} onChange={(event) => updateFinnishText("item_name_fi", event.target.value)} maxLength="200" placeholder="Auto-translated by local Ollama" disabled={saving} />
-            <small aria-live="polite">{translationStatus.name || (translationAvailable === null ? "Checking local Ollama…" : translationAvailable ? `Local translation via ${translationModel}` : "Start Ollama locally to enable Finnish auto-translation.")}</small>
+          <label>{ui("Dish name — Finnish")}<input value={form.item_name_fi} onChange={(event) => updateFinnishText("item_name_fi", event.target.value)} maxLength="200" placeholder={t("Paikallisen Ollaman automaattikäännös", "Auto-translated by local Ollama")} disabled={saving} />
+            <small aria-live="polite">{ui(translationStatus.name || (translationAvailable === null ? "Checking local Ollama…" : translationAvailable ? `${t("Paikallinen käännös mallilla", "Local translation via")} ${translationModel}` : t("Käynnistä paikallinen Ollama suomenkielistä automaattikäännöstä varten.", "Start Ollama locally to enable Finnish auto-translation.")))}</small>
           </label>
-          <label>Menu item number
-            <input value={form.display_code || ""} onChange={(event) => setForm({ ...form, display_code: event.target.value.replace(/\D/g, "") })} maxLength="9" pattern="[0-9]{1,9}" placeholder="Auto-assigned from 24 onward" />
+          <label>{ui(t("Annoksen numero", "Menu item number"))}
+            <input value={form.display_code || ""} onChange={(event) => setForm({ ...form, display_code: event.target.value.replace(/\D/g, "") })} maxLength="9" pattern="[0-9]{1,9}" placeholder={t("Automaattinen numerointi alkaen numerosta 24", "Auto-assigned from 24 onward")} />
           </label>
-          <label>Main category *
+          <label>{ui(t("Pääkategoria *", "Main category *"))}
             <select value={form.main_category} onChange={(event) => {
               const mainCategory = event.target.value;
               setForm({ ...form, main_category: mainCategory });
               if (mainCategory === customCategoryOption) setCustomCategoryName("");
             }} required>
-              <option value="">Select a category</option>
-              {mainCategories.map((category) => <option key={category} value={category}>{category}</option>)}
-              <option value={customCategoryOption}>Add a custom occasion category…</option>
+              <option value="">{ui(t("Valitse kategoria", "Select a category"))}</option>
+              {mainCategories.map((category) => <option key={category} value={category}>{ui(t(categoryFinnishLabels[category] || category, category))}</option>)}
+              <option value={customCategoryOption}>{ui("Add a custom occasion category…")}</option>
             </select>
           </label>
-          {form.main_category === customCategoryOption && <label>Occasion category name *
-            <input value={customCategoryName} onChange={(event) => setCustomCategoryName(event.target.value)} required maxLength="100" placeholder="e.g. Diwali Specials" />
+          {form.main_category === customCategoryOption && <label>{ui(t("Tapahtumakategorian nimi *", "Occasion category name *"))}
+            <input value={customCategoryName} onChange={(event) => setCustomCategoryName(event.target.value)} required maxLength="100" placeholder={ui("e.g. Diwali Specials")} />
           </label>}
-          <label>Subcategory
+          <label>{ui(t("Alakategoria", "Subcategory"))}
             <input value={form.subcategory} onChange={(event) => setForm({ ...form, subcategory: event.target.value })} maxLength="100" />
           </label>
-          <label>Serving size
+          <label>{ui(t("Annoskoko", "Serving size"))}
             <input value={form.quantity_serving} onChange={(event) => setForm({ ...form, quantity_serving: event.target.value })} maxLength="100" />
           </label>
-          <label>Price (€) *
+          <label>{ui(t("Hinta (€) *", "Price (\u20ac) *"))}
             <input type="number" min="0" step="0.01" value={form.price_eur} onChange={(event) => setForm({ ...form, price_eur: event.target.value })} required />
           </label>
           <div className="allergen-picker-field">
-            <span>Allergens (select all that apply)</span>
+            <span>{ui(t("Allergeenit (valitse kaikki soveltuvat)", "Allergens (select all that apply)"))}</span>
             <details className="allergen-picker" ref={allergenPickerRef}>
-              <summary>{form.allergen_codes.length ? `${form.allergen_codes.join(", ")} selected` : "Select allergen codes"}</summary>
+              <summary>{ui(form.allergen_codes.length ? `${form.allergen_codes.join(", ")} ${t("valittu", "selected")}` : t("Valitse allergeenikoodit", "Select allergen codes"))}</summary>
               <div className="allergen-picker-options">
-                {allergenOptions.map(([code, label]) => <label key={code}><input type="checkbox" checked={form.allergen_codes.includes(code)} onChange={(event) => setForm({ ...form, allergen_codes: event.target.checked ? [...form.allergen_codes, code] : form.allergen_codes.filter((selected) => selected !== code) })} /> <strong>{code}</strong> — {label}</label>)}
+                {allergenOptions.map(([code, label]) => <label key={code}><input type="checkbox" checked={form.allergen_codes.includes(code)} onChange={(event) => setForm({ ...form, allergen_codes: event.target.checked ? [...form.allergen_codes, code] : form.allergen_codes.filter((selected) => selected !== code) })} /> <strong>{ui(code)}</strong> — {ui(label)}</label>)}
               </div>
             </details>
-            <small>Choose only allergens confirmed for this dish.</small>
+            <small>{ui(t("Valitse vain tälle annokselle vahvistetut allergeenit.", "Choose only allergens confirmed for this dish."))}</small>
           </div>
           <label className="check-label">
-            <input type="checkbox" checked={form.is_available} onChange={(event) => setForm({ ...form, is_available: event.target.checked })} />
-            Display on customer menu
+            <input type="checkbox" checked={form.is_available} onChange={(event) => setForm({ ...form, is_available: event.target.checked })} />{ui(t("Näytä asiakkaiden ruokalistalla", "Display on customer menu"))}</label>
+          <label className="full-field">{ui("Description — English")}<textarea rows="3" value={form.short_information} onChange={(event) => updateEnglishText("short_information", event.target.value)} disabled={saving} />
           </label>
-          <label className="full-field">Description — English
-            <textarea rows="3" value={form.short_information} onChange={(event) => updateEnglishText("short_information", event.target.value)} disabled={saving} />
+          <label className="full-field">{ui("Description — Finnish")}<textarea rows="3" value={form.short_information_fi} onChange={(event) => updateFinnishText("short_information_fi", event.target.value)} placeholder={t("Paikallisen Ollaman automaattikäännös", "Auto-translated by local Ollama")} disabled={saving} />
+            <small aria-live="polite">{ui(translationStatus.description || (translationAvailable === null ? "Checking local Ollama…" : translationAvailable ? `${t("Paikallinen käännös mallilla", "Local translation via")} ${translationModel}` : t("Käynnistä paikallinen Ollama suomenkielistä automaattikäännöstä varten.", "Start Ollama locally to enable Finnish auto-translation.")))}</small>
           </label>
-          <label className="full-field">Description — Finnish
-            <textarea rows="3" value={form.short_information_fi} onChange={(event) => updateFinnishText("short_information_fi", event.target.value)} placeholder="Auto-translated by local Ollama" disabled={saving} />
-            <small aria-live="polite">{translationStatus.description || (translationAvailable === null ? "Checking local Ollama…" : translationAvailable ? `Local translation via ${translationModel}` : "Start Ollama locally to enable Finnish auto-translation.")}</small>
-          </label>
-          <label className="full-field">Food picture URL
-            <input type="url" value={form.image_url} onChange={(event) => setForm({ ...form, image_url: event.target.value })} placeholder="Paste the food picture URL here" />
+          <label className="full-field">{ui(t("Ruokakuvan verkko-osoite", "Food picture URL"))}
+            <input type="url" value={form.image_url} onChange={(event) => setForm({ ...form, image_url: event.target.value })} placeholder={t("Liitä ruokakuvan verkko-osoite tähän", "Paste the food picture URL here")} />
             <input type="file" accept="image/*" onChange={uploadImage} disabled={uploadingImage} />
-            {uploadingImage && <small>Uploading image…</small>}
+            {uploadingImage && <small>{ui("Uploading image…")}</small>}
           </label>
         </div>
-        {error && <p className="form-error">{error}</p>}
-        {uploadError && <p className="form-error">{uploadError}</p>}
-        {message && <p className="form-success">{message}</p>}
+        {error && <p className="form-error">{ui(error)}</p>}
+        {uploadError && <p className="form-error">{ui(uploadError)}</p>}
+        {message && <p className="form-success">{ui(message)}</p>}
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={saving || uploadingImage}>{uploadingImage ? "Ladataan kuvaa… / Uploading image…" : saving && (translationStatus.name.includes("shortly") || translationStatus.description.includes("shortly")) ? "Odotetaan suomennosta… / Waiting for Finnish…" : saving ? "Tallennetaan… / Saving…" : editingId ? "Tallenna muutokset / Save changes" : "Lisää annos / Add item"}</button>
-          <button type="button" className="button button-outline" onClick={resetForm}>Tyhjennä lomake / Clear form</button>
+          <button type="submit" className="button button-primary" disabled={saving || uploadingImage}>{ui(uploadingImage ? t("Ladataan kuvaa…", "Uploading image…") : saving && (translationStatus.name.includes("shortly") || translationStatus.description.includes("shortly")) ? t("Odotetaan suomennosta…", "Waiting for Finnish…") : saving ? t("Tallennetaan…", "Saving…") : editingId ? t("Tallenna muutokset", "Save changes") : t("Lisää annos", "Add item"))}</button>
+          <button type="button" className="button button-outline" onClick={resetForm}>{ui(t("Tyhjennä lomake", "Clear form"))}</button>
         </div>
       </form>}
 
       {/* Menu list: choose a category to open its dishes. */}
       {!isEditorOpen && <><div className="panel-heading admin-list-heading">
-        <h3>Menu items <span className="count-pill">{items.length}</span></h3>
+        <h3>{ui(t("Ruokalistan annokset", "Menu items"))} <span className="count-pill">{ui(items.length)}</span></h3>
       </div>
       <div className="menu-management-add-action">
         <button type="button" className="button button-primary" onClick={() => {
@@ -558,12 +555,12 @@ export default function MenuManagement({ token }) {
           setError("");
           setMessage("");
           requestAnimationFrame(() => document.getElementById("menu-item-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-        }}>+ Lisää uusi ruoka-annos / Add New Menu Item</button>
+        }}>{ui(t("+ Lisää uusi ruoka-annos", "Add New Menu Item"))}</button>
       </div>
       </>}
-      {!isEditorOpen && (loading ? <p>Loading menu items...</p> : error && !items.length ? null : (
+      {ui(!isEditorOpen && (loading ? <p>{ui(t("Ladataan annoksia…", "Loading menu items..."))}</p> : error && !items.length ? null : (
         <div className="menu-category-groups">
-          <div className="menu-category-tabs" role="group" aria-label="Menu item categories">
+          <div className="menu-category-tabs" role="group" aria-label={t("Ruokalistan kategoriat", "Menu item categories")}>
             {menuGroups.map((group) => {
               const isActive = activeMenuGroup?.name === group.name;
               return <button
@@ -575,66 +572,60 @@ export default function MenuManagement({ token }) {
                   setOpenMenuGroup((current) => current === group.name ? "" : group.name);
                 }}
               >
-                <span className="menu-category-icon" aria-hidden="true">{categoryIcons[group.name] || "✦"}</span>
-                <span className="menu-category-copy"><strong>{categoryFinnishLabels[group.name] || group.name} / {group.name}</strong><small>{categoryDescriptions[group.name] || "Ruokalistan annokset / Menu dishes"}</small></span>
-                <span className="menu-category-count"><strong>{group.items.length}</strong><small>annosta / items</small></span>
+                <span className="menu-category-icon" aria-hidden="true">{ui(categoryIcons[group.name] || "✦")}</span>
+                <span className="menu-category-copy"><strong>{ui(t(categoryFinnishLabels[group.name] || group.name, group.name))}</strong><small>{ui(t(...(categoryDescriptions[group.name] || "Ruokalistan annokset / Menu dishes").split(" / ")))}</small></span>
+                <span className="menu-category-count"><strong>{ui(group.items.length)}</strong><small>{ui(t("annosta", "items"))}</small></span>
                 <span className="menu-category-arrow" aria-hidden="true">→</span>
               </button>;
             })}
           </div>
-          {!activeMenuGroup && <div className="menu-category-empty"><strong>Choose a category to view menu items</strong><span>Select a category button above to open its list.</span></div>}
+          {!activeMenuGroup && <div className="menu-category-empty"><strong>{ui(t("Valitse kategoria nähdäksesi annokset", "Choose a category to view menu items"))}</strong><span>{ui(t("Avaa lista valitsemalla kategoria yllä.", "Select a category button above to open its list."))}</span></div>}
           {activeMenuGroup && <section className="menu-category-panel">
             {activeMenuGroup.name !== "All items" && <div className="menu-category-edit-row">
               {isRenamingCategory ? <form className="menu-category-rename-form" onSubmit={renameCategory}>
-                <label>Category name / Kategorian nimi
-                  <input autoFocus value={categoryNameDraft} onChange={(event) => setCategoryNameDraft(event.target.value)} maxLength="100" required />
+                <label>{ui(t("Kategorian nimi", "Category name / Kategorian nimi"))}<input autoFocus value={categoryNameDraft} onChange={(event) => setCategoryNameDraft(event.target.value)} maxLength="100" required />
                 </label>
-                <button type="submit" className="button button-primary">Tallenna / Save category name</button>
-                <button type="button" className="button button-outline" onClick={() => setIsRenamingCategory(false)}>Peruuta / Cancel</button>
+                <button type="submit" className="button button-primary">{ui(t("Tallenna", "Save category name"))}</button>
+                <button type="button" className="button button-outline" onClick={() => setIsRenamingCategory(false)}>{ui(t("Peruuta", "Cancel"))}</button>
               </form> : <button type="button" className="button button-outline" onClick={() => {
                 setCategoryNameDraft(activeMenuGroup.name);
                 setIsRenamingCategory(true);
-              }}>Muokkaa kategorian nimeä / Edit category name</button>}
+              }}>{ui(t("Muokkaa kategorian nimeä", "Edit category name"))}</button>}
             </div>}
             <div className="table-wrap">
                 <table className="admin-table">
-                  <thead><tr><th>Dish</th><th>Category</th><th>Serving</th><th>Price</th><th>Visibility</th><th>Actions</th></tr></thead>
+                  <thead><tr><th>{ui(t("Annos", "Dish"))}</th><th>{ui(t("Kategoria", "Category"))}</th><th>{ui(t("Annoskoko", "Serving"))}</th><th>{ui(t("Hinta", "Price"))}</th><th>{ui(t("Näkyvyys", "Visibility"))}</th><th>{ui(t("Toiminnot", "Actions"))}</th></tr></thead>
                   <tbody>
                     {activeMenuGroup.items.map((item) => {
                       const available = isItemAvailable(item);
                       return <tr key={item.item_id}>
-                        <td>{(() => {
-                          const name = splitBilingualValue(item.item_name || "-");
-                          const description = splitBilingualValue(item.short_information);
+                        <td>{ui((() => {
+                          const name = getLocalizedMenuLines(item.item_name || "-", language).join(" ");
+                          const description = getLocalizedMenuLines(item.short_information, language).join(" ");
                           const allergenCodes = Array.isArray(item.allergen_codes) ? item.allergen_codes : String(item.allergen_codes || "").split(",").filter(Boolean);
                           return <>
-                            <strong><span style={{ display: "block" }}>{name.english}{item.display_code ? ` (${item.display_code})` : ""}{allergenCodes.map((code) => ` (${code})`).join("")}</span>
-                              <span className="menu-finnish-line" style={{ display: "block" }}>{name.finnish || "Finnish name not added"}</span>
-                            </strong>
-                            {(description.english || description.finnish) && <small>
-                              {description.english && <span style={{ display: "block" }}>{description.english}</span>}
-                              <span className="menu-finnish-line" style={{ display: "block" }}>{description.finnish || "Finnish description not added"}</span>
-                            </small>}
+                            <strong>{ui(name)}{ui(item.display_code ? ` (${item.display_code})` : "")}{ui(allergenCodes.map((code) => ` (${code})`).join(""))}</strong>
+                            {description && <small>{ui(description)}</small>}
                           </>;
-                        })()}{item.image_url && <small>Food image added</small>}</td>
-                        <td>{item.main_category || "-"}<small>{item.subcategory || ""}</small></td>
-                        <td>{item.quantity_serving || "-"}</td>
-                        <td>€{Number(item.price_eur || 0).toFixed(2)}</td>
-                        <td><span className={`status ${available ? "status-on" : "status-off"}`}>{available ? "Visible" : "Hidden"}</span></td>
+                        })())}{item.image_url && <small>{ui(t("Ruokakuva lisätty", "Food image added"))}</small>}</td>
+                        <td>{ui(item.main_category || "-")}<small>{ui(item.subcategory || "")}</small></td>
+                        <td>{ui(item.quantity_serving || "-")}</td>
+                        <td>€{ui(Number(item.price_eur || 0).toFixed(2))}</td>
+                        <td><span className={`status ${available ? "status-on" : "status-off"}`}>{ui(available ? t("Näkyvissä", "Visible") : t("Piilotettu", "Hidden"))}</span></td>
                         <td><div className="row-actions">
-                          <button type="button" className="text-button" onClick={() => editItem(item)}>Edit</button>
-                          <button type="button" className="text-button" onClick={() => toggleVisibility(item)}>{available ? "Hide" : "Show"}</button>
-                          <button type="button" className="text-button danger-text" onClick={() => removeItem(item)}>Delete</button>
+                          <button type="button" className="text-button" onClick={() => editItem(item)}>{ui(t("Muokkaa", "Edit"))}</button>
+                          <button type="button" className="text-button" onClick={() => toggleVisibility(item)}>{ui(available ? t("Piilota", "Hide") : t("Näytä", "Show"))}</button>
+                          <button type="button" className="text-button danger-text" onClick={() => removeItem(item)}>{ui(t("Poista", "Delete"))}</button>
                         </div></td>
                       </tr>;
                     })}
-                    {!activeMenuGroup.items.length && <tr><td colSpan="6">{items.length ? "No matching menu items." : "No menu items found."}</td></tr>}
+                    {!activeMenuGroup.items.length && <tr><td colSpan="6">{ui(items.length ? t("Hakua vastaavia annoksia ei löytynyt.", "No matching menu items.") : t("Annoksia ei löytynyt.", "No menu items found."))}</td></tr>}
                   </tbody>
                 </table>
             </div>
           </section>}
         </div>
-      ))}
+      )))}
     </div>
   );
 }

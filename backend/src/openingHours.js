@@ -140,13 +140,20 @@ export function getPreferredOrderDecision(rows, preferredTime, now = new Date(),
   }
 
   const minutesUntilPreferred = selectedMinutes - localNow;
-  if (scheduledDate === todayDate && minutesUntilPreferred < 0) {
+  if (scheduledDate === todayDate && minutesUntilPreferred < 0 && minutesUntilPreferred <= -45) {
     const reason = `the selected time ${displayTime(preferredTime)} has already passed today`;
     const reasonFi = `valitsemasi aika ${displayTime(preferredTime)} on jo mennyt tältä päivältä`;
     return {
       confirmed: false,
       code: "PREFERRED_TIME_PASSED",
       reason: `Your order request was received, but ${reason}. The restaurant will confirm the order and share a receipt if feasible. / Tilauspyyntösi vastaanotettiin, mutta ${reasonFi}. Ravintola vahvistaa tilauksen ja lähettää kuitin, jos se on mahdollista.`,
+    };
+  }
+  if (scheduledDate === todayDate && minutesUntilPreferred < 45) {
+    return {
+      confirmed: false,
+      code: "PREFERRED_TIME_TOO_SOON",
+      reason: "The preferred time must be at least 45 minutes away. The restaurant will review your request and confirm if it is feasible. / Toivotun ajan tulee olla vähintään 45 minuutin päässä. Ravintola tarkistaa pyyntösi ja vahvistaa, jos se on mahdollista.",
     };
   }
   return { confirmed: true, minutesUntilPreferred };

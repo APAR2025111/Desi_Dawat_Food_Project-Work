@@ -1,9 +1,12 @@
+import ModalDialog from "../components/ModalDialog.jsx";
+import MenuScreenImage from "../components/MenuScreenImage.jsx";
+import { useLanguage } from "../Language.jsx";
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getMenu, getAllergens, getOpeningHours, getDeliveryQuote, getCustomerSession, getCustomerSurpriseRewards, submitOrder, resolveImageUrl } from "../api.js";
 import { validateCheckoutDetails } from "../utils/checkoutValidation.js";
 import { getPreferredTimeSlots } from "../utils/preferredTime.js";
-import { getBilingualMenuLines } from "../utils/bilingualMenuText.js";
+import { getBilingualMenuLines, getLocalizedMenuLines } from "../utils/bilingualMenuText.js";
 import { getSelectedCustomerRewardId, saveSelectedCustomerRewardId } from "../utils/customerRewardSelection.js";
 import { useCustomerAccount } from "../CustomerAccount.jsx";
 const Food3DExperience = lazy(() => import("../components/Food3DExperience.jsx"));
@@ -91,12 +94,19 @@ function getHelsinkiDateInputValue(date = new Date()) {
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
+function parseOrderDate(dateValue) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue || "")) return null;
+  const date = new Date(`${dateValue}T12:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === dateValue ? date : null;
+}
+
 function getOpeningHoursForDate(hours, dateValue) {
-  if (!dateValue) return null;
+  const date = parseOrderDate(dateValue);
+  if (!date) return null;
   const weekday = new Intl.DateTimeFormat("en-US", {
     timeZone: "Europe/Helsinki",
     weekday: "short",
-  }).format(new Date(`${dateValue}T12:00:00Z`)).toLowerCase();
+  }).format(date).toLowerCase();
   const dayKey = weekday === "fri" ? "fri" : weekday === "sat" || weekday === "sun" ? weekday : "mon_thu";
   return hours.find((day) => day.day_key === dayKey);
 }
@@ -188,6 +198,15 @@ function buildOpeningHoursRows(hours) {
 }
 
 export default function MenuPage() {
+  const { ui } = useLanguage();
+  const { language, t } = useLanguage();
+  const localizedLines = (value) => {
+    return getLocalizedMenuLines(value, language);
+  };
+  const categoryLabel = (value) => language === "fi" ? ({
+    "All": "Kaikki annokset", "All Dishes": "Kaikki annokset", "Breads & Rice": "Leivät ja riisi", "Combo Meals": "Ateriat", "Curries": "Curryt", "Starters & Drinks": "Alkuruoat ja juomat", "REGULAR CURRIES": "PERINTEISET CURRYT", "PANEER CURRIES": "PANEER-CURRYT", "OUR SIGNATURE CURRIES": "TALON ERIKOISCURRYT", "BREADS": "LEIVÄT", "RICE": "RIISI", "STARTER": "ALKURUOAT", "DRINKS MENU": "JUOMAT", "MINI MEAL": "PIENI ATERIA", "MEAL FOR ONE": "ATERIA YHDELLE", "MEAL FOR TWO": "ATERIA KAHDELLE"
+  })[String(value).toUpperCase()] || ({ "Breads & Rice": "Leivät ja riisi", "Combo Meals": "Ateriat", "Curries": "Curryt", "Starters & Drinks": "Alkuruoat ja juomat", "All": "Kaikki annokset" })[value] || value : value === "All" ? "All Dishes" : value;
+
   const location = useLocation();
   const navigate = useNavigate();
   const { state } = location;
@@ -242,6 +261,15 @@ export default function MenuPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isReviewingOrder, setIsReviewingOrder] = useState(false);
+  const checkoutHeadingRef = useRef(null);
+  const reviewHeadingRef = useRef(null);
+  useEffect(() => {
+    if (!checkoutOpen) return;
+    const heading = isReviewingOrder ? reviewHeadingRef.current : checkoutHeadingRef.current;
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:"start",behavior:"auto"});
+  }, [checkoutOpen, isReviewingOrder]);
+  const [reviewedTime, setReviewedTime] = useState("");
   const [checkoutOffer, setCheckoutOffer] = useState(null);
   const [selectedSurpriseRewardId, setSelectedSurpriseRewardId] = useState("");
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
@@ -256,21 +284,7 @@ export default function MenuPage() {
     window.addEventListener("open-menu-search", openMenuSearch);
     return () => window.removeEventListener("open-menu-search", openMenuSearch);
   }, []);
-  useEffect(() => {
-    if (!searchOverlayOpen) return undefined;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    searchOverlayInputRef.current?.focus();
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setSearchOverlayOpen(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
-      document.querySelector(".nav-search-trigger")?.focus();
-    };
-  }, [searchOverlayOpen]);
+
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get("payment") !== "cancelled") return;
@@ -294,11 +308,16 @@ export default function MenuPage() {
   const [deliveryQuoteLoading, setDeliveryQuoteLoading] = useState(false);
   const [showDeliveryReviewPrompt, setShowDeliveryReviewPrompt] = useState(false);
   const [manualDeliveryReview, setManualDeliveryReview] = useState(false);
+  const deliveryPaymentRestricted = orderType === "delivery" && (manualDeliveryReview || Boolean(deliveryQuoteError));
+  useEffect(() => {
+    if (deliveryPaymentRestricted) setPaymentMethod("pay_on_delivery");
+  }, [deliveryPaymentRestricted]);
   const [openingHours, setOpeningHours] = useState([]);
   const [hoursLoading, setHoursLoading] = useState(true);
   const hasInitializedDeliveryTime = useRef(false);
   const openingHoursRows = useMemo(() => buildOpeningHoursRows(openingHours), [openingHours]);
   const todayDateValue = getHelsinkiDateInputValue();
+  const selectedOrderDate = parseOrderDate(preferredDate);
   const selectedDateOpeningHours = useMemo(() => getOpeningHoursForDate(openingHours, preferredDate), [openingHours, preferredDate]);
   const preferredTimeSlots = useMemo(() => {
     const slots = getPreferredTimeSlots(selectedDateOpeningHours);
@@ -332,21 +351,23 @@ export default function MenuPage() {
   const minuteDialRef = useRef(null);
   // Delivery uses separate hour/minute controls. Read their displayed values
   // directly so checkout cannot validate a stale preferredTime state value.
-  const checkoutPreferredTime = orderType === "delivery"
+  const selectedPreferredTime = orderType === "delivery"
     ? (manualHourValue && /^\d{1,2}$/.test(String(manualDeliveryMinute)) && Number(manualDeliveryMinute) <= 59
       ? `${String(manualHourValue).padStart(2, "0")}:${String(Number(manualDeliveryMinute)).padStart(2, "0")}`
       : "")
     : preferredTime;
-  const isPreferredTimeValid = (time) => {
+  const checkoutPreferredTime = isReviewingOrder ? reviewedTime : selectedPreferredTime;
+  const isPreferredTimeValid = (time, now = scheduleNow) => {
+    if (!parseOrderDate(preferredDate) || preferredDate < getHelsinkiDateInputValue(now)) return false;
     if (!/^\d{2}:\d{2}$/.test(time)) return false;
     const inOpeningHours = orderType === "delivery"
       ? isTimeWithinDeliveryHours(time, deliveryTimeRanges)
       : preferredTimeSlots.includes(time);
     if (!inOpeningHours) return false;
-    if (preferredDate === todayDateValue) {
+    if (preferredDate === getHelsinkiDateInputValue(now)) {
       const nowParts = new Intl.DateTimeFormat("en-US", {
         timeZone: "Europe/Helsinki", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-      }).formatToParts(scheduleNow);
+      }).formatToParts(now);
       const currentMinutes = Number(nowParts.find((part) => part.type === "hour")?.value) * 60
         + Number(nowParts.find((part) => part.type === "minute")?.value)
         + Number(nowParts.find((part) => part.type === "second")?.value) / 60;
@@ -391,7 +412,7 @@ export default function MenuPage() {
     hasInitializedDeliveryTime.current = true;
   }, [deliveryHours, deliveryTimeRanges, hoursLoading, manualDeliveryHour, orderType, preferredDate, preferredTimeSlots, todayDateValue]);
   useEffect(() => {
-    if (orderType !== "delivery" || hoursLoading || !deliveryHours.length) return;
+    if (isReviewingOrder || orderType !== "delivery" || hoursLoading || !deliveryHours.length) return;
     const currentTime = `${String(manualHourValue).padStart(2, "0")}:${String(manualDeliveryMinute).padStart(2, "0")}`;
     if (isTimeWithinDeliveryHours(currentTime, deliveryTimeRanges)) return;
 
@@ -405,7 +426,7 @@ export default function MenuPage() {
     setManualDeliveryMinute(minute);
     setPreferredTime(`${hour}:${minute}`);
     setCheckoutError((current) => current.includes("available preferred delivery or pickup time") ? "" : current);
-  }, [deliveryHours, deliveryTimeRanges, hoursLoading, manualDeliveryMinute, manualHourValue, orderType]);
+  }, [deliveryHours, deliveryTimeRanges, hoursLoading, manualDeliveryMinute, manualHourValue, orderType, isReviewingOrder]);
   function openDeliveryTimePicker() {
     const [hour, minute] = preferredTime ? preferredTime.split(":").map(Number) : [NaN, NaN];
     const selectedHour = deliveryHours.includes(hour) ? hour : Number(manualHourValue);
@@ -736,55 +757,55 @@ function handleFood3dPointerUp(event) {
   // Shared pricing summary appears on review and payment steps so the estimate stays visible.
   const orderPriceSummary = (
     <div className="checkout-price-summary" aria-live="polite">
-      <h3 className="checkout-price-heading">Order summary</h3>
+      <h3 className="checkout-price-heading">{ui("Order summary")}</h3>
       <div className="checkout-price-row">
-        <span>Food subtotal</span>
-        <strong>{euro.format(cartTotal)}</strong>
+        <span>{ui(t("Ruokien välisumma", "Food subtotal"))}</span>
+        <strong>{ui(euro.format(cartTotal))}</strong>
       </div>
       {offerDiscount > 0 && (
         <div className="checkout-price-row">
-          <span>{reviewedOffer.surpriseReward ? "Surprise reward" : reviewedOffer.birthday ? "Birthday-week offer" : "Sign-up offer"} ({reviewedOffer.percent}%)</span>
-          <strong>−{euro.format(offerDiscount)}</strong>
+          <span>{ui(reviewedOffer.surpriseReward ? "Surprise reward" : reviewedOffer.birthday ? "Birthday-week offer" : "Sign-up offer")} ({ui(reviewedOffer.percent)}%)</span>
+          <strong>−{ui(euro.format(offerDiscount))}</strong>
         </div>
       )}
       {reviewedOffer?.surpriseReward?.reward_type === "addon" && (
-        <div className="checkout-price-row"><span>Surprise reward · {reviewedOffer.surpriseReward.addon_item_name}</span><strong>Free</strong></div>
+        <div className="checkout-price-row"><span>{ui("Surprise reward ·")}{ui(reviewedOffer.surpriseReward.addon_item_name)}</span><strong>{ui("Free")}</strong></div>
       )}
-      {orderType === "delivery" ? deliveryQuote ? (
+      {ui(orderType === "delivery" ? deliveryQuote ? (
         <>
           <div className="checkout-price-row">
-            <span>Estimated delivery charge</span>
-            <strong>{euro.format(deliveryQuote.delivery_charge)}</strong>
+            <span>{ui("Estimated delivery charge")}</span>
+            <strong>{ui(euro.format(deliveryQuote.delivery_charge))}</strong>
           </div>
           <div className="checkout-price-row checkout-price-total">
-            <span>Estimated total</span>
-            <strong>{euro.format(Number(deliveryQuote.total_amount) - offerDiscount)}</strong>
+            <span>{ui("Estimated total")}</span>
+            <strong>{ui(euro.format(Number(deliveryQuote.total_amount) - offerDiscount))}</strong>
           </div>
         </>
       ) : deliveryQuoteLoading ? (
-        <p className="cart-note">Calculating estimated delivery charge…</p>
-      ) : deliveryQuoteError ? (
+        <p className="cart-note">{ui("Calculating estimated delivery charge…")}</p>
+      ) : deliveryQuoteError || manualDeliveryReview ? (
         <>
           <div className="checkout-price-row">
-            <span>Delivery charge</span>
-            <strong>As applicable</strong>
+            <span>{ui(t("Toimitusmaksu", "Delivery charge"))}</span>
+            <strong>{t("Maksetaan toimitettaessa", "Payable on delivery")}</strong>
           </div>
-          <p className="checkout-delivery-fee-note">Please pay your applicable delivery fees at the time of pickup/delivery.</p>
+          <p className="checkout-delivery-fee-note">{t("Toimitusmaksu lisätään ruokien hintaan. Katso toimitushinnasto. Jos sinulla on kysyttävää, ota yhteyttä kotikeittiöömme.", "The delivery fee will be added to your food total and paid on delivery. See delivery rates. Questions? Contact our home kitchen.")}</p>
         </>
       ) : (
-        <p className="cart-note">Enter a complete delivery address to calculate the estimated charge automatically.</p>
+        <p className="cart-note">{ui("Enter a complete delivery address to calculate the estimated charge automatically.")}</p>
       ) : (
         <>
           <div className="checkout-price-row">
-            <span>Delivery charge</span>
-            <strong>{euro.format(0)}</strong>
+            <span>{ui(t("Toimitusmaksu", "Delivery charge"))}</span>
+            <strong>{ui(euro.format(0))}</strong>
           </div>
           <div className="checkout-price-row checkout-price-total">
-            <span>Estimated total</span>
-            <strong>{euro.format(cartTotal - offerDiscount)}</strong>
+            <span>{ui("Estimated total")}</span>
+            <strong>{ui(euro.format(cartTotal - offerDiscount))}</strong>
           </div>
         </>
-      )}
+      ))}
     </div>
   );
   // Scroll to the full cart.
@@ -853,6 +874,8 @@ async function prepareOrderReview(time = checkoutPreferredTime) {
   }
 
   if (orderType === "delivery" && manualDeliveryReview) {
+    setPaymentMethod("pay_on_delivery");
+    setReviewedTime(time);
     setIsReviewingOrder(true);
     return;
   }
@@ -881,14 +904,21 @@ async function prepareOrderReview(time = checkoutPreferredTime) {
       setDeliveryQuoteLoading(false);
     }
   }
+  setReviewedTime(time);
   setIsReviewingOrder(true);
 }
 async function confirmOrder() {
   if (isSubmittingOrder || (customerToken && !reviewedOffer)) return;
+  if (!isPreferredTimeValid(reviewedTime, new Date())) {
+    setIsReviewingOrder(false);
+    setCheckoutError(t("Valitsemasi aika ei ole enää saatavilla. Valitse uusi aika ja tarkista tilauksesi uudelleen.", "Your selected time is no longer available. Please choose a new time and review your order again."));
+    return;
+  }
   setCheckoutError("");
   setIsSubmittingOrder(true);
   try {
     const data = await submitOrder({
+      language,
       customer_name: customerName.trim(),
       customer_phone: customerPhone.trim(),
       customer_email: customerEmail.trim(),
@@ -916,6 +946,7 @@ async function confirmOrder() {
       confirmationReason: data.confirmation_reason,
       receiptNumber: data.receipt_number || null,
       receiptToken: data.receipt_token,
+      confirmationToken: data.confirmation_token,
       orderType,
       paymentMethod,
       stripePaymentMethod: paymentMethod === "stripe" ? stripePaymentMethod : null,
@@ -941,15 +972,21 @@ async function confirmOrder() {
         lineTotal: Number((Number(item.price_eur) * item.quantity).toFixed(2)),
       })),
     };
-    sessionStorage.setItem("desiDawatOrderConfirmation", JSON.stringify(confirmation));
+    try { sessionStorage.setItem("desiDawatOrderConfirmation", JSON.stringify(confirmation)); } catch { /* The private link works without browser storage. */ }
     if (data.checkout_url) {
       window.location.assign(data.checkout_url);
       return;
     }
-    sessionStorage.removeItem("desiDawatCart");
+    try { sessionStorage.removeItem("desiDawatCart"); } catch { /* Storage is optional. */ }
     setCart([]);
-    window.location.href = `/order-confirmation?order=${data.order_id}`;
+    window.location.href = `/order-confirmation?order=${data.order_id}#confirmation=${encodeURIComponent(data.confirmation_token || "")}`;
   } catch (error) {
+    if (error.code === "DELIVERY_FEE_UNRESOLVED") {
+      setDeliveryQuote(null);setDeliveryQuoteKey("");
+      setDeliveryQuoteError(error.message);setPaymentMethod("pay_on_delivery");
+      setManualDeliveryReview(false);setIsReviewingOrder(false);setShowDeliveryReviewPrompt(true);
+      return;
+    }
     setCheckoutError(error.message || "Unable to submit your order. Please try again.");
     if (error.code === "SIGNUP_OFFER_UNAVAILABLE" || error.code === "BIRTHDAY_OFFER_CHANGED") {
       setIsReviewingOrder(false);
@@ -972,28 +1009,28 @@ async function confirmOrder() {
         />
       </Suspense>}
       {searchOverlayOpen && <div className="menu-search-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchOverlayOpen(false); }}>
-        <section className="menu-search-dialog" role="dialog" aria-modal="true" aria-labelledby="menu-search-title">
+        <ModalDialog onClose={() => setSearchOverlayOpen(false)} initialFocus="input" className="menu-search-dialog"   aria-labelledby="menu-search-title">
           <div className="menu-search-brand-row">
             <div className="menu-search-brand">
-              <img src="/images/LOGO.jpeg" alt="" />
-              <div><strong id="menu-search-title">Desi Dawat</strong><span>Löydä suosikkisi / Find a favourite</span></div>
+              <img src="/images/LOGO.jpeg" alt={ui("")} />
+              <div><strong id="menu-search-title">{ui("Desi Dawat")}</strong><span>{ui("Löydä suosikkisi / Find a favourite")}</span></div>
             </div>
-            <button type="button" className="menu-search-close" aria-label="Sulje haku / Close search" onClick={() => setSearchOverlayOpen(false)}>×</button>
+            <button type="button" className="menu-search-close" aria-label={ui("Sulje haku / Close search")} onClick={() => setSearchOverlayOpen(false)}>{ui("×")}</button>
           </div>
           <label className="menu-search-field">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.6" /><path d="m16 16 4.2 4.2" /></svg>
-            <input ref={searchOverlayInputRef} aria-label="Etsi ruokia / Search dishes" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Etsi ruokia / Search dishes, breads and curries…" />
-            {search && <button type="button" aria-label="Tyhjennä haku / Clear search" onClick={() => { setSearch(""); searchOverlayInputRef.current?.focus(); }}>×</button>}
+            <input ref={searchOverlayInputRef} aria-label={ui("Etsi ruokia / Search dishes")} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={ui("Etsi ruokia / Search dishes, breads and curries…")} />
+            {search && <button type="button" aria-label={ui("Tyhjennä haku / Clear search")} onClick={() => { setSearch(""); searchOverlayInputRef.current?.focus(); }}>{ui("×")}</button>}
           </label>
-          {!search.trim() ? <p className="menu-search-hint">Hae annosta tai kategoriaa / Search by dish or category.</p> : searchResults.length ? (
-            <div className="menu-search-results" role="listbox" aria-label="Hakua vastaavat annokset / Matching dishes">
+          {ui(!search.trim() ? <p className="menu-search-hint">{ui("Hae annosta tai kategoriaa / Search by dish or category.")}</p> : searchResults.length ? (
+            <div className="menu-search-results" role="listbox" aria-label={ui("Hakua vastaavat annokset / Matching dishes")}>
               {searchResults.map((item) => <button type="button" role="option" aria-selected="false" key={item.item_id} onClick={() => selectSearchResult(item)}>
-                <span><strong>{item.item_name}</strong><small>{item.main_category}{item.subcategory ? ` · ${item.subcategory}` : ""}</small></span>
-                <b>{euro.format(Number(item.price_eur) || 0)}</b>
+                <span><strong>{ui(item.item_name)}</strong><small>{ui(item.main_category)}{ui(item.subcategory ? ` · ${item.subcategory}` : "")}</small></span>
+                <b>{ui(euro.format(Number(item.price_eur) || 0))}</b>
               </button>)}
             </div>
-          ) : <p className="menu-search-hint">Annoksia ei löytynyt. Kokeile toista hakusanaa. / No dishes found. Try another search.</p>}
-        </section>
+          ) : <p className="menu-search-hint">{ui("Annoksia ei löytynyt. Kokeile toista hakusanaa. / No dishes found. Try another search.")}</p>)}
+        </ModalDialog>
       </div>}
       {!checkoutOpen && <>
       {/* Floating cart at the top-right. */}
@@ -1003,102 +1040,95 @@ async function confirmOrder() {
         onClick={scrollToCart}
         aria-label={`Ostoskori / Cart: ${cartCount} tuotetta / items`}
       >
-        <span className="floating-cart-label"><strong>Ostoskori ({cartCount})</strong><small lang="en">Cart</small></span>
-        <span>{euro.format(cartTotal)}</span>
+        <span className="floating-cart-label"><strong>{ui(t("Ostoskori", "Cart"))} ({ui(cartCount)})</strong></span>
+        <span>{ui(euro.format(cartTotal))}</span>
       </button>
       {/* Promotional banner. */}
       <section className="promo-banner">
         <div className="promo-main promo-bilingual">
           <div className="promo-info">
-            <span className="promo-eyebrow">DESI DAWAT · OULU</span>
+            <span className="promo-eyebrow">{ui("DESI DAWAT · OULU")}</span>
             <h1 className="promo-bilingual-title">
-              Aitoa intialaista ruokaa
-              <span lang="en">Authentic Indian food</span>
+              {ui(t("Aitoa intialaista ruokaa", "Authentic Indian food"))}
             </h1>
             <p className="promo-subtitle">
-              <span>Tuoretta kasvisruokaa</span>
-              <span lang="en">Fresh vegetarian food</span>
+              <span>{ui(t("Tuoretta kasvisruokaa", "Fresh vegetarian food"))}</span>
             </p>
-            <div className="promo-direct-order-callout" aria-label="Order directly from our website">
-              <span className="promo-direct-order-label">TILAA SUORAAN VERKKOSIVUILTAMME <small lang="en">ORDER DIRECTLY ON OUR WEBSITE</small></span>
-              <span className="promo-direct-order-finnish" lang="fi">Keittiöstämme suoraan kotiovellesi</span>
-              <strong lang="en">From Our Kitchen to Your Doorstep</strong>
+            <div className="promo-direct-order-callout" aria-label={ui("Order directly from our website")}>
+              <span className="promo-direct-order-label">{ui(t("TILAA SUORAAN VERKKOSIVUILTAMME", "ORDER DIRECTLY ON OUR WEBSITE"))}</span>
+              <strong>{ui(t("Keittiöstämme suoraan kotiovellesi", "From Our Kitchen to Your Doorstep"))}</strong>
             </div>
             <div className="promo-services">
               <div className="promo-service">
                 <span className="promo-icon" aria-hidden="true">🚚</span>
                 <span>
-                  <strong>Kotiinkuljetus</strong>
-                  <small lang="en">Home delivery</small>
+                  <strong>{ui(t("Kotiinkuljetus", "Home delivery"))}</strong>
                 </span>
               </div>
               <div className="promo-service">
                 <span className="promo-icon" aria-hidden="true">📍</span>
                 <span>
-                  <strong>Nouto</strong>
-                  <small lang="en">Pickup</small>
-                  <small className="promo-address-line">Pateniementie 59, 90800 Oulu</small>
+                  <strong>{ui(t("Nouto", "Pickup"))}</strong>
+                  <small className="promo-address-line">{ui("Pateniementie 59, 90800 Oulu")}</small>
                 </span>
               </div>
             </div>
             <div className="promo-contact">
-              <a className="promo-phone" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">
-                WhatsApp · Soita / Call: +358 449803211
+              <a className="promo-phone" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">{ui("WhatsApp ·")}{ui(t("Soita", "Call"))}: +358 449803211
               </a>
               <p className="promo-address">
-                ✉ Sähköposti / Email:{" "}
-                <a href="mailto:desidawat.food@gmail.com">desidawat.food@gmail.com</a>
+                ✉ {ui(t("Sähköposti", "Email"))}:{ui(" ")}
+                <a href="mailto:desidawat.food@gmail.com">{ui("desidawat.food@gmail.com")}</a>
               </p>
             </div>
           </div>
         </div>
         <div className="promo-brand">
           <div className="promo-brand-identity">
-            <img src="/images/LOGO.jpeg" alt="Desi Dawat Food and Catering logo" />
+            <img src="/images/LOGO.jpeg" alt={ui("Desi Dawat Food and Catering logo")} />
             <div className="promo-brand-copy">
-              <h2>Desi Dawat</h2>
-              <p>FOOD &amp; CATERING</p>
+              <h2>{ui("Desi Dawat")}</h2>
+              <p>{ui("FOOD & CATERING")}</p>
               <div className="promo-gold-line" />
-              <p className="promo-brand-tagline"><span>Intialainen kasviskeittiö</span><small lang="en">Vegetarian Indian Kitchen</small></p>
+              <p className="promo-brand-tagline"><span>{ui(t("Intialainen kasviskeittiö", "Vegetarian Indian Kitchen"))}</span></p>
             </div>
           </div>
-          <div className="promo-brand-hours opening-hours-card" aria-label="Aukioloajat / Opening hours">
-            <h3><span>Aukioloajat</span><small lang="en">Opening hours</small></h3>
-            {hoursLoading ? (
-              <p>Ladataan aukioloaikoja… / Loading opening hours…</p>
+          <div className="promo-brand-hours opening-hours-card" aria-label={t("Aukioloajat", "Opening hours")}>
+            <h3><span>{ui(t("Aukioloajat", "Opening hours"))}</span></h3>
+            {ui(hoursLoading ? (
+              <p>{ui(t("Ladataan aukioloaikoja…", "Loading opening hours…"))}</p>
             ) : openingHoursRows.length > 0 ? (
               openingHoursRows.map((day) => (
                 <div className="opening-hours-row" key={day.key}>
                   <span>
-                    <strong>{day.day_fi}</strong>
-                    <small lang="en">{day.day_en}</small>
+                    <strong>{ui(t(day.day_fi, day.day_en))}</strong>
                   </span>
                   <div className="opening-hours-sessions">
                     {day.periods.map((period) => (
-                      <div key={`${period.label || day.key}-${period.time}`}>
-                        {period.label && <strong>{period.label}: </strong>}{period.time}
+                      <div key={`${period.label || day.key}-${period.time === "Suljettu / Closed" ? t("Suljettu", "Closed") : period.time}`}>
+                        {period.label && <strong>{ui(period.label)}: </strong>}{ui(period.time === "Suljettu / Closed" ? t("Suljettu", "Closed") : period.time)}
                       </div>
                     ))}
                   </div>
                 </div>
               ))
             ) : (
-              <p>Aukioloajat eivät ole juuri nyt saatavilla. / Opening hours are currently unavailable.</p>
-            )}
+              <p>{ui(t("Aukioloajat eivät ole juuri nyt saatavilla.", "Opening hours are currently unavailable."))}</p>
+            ))}
           </div>
         </div>
       </section>
-<section className="featured-dish-section" data-food-3d-enabled={featured3dEnabled && !systemPrefersReducedMotion ? "true" : "false"} aria-label="Esittelyssä olevat annokset / Featured dishes">
+<section className="featured-dish-section" data-food-3d-enabled={featured3dEnabled && !systemPrefersReducedMotion ? "true" : "false"} aria-label={ui("Esittelyssä olevat annokset / Featured dishes")}>
   <div className="featured-dish-shell">
     <div className="featured-dish-heading">
-      <span className="eyebrow">MAKUJA DESI DAWATILTA / A TASTE OF DESI DAWAT</span>
-      <h2><span>Herkullisia suosikkeja</span><small lang="en">Made to be savoured</small></h2>
+      <span className="eyebrow">{ui(t("MAKUJA DESI DAWATILTA", "A TASTE OF DESI DAWAT"))}</span>
+      <h2><span>{ui(t("Herkullisia suosikkeja", "Made to be savoured"))}</span></h2>
     </div>
-    {featuredSelection.length > 0 && (() => {
+    {ui(featuredSelection.length > 0 && (() => {
       const featured = featuredSelection[featuredIndex % featuredSelection.length];
       const image = resolveImageUrl(featured.image_url) || getDishImage(featured.item_name);
-      const nameLines = getBilingualMenuLines(featured.item_name || "Today's special");
-      const descriptionLines = getBilingualMenuLines(featured.short_information || "A much-loved vegetarian favourite, prepared fresh with aromatic spices.");
+      const nameLines = localizedLines(featured.item_name || "Today's special");
+      const descriptionLines = localizedLines(featured.short_information || "A much-loved vegetarian favourite, prepared fresh with aromatic spices.");
       return (
         <article className="featured-dish-card">
           <div
@@ -1110,48 +1140,48 @@ async function confirmOrder() {
             onPointerUp={handleFood3dPointerUp}
             onPointerCancel={hideFood3d}
           >
-            {image ? <img src={image} alt={featured.item_name} className="featured-dish-image food-image-3d-image" /> : <div className="featured-dish-image-placeholder">Desi Dawat</div>}
-            <span className="featured-dish-index">{String(featuredIndex + 1).padStart(2, "0")} / {String(featuredSelection.length).padStart(2, "0")}</span>
+            {image ? <MenuScreenImage src={image} sizes="(max-width: 760px) 100vw, 600px" alt={featured.item_name} fetchPriority="high" className="featured-dish-image food-image-3d-image" /> : <div className="featured-dish-image-placeholder">{ui("Desi Dawat")}</div>}
+            <span className="featured-dish-index">{ui(String(featuredIndex + 1).padStart(2, "0"))} / {ui(String(featuredSelection.length).padStart(2, "0"))}</span>
           </div>
           <div className="featured-dish-copy">
             <div className="featured-dish-title-block">
-              <span className="featured-dish-kicker">{featured.subcategory || featured.main_category || "VEGETARIAN FAVOURITE"}</span>
-              <h3 className={nameLines.join(" ").length > 48 ? "featured-dish-long-title" : ""}>{nameLines.map((line, index) => <span key={index}>{line}</span>)}</h3>
+              <span className="featured-dish-kicker">{ui(categoryLabel(featured.subcategory || featured.main_category || t("KASVISRUOKASUOSIKKI", "VEGETARIAN FAVOURITE")))}</span>
+              <h3 className={nameLines.join(" ").length > 48 ? "featured-dish-long-title" : ""}>{nameLines.map((line, index) => <span key={index}>{ui(line)}</span>)}</h3>
             </div>
             <div className="featured-dish-detail-block">
-              <div className="featured-dish-description">{descriptionLines.map((line, index) => <p key={index}>{line}</p>)}</div>
-              <div className="featured-dish-meta"><strong>{euro.format(Number(featured.price_eur) || 0)}</strong></div>
-              <button type="button" className="add-to-cart-btn featured-dish-add" onClick={() => addToCart(featured)}><span>Lisää ostoskoriin</span><small lang="en">Add to cart</small></button>
+              <div className="featured-dish-description">{descriptionLines.map((line, index) => <p key={index}>{ui(line)}</p>)}</div>
+              <div className="featured-dish-meta"><strong>{ui(euro.format(Number(featured.price_eur) || 0))}</strong></div>
+              <button type="button" className="add-to-cart-btn featured-dish-add" onClick={() => addToCart(featured)}><span>{ui(t("Lisää ostoskoriin", "Add to cart"))}</span></button>
             </div>
             <div className="featured-dish-controls">
-              <button type="button" aria-label="Edellinen annos / Previous dish" onClick={() => setFeaturedIndex((index) => (index - 1 + featuredSelection.length) % featuredSelection.length)}>←</button>
-              <button type="button" aria-label="Seuraava annos / Next dish" onClick={() => setFeaturedIndex((index) => (index + 1) % featuredSelection.length)}>→</button>
+              <button type="button" aria-label={ui("Edellinen annos / Previous dish")} onClick={() => setFeaturedIndex((index) => (index - 1 + featuredSelection.length) % featuredSelection.length)}>←</button>
+              <button type="button" aria-label={ui("Seuraava annos / Next dish")} onClick={() => setFeaturedIndex((index) => (index + 1) % featuredSelection.length)}>→</button>
             </div>
           </div>
         </article>
       );
-    })()}
+    })())}
   </div>
 </section>
       {/* Menu. */}
       <section className="menu-section" id="menu">
         <div className="section-heading">
           <div>
-            <span className="eyebrow">HUOLELLA VALMISTETTUA / MADE WITH CARE</span>
-            <h2>Ruokalista / Menu</h2>
+            <span className="eyebrow">{ui(t("HUOLELLA VALMISTETTUA", "MADE WITH CARE"))}</span>
+            <h2>{ui(t("Ruokalista", "Menu"))}</h2>
           </div>
           <span className="item-count">
-            {loading ? "Ladataan ruokalistaa / Loading menu" : `${visibleItems.length} annosta / dishes`}
+            {ui(loading ? t("Ladataan ruokalistaa", "Loading menu") : `${visibleItems.length} ${t("annosta", "dishes")}`)}
           </span>
         </div>
         <div className="menu-controls">
           <input
-            aria-label="Hae ruokia / Search menu"
+            aria-label={t("Hae ruokia", "Search menu")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Hae annosta / Search dishes…"
+            placeholder={t("Hae annosta…", "Search dishes…")}
           />
-          <div className="category-list category-tiles" aria-label="Valitse ruokalistan kategoria / Choose a menu category">
+          <div className="category-list category-tiles" aria-label={ui("Valitse ruokalistan kategoria / Choose a menu category")}>
             {categories.map((value) => (
               <button
                 key={value}
@@ -1161,34 +1191,30 @@ async function confirmOrder() {
                 }`}
                 onClick={() => setCategory(value)}
               >
-                <span>{value === "All" ? "All Dishes" : value}</span>
-                <small>{value === "All" ? `${items.length} annosta / dishes` : `${items.filter((item) => item.main_category === value).length} annosta / dishes`}</small>
+                <span>{ui(categoryLabel(value))}</span>
+                <small>{ui(value === "All" ? `${items.length} ${t("annosta", "dishes")}` : `${items.filter((item) => item.main_category === value).length} ${t("annosta", "dishes")}`)}</small>
               </button>
             ))}
           </div>
         </div>
         {loading && (
-          <div className="notice">
-            Ladataan ruokalistaa… / Loading the menu…
-          </div>
+          <div className="notice">{ui("Ladataan ruokalistaa… / Loading the menu…")}</div>
         )}
         {error && (
           <div className="notice error">
-            <strong>Ruokalistan lataus epäonnistui / Could not load the menu.</strong>
+            <strong>{ui("Ruokalistan lataus epäonnistui / Could not load the menu.")}</strong>
             <br />
-            {error}
-            <br />
-            Tarkista palvelinyhteys. / Check the backend server connection.
-          </div>
+            {ui(error)}
+            <br />{ui("Tarkista palvelinyhteys. / Check the backend server connection.")}</div>
         )}
         {!loading && !error && category && visibleItems.length === 0 && (
-          <div className="notice">Hakua vastaavia annoksia ei löytynyt. / No dishes match your search.</div>
+          <div className="notice">{ui(t("Hakua vastaavia annoksia ei löytynyt.", "No dishes match your search."))}</div>
         )}
         <div className="menu-grid" data-food-3d-enabled={featured3dEnabled && !systemPrefersReducedMotion ? "true" : "false"}>
           {visibleItems.map((item) => {
             const imageUrl = resolveImageUrl(item.image_url) || getDishImage(item.item_name);
             const itemAllergenCodes = getMenuAllergenCodes(item, allergenCatalog);
-            const bilingualNameLines = getBilingualMenuLines(item.item_name);
+            const bilingualNameLines = localizedLines(item.item_name);
             return (
               <article className="menu-card" id={`menu-item-${item.item_id}`} key={item.item_id}>
                 {imageUrl ? (
@@ -1201,50 +1227,47 @@ async function confirmOrder() {
                     onPointerUp={handleFood3dPointerUp}
                     onPointerCancel={hideFood3d}
                   >
-                    <img
+                    <MenuScreenImage
                       className="dish-photo food-image-3d-image"
                       src={imageUrl}
                       alt={item.item_name}
                       loading="lazy"
-                      onError={(event) => {
-                        event.currentTarget.style.display = "none";
-                      }}
                     />
-                    {item.display_code && <span className="dish-number-badge" aria-label={`Menu item ${item.display_code}`}>{item.display_code}</span>}
+                    {item.display_code && <span className="dish-number-badge" aria-label={`Menu item ${item.display_code}`}>{ui(item.display_code)}</span>}
                   </div>
                 ) : (
                   <div className="dish-art">
-                    {item.display_code && <span className="dish-number-badge" aria-label={`Menu item ${item.display_code}`}>{item.display_code}</span>}
+                    {item.display_code && <span className="dish-number-badge" aria-label={`Menu item ${item.display_code}`}>{ui(item.display_code)}</span>}
                     <span>✦</span>
                     <b>
-                      {item.item_name
+                      {ui(item.item_name
                         ? item.item_name.slice(0, 1).toUpperCase()
-                        : "D"}
+                        : "D")}
                     </b>
                     <span>✦</span>
                   </div>
                 )}
                 <div className="menu-card-body">
               <div className="card-kicker">
-                    {item.subcategory || item.main_category}
+                    {ui(categoryLabel(item.subcategory || item.main_category))}
                   </div>
                   <div className="dish-title-row">
                     <h3>
                       {bilingualNameLines.map((line, index) => (
                         <span key={index} className="dish-name-line">
-                          {line}
+                          {ui(line)}
                           {index === bilingualNameLines.length - 1 && itemAllergenCodes.length > 0 && (
-                            <span className="dish-allergen-links" aria-label="Allergen details">
+                            <span className="dish-allergen-links" aria-label={ui("Allergen details")}>
                               {itemAllergenCodes.map((code) => (
                                 <button
                                   key={code}
                                   type="button"
                                   className="dish-allergen-code-link"
                                   aria-label={`Show allergen details for ${code}`}
-                                  title="View allergen information"
+                                  title={ui("View allergen information")}
                                   onClick={() => setAllergenDialogCode(code)}
                                 >
-                                  {code}
+                                  {ui(code)}
                                 </button>
                               ))}
                             </span>
@@ -1254,15 +1277,15 @@ async function confirmOrder() {
                     </h3>
                   </div>
                   <div className="menu-card-footer">
-                    <strong className="price">{euro.format(Number(item.price_eur))}</strong>
+                    <strong className="price">{ui(euro.format(Number(item.price_eur)))}</strong>
                     <div className="menu-card-actions">
-                      <button type="button" className="dish-details-button" onClick={() => setDetailsItem(item)}><span>Katso tiedot</span><small lang="en">View details</small></button>
+                      <button type="button" className="dish-details-button" onClick={() => setDetailsItem(item)}><span>{ui(t("Katso tiedot", "View details"))}</span></button>
                       <button
                         type="button"
                         className="add-to-cart-btn"
                         onClick={() => addToCart(item)}
                       >
-                        <span>Lisää koriin</span><small lang="en">Add to cart</small>
+                        <span>{ui(t("Lisää koriin", "Add to cart"))}</span>
                       </button>
                     </div>
                   </div>
@@ -1275,11 +1298,11 @@ async function confirmOrder() {
       </>}
       {allergenDialogCode && (
         <div className="allergen-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAllergenDialog(); }}>
-          <section className="allergen-dialog" role="dialog" aria-modal="true" aria-labelledby="allergen-dialog-title">
-            <button type="button" className="allergen-dialog-close" aria-label="Close allergen information" onClick={closeAllergenDialog}>×</button>
-            <span className="allergen-dialog-eyebrow">DESI DAWAT · FOOD INFORMATION</span>
-            <h2 id="allergen-dialog-title">{allergenDialogCode === "all" ? "Allergen guide / Allergeeniopas" : `Allergen ${allergenDialogCode}`}</h2>
-            <p className="allergen-dialog-intro">Dish codes link to the allergen shown below. / Annoksen koodi avaa sitä vastaavan allergeenin.</p>
+          <ModalDialog onClose={closeAllergenDialog} className="allergen-dialog"   aria-labelledby="allergen-dialog-title">
+            <button type="button" className="allergen-dialog-close" aria-label={ui("Close allergen information")} onClick={closeAllergenDialog}>{ui("×")}</button>
+            <span className="allergen-dialog-eyebrow">{ui("DESI DAWAT · FOOD INFORMATION")}</span>
+            <h2 id="allergen-dialog-title">{ui(allergenDialogCode === "all" ? t("Allergeeniopas", "Allergen guide") : `${t("Allergeeni", "Allergen")} ${allergenDialogCode}`)}</h2>
+            <p className="allergen-dialog-intro">{ui(t("Annoksen koodi avaa sitä vastaavan allergeenin.", "Dish codes link to the allergen shown below."))}</p>
             <div className={`allergen-dialog-list ${allergenDialogCode === "all" ? "is-guide" : "is-detail"}`}>
               {allergenCatalog
                 .filter((allergen) => allergenDialogCode === "all" || allergen.code === allergenDialogCode)
@@ -1287,47 +1310,47 @@ async function confirmOrder() {
                   <article className="allergen-dialog-item" key={allergen.code}>
                     <img src={allergen.symbol_path} alt={`${allergen.code} allergen symbol`} />
                     <div>
-                      <strong>{allergen.code}</strong>
-                      <p><span lang="fi">{allergen.name_fi}</span><span className="allergen-dialog-english" lang="en">{allergen.name_en}</span></p>
+                      <strong>{ui(allergen.code)}</strong>
+                      <p><span>{ui(t(allergen.name_fi, allergen.name_en))}</span></p>
                     </div>
                   </article>
                 ))}
             </div>
-            {!allergenCatalog.length && <p className="allergen-dialog-error">Allergen information is not available right now.</p>}
-            <p className="allergen-dialog-note">Please contact us before ordering if you have a food allergy. / Ilmoitathan ruoka-allergiasta ennen tilaamista.</p>
-          </section>
+            {!allergenCatalog.length && <p className="allergen-dialog-error">{ui("Allergen information is not available right now.")}</p>}
+            <p className="allergen-dialog-note">{ui(t("Ilmoitathan ruoka-allergiasta ennen tilaamista.", "Please contact us before ordering if you have a food allergy."))}</p>
+          </ModalDialog>
         </div>
       )}
       {detailsItem && (
         <div className="dish-details-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailsItem(null); }}>
-          <section className="dish-details-dialog" role="dialog" aria-modal="true" aria-labelledby="dish-details-title">
-            <button type="button" className="dish-details-close" aria-label="Close details" onClick={() => setDetailsItem(null)}>×</button>
-            <span className="dish-details-kicker">{detailsItem.subcategory || detailsItem.main_category}</span>
-            <h2 id="dish-details-title">{getBilingualMenuLines(detailsItem.item_name).map((line, index) => <span key={index}>{line}</span>)}</h2>
-            <div className="dish-details-copy">{getBilingualMenuLines(detailsItem.short_information || "A delicious Indian vegetarian favourite.").map((line, index) => <p key={index}>{line}</p>)}</div>
-            <div className="dish-details-footer"><strong>{euro.format(Number(detailsItem.price_eur))}</strong></div>
-          </section>
+          <ModalDialog onClose={() => setDetailsItem(null)} className="dish-details-dialog"   aria-labelledby="dish-details-title">
+            <button type="button" className="dish-details-close" aria-label={ui("Close details")} onClick={() => setDetailsItem(null)}>{ui("×")}</button>
+            <span className="dish-details-kicker">{ui(detailsItem.subcategory || detailsItem.main_category)}</span>
+            <h2 id="dish-details-title">{localizedLines(detailsItem.item_name).map((line, index) => <span key={index}>{ui(line)}</span>)}</h2>
+            <div className="dish-details-copy">{localizedLines(detailsItem.short_information || "A delicious Indian vegetarian favourite.").map((line, index) => <p key={index}>{ui(line)}</p>)}</div>
+            <div className="dish-details-footer"><strong>{ui(euro.format(Number(detailsItem.price_eur)))}</strong></div>
+          </ModalDialog>
         </div>
       )}
       {/* Keep cart content in the DOM, but hide it on review/payment steps to avoid repeating order details. */}
       <section className="cart-section" id="cart" hidden={checkoutOpen}>
         <div className="section-heading">
           <div>
-            <span className="eyebrow">TILAUKSESI <small lang="en">YOUR ORDER</small></span>
-            <h2>🛒 Ostoskori ({cartCount}) <small lang="en">Shopping cart</small></h2>
+            <span className="eyebrow">{ui(t("TILAUKSESI", "YOUR ORDER"))}</span>
+            <h2>🛒 {ui(t("Ostoskori", "Shopping cart"))} ({ui(cartCount)})</h2>
           </div>
         </div>
         {cart.length === 0 ? (
-          <p>Ostoskorisi on tyhjä. Lisää herkullisia annoksia!<br /><small lang="en">Your cart is empty. Add some delicious dishes!</small></p>
+          <p>{ui(t("Ostoskorisi on tyhjä. Lisää herkullisia annoksia!", "Your cart is empty. Add some delicious dishes!"))}</p>
         ) : (
           <>
             <div className="cart-items">
               {cart.map((item) => (
                 <div className="cart-item" key={item.item_id}>
                   <div className="cart-item-info">
-                    <strong>{getBilingualMenuLines(item.item_name).map((line, index) => <span key={index} style={{ display: "block" }}>{line}{index === 0 && item.display_code && <span className="dish-allergen-codes"> ({item.display_code})</span>}</span>)}</strong>
+                    <strong>{localizedLines(item.item_name).map((line, index) => <span key={index} style={{ display: "block" }}>{ui(line)}{index === 0 && item.display_code && <span className="dish-allergen-codes"> ({ui(item.display_code)})</span>}</span>)}</strong>
                     <span>
-                      {euro.format(Number(item.price_eur))} / kpl <small lang="en">each</small>
+                      {ui(euro.format(Number(item.price_eur)))} / {ui(t("kpl", "each"))}
                     </span>
                   </div>
                   <div className="cart-item-actions">
@@ -1338,7 +1361,7 @@ async function confirmOrder() {
                     >
                       −
                     </button>
-                    <span>{item.quantity}</span>
+                    <span>{ui(item.quantity)}</span>
                     <button
                       type="button"
                       aria-label={`Increase ${item.item_name} quantity`}
@@ -1350,11 +1373,11 @@ async function confirmOrder() {
                       type="button"
                       onClick={() => removeFromCart(item.item_id)}
                     >
-                      Poista <small lang="en">Remove</small>
+                      {ui(t("Poista", "Remove"))}
                     </button>
                   </div>
                   <strong>
-                    {euro.format(Number(item.price_eur) * item.quantity)}
+                    {ui(euro.format(Number(item.price_eur) * item.quantity))}
                   </strong>
                 </div>
               ))}
@@ -1362,11 +1385,11 @@ async function confirmOrder() {
             <div className="cart-checkout-bar">
               <div className="cart-checkout-summary">
                 <div className="cart-total">
-                  <strong>Välisumma <small lang="en">Order subtotal</small></strong>
-                  <strong>{euro.format(cartTotal)}</strong>
+                  <strong>{ui(t("Välisumma", "Order subtotal"))}</strong>
+                  <strong>{ui(euro.format(cartTotal))}</strong>
                 </div>
                 <p className="cart-note">
-                  Toimitusmaksu lisätään tarvittaessa kassalla. <small lang="en">Any delivery charge will be added at checkout.</small>
+                  {ui(t("Toimitusmaksu lisätään tarvittaessa kassalla.", "Any delivery charge will be added at checkout."))}
                 </p>
               </div>
               <button
@@ -1374,12 +1397,12 @@ async function confirmOrder() {
                 className="add-to-cart-btn cart-checkout-button"
                 onClick={openCheckout}
               >
-                Siirry kassalle <small lang="en">Continue to checkout</small>
+                {ui(t("Siirry kassalle", "Continue to checkout"))}
               </button>
             </div>
             {checkoutError && (
               <p className="notice error" role="alert">
-                {checkoutError}
+                {ui(checkoutError)}
               </p>
             )}
 </>
@@ -1388,27 +1411,27 @@ async function confirmOrder() {
       {/* Checkout form. */}
       {checkoutOpen && (
       <section className="cart-section checkout-section" id="checkout">
-          <ol className="checkout-progress" aria-label="Checkout progress">
+          <ol className="checkout-progress" aria-label={ui("Checkout progress")}>
             {[
-              { label: "Details", index: 0 },
-              { label: "Review", index: 1 },
+              { label: t("Tiedot", "Details"), index: 0 },
+              { label: t("Tarkistus", "Review"), index: 1 },
             ].map((step) => {
               const activeStep = isReviewingOrder ? 1 : 0;
               const stepState = step.index === activeStep ? "current" : step.index < activeStep ? "complete" : "";
               return (
                 <li className={stepState} key={step.label} aria-current={step.index === activeStep ? "step" : undefined}>
-                  <span className="checkout-progress-number">{step.index + 1}</span>
-                  <strong>{step.label}</strong>
+                  <span className="checkout-progress-number">{ui(step.index + 1)}</span>
+                  <strong>{ui(step.label)}</strong>
                 </li>
               );
             })}
           </ol>
-          {checkoutError && <p className="notice error" role="alert">{checkoutError}</p>}
+          {checkoutError && <p className="notice error" role="alert">{ui(checkoutError)}</p>}
           {/* Hide the checkout heading on the review step while keeping checkout available. */}
           <div className="section-heading" hidden={isReviewingOrder}>
             <div>
-              <span className="eyebrow">ALMOST THERE</span>
-              <h2>Checkout</h2>
+              <span className="eyebrow">{ui(t("MELKEIN VALMISTA", "ALMOST THERE"))}</span>
+              <h2 ref={checkoutHeadingRef} tabIndex={-1}>{ui(t("Kassa", "Checkout"))}</h2>
             </div>
           </div>
           {!isReviewingOrder && (
@@ -1416,30 +1439,30 @@ async function confirmOrder() {
             <section className="checkout-card" aria-labelledby="checkout-contact-title">
               <header className="checkout-card-heading">
                 <span className="checkout-card-step">01</span>
-                <div><h3 id="checkout-contact-title">Contact details</h3></div>
+                <div><h3 id="checkout-contact-title">{ui(t("Yhteystiedot", "Contact details"))}</h3></div>
               </header>
               <div className="checkout-fields-grid">
                 <div className="checkout-field">
-                  <label htmlFor="customer-name">Name *</label>
+                  <label htmlFor="customer-name">{ui(t("Nimi *", "Name *"))}</label>
                   <input
                     id="customer-name"
                     type="text"
                     autoComplete="name"
                     value={customerName}
                     onChange={(event) => setCustomerName(event.target.value)}
-                    placeholder="Enter your name"
+                    placeholder={t("Kirjoita nimesi", "Enter your name")}
                     required
                   />
                 </div>
                 <div className="checkout-field">
-                  <label htmlFor="customer-phone">Phone number *</label>
+                  <label htmlFor="customer-phone">{ui(t("Puhelinnumero *", "Phone number *"))}</label>
                   <input
                     id="customer-phone"
                     type="tel"
                     autoComplete="tel"
                     value={customerPhone}
                     onChange={(event) => setCustomerPhone(event.target.value)}
-                    placeholder="Enter your phone number"
+                    placeholder={t("Kirjoita puhelinnumerosi", "Enter your phone number")}
                     required
                   />
                 </div>
@@ -1448,11 +1471,11 @@ async function confirmOrder() {
             <section className="checkout-card" aria-labelledby="checkout-options-title">
               <header className="checkout-card-heading">
                 <span className="checkout-card-step">02</span>
-                <div><h3 id="checkout-options-title">Order options</h3></div>
+                <div><h3 id="checkout-options-title">{ui(t("Tilausvaihtoehdot", "Order options"))}</h3></div>
               </header>
               <div className="checkout-choice-grid">
                 <fieldset className="checkout-field checkout-receive-group">
-              <legend>How would you like to receive your order? *</legend>
+              <legend>{ui(t("Miten haluat vastaanottaa tilauksesi? *", "How would you like to receive your order? *"))}</legend>
               <label>
                 <input
                   type="radio"
@@ -1467,9 +1490,7 @@ async function confirmOrder() {
                     setManualDeliveryMinute("00");
                     setManualDeliveryReview(false);
                   }}
-                />
-                Home delivery
-              </label>
+                />{ui(t("Kotiinkuljetus", "Home delivery"))}</label>
               <label>
                 <input
                   type="radio"
@@ -1484,12 +1505,10 @@ async function confirmOrder() {
                     setManualDeliveryMinute("00");
                     setManualDeliveryReview(false);
                   }}
-                />
-                Takeaway / pickup
-              </label>
+                />{ui(t("Nouto", "Takeaway / pickup"))}</label>
                 {orderType === "delivery" && (
                   <div className="checkout-field">
-                    <label htmlFor="delivery-address">Delivery address *</label>
+                    <label htmlFor="delivery-address">{ui(t("Toimitusosoite *", "Delivery address *"))}</label>
                     <textarea
                       id="delivery-address"
                       autoComplete="street-address"
@@ -1498,27 +1517,27 @@ async function confirmOrder() {
                         setDeliveryAddress(event.target.value);
                         setManualDeliveryReview(false);
                       }}
-                      placeholder=""
+                      placeholder={ui("")}
                       rows={3}
                       required
                     />
                     {customerToken && signedInCustomer && (
                       <>
                         <small className="checkout-address-note">
-                          {signedInCustomer.delivery_address
-                            ? "Your saved address is filled in. We'll use the address shown here for this delivery."
-                            : "We'll use this address to deliver your order."}
+                          {ui(signedInCustomer.delivery_address
+                            ? t("Tallennettu osoitteesi on täytetty valmiiksi. Käytämme tässä näkyvää osoitetta tähän toimitukseen.", "Your saved address is filled in. We'll use the address shown here for this delivery.")
+                            : t("Toimitamme tilauksesi tähän osoitteeseen.", "We'll use this address to deliver your order."))}
                         </small>
                         {deliveryAddress.trim() && deliveryAddress.trim() !== String(signedInCustomer.delivery_address || "").trim() && (
                           <>
-                            <small className="checkout-address-note">Use this address for this order only, or save it as your default below.</small>
+                            <small className="checkout-address-note">{ui(t("Käytä osoitetta vain tähän tilaukseen tai tallenna se oletusosoitteeksi alla.", "Use this address for this order only, or save it as your default below."))}</small>
                             <label className="checkout-save-address">
                               <input
                                 type="checkbox"
                                 checked={saveDeliveryAddress}
                                 onChange={(event) => setSaveDeliveryAddress(event.target.checked)}
                               />
-                              <span>Save this as my default delivery address for future orders</span>
+                              <span>{ui(t("Tallenna tämä oletustoimitusosoitteekseni tulevia tilauksia varten", "Save this as my default delivery address for future orders"))}</span>
                             </label>
                           </>
                         )}
@@ -1528,7 +1547,7 @@ async function confirmOrder() {
                 )}
                 </fieldset>
             <fieldset className="checkout-field">
-              <legend>How would you like to pay? *</legend>
+              <legend>{ui(t("Miten haluat maksaa? *", "How would you like to pay? *"))}</legend>
               <label>
                 <input
                   type="radio"
@@ -1536,21 +1555,20 @@ async function confirmOrder() {
                   value="pay_on_delivery"
                   checked={paymentMethod === "pay_on_delivery"}
                   onChange={() => setPaymentMethod("pay_on_delivery")}
-                />
-                Pay on delivery or pickup
-              </label>
-              <div className="checkout-digital-payments" role="group" aria-label="Online payment methods">
-                <p className="checkout-payment-group-title">Pay online securely</p>
+                />{ui(t("Maksa toimituksen tai noudon yhteydessä", "Pay on delivery or pickup"))}</label>
+              <div className="checkout-digital-payments" role="group" aria-label={t("Verkkomaksutavat", "Online payment methods")}>
+                <p className="checkout-payment-group-title">{ui(t("Maksa turvallisesti verkossa", "Pay online securely"))}</p>
                 {[
-                  ["card", "Card", "Visa, Mastercard and other supported cards"],
-                  ["mobilepay", "MobilePay", "Approve payment in the MobilePay app"],
-                  ["klarna", "Klarna", "Available payment options depend on Klarna approval"],
-                  ["sepa_bank_transfer", "SEPA bank transfer", "Stripe sends your transfer details by email"],
+                  ["card", t("Kortti", "Card"), t("Visa, Mastercard ja muut tuetut kortit", "Visa, Mastercard and other supported cards")],
+                  ["mobilepay", "MobilePay", t("Hyväksy maksu MobilePay-sovelluksessa", "Approve payment in the MobilePay app")],
+                  ["klarna", "Klarna", t("Saatavilla olevat maksutavat riippuvat Klarnan hyväksynnästä", "Available payment options depend on Klarna approval")],
+                  ["sepa_bank_transfer", t("SEPA-tilisiirto", "SEPA bank transfer"), t("Stripe lähettää tilisiirron tiedot sähköpostitse", "Stripe sends your transfer details by email")],
                 ].map(([method, title, description]) => (
                   <label className="checkout-payment-option" key={method}>
                     <input
                       type="radio"
                       name="online-payment-method"
+                      disabled={deliveryPaymentRestricted}
                       value={method}
                       checked={paymentMethod === "stripe" && stripePaymentMethod === method}
                       onChange={() => {
@@ -1558,24 +1576,22 @@ async function confirmOrder() {
                         setStripePaymentMethod(method);
                       }}
                     />
-                    <span><strong>{title}</strong><small>{description}</small></span>
+                    <span><strong>{ui(title)}</strong><small>{ui(description)}</small></span>
                   </label>
                 ))}
               </div>
               {paymentMethod === "stripe" && stripePaymentMethod === "sepa_bank_transfer" && (
-                <label className="checkout-bank-transfer-email" htmlFor="customer-email">
-                  Email for transfer instructions *
-                  <input
+                <label className="checkout-bank-transfer-email" htmlFor="customer-email">{ui(t("Sähköposti tilisiirto-ohjeita varten *", "Email for transfer instructions *"))}<input
                     id="customer-email"
                     type="email"
                     autoComplete="email"
                     maxLength={254}
                     value={customerEmail}
                     onChange={(event) => setCustomerEmail(event.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={ui("you@example.com")}
                     required
                   />
-                  <small>Stripe will email you the transfer reference. Your order stays pending until the transfer arrives.</small>
+                  <small>{ui(t("Stripe lähettää maksuviitteen sähköpostitse. Tilauksesi odottaa maksua, kunnes tilisiirto saapuu.", "Stripe will email you the transfer reference. Your order stays pending until the transfer arrives."))}</small>
                 </label>
               )}
             </fieldset>
@@ -1584,11 +1600,11 @@ async function confirmOrder() {
             <section className="checkout-card checkout-card-schedule" aria-labelledby="checkout-schedule-title">
               <header className="checkout-card-heading">
                 <span className="checkout-card-step">03</span>
-                <div><h3 id="checkout-schedule-title">Schedule your order</h3></div>
+                <div><h3 id="checkout-schedule-title">{ui(t("Valitse tilauksen ajankohta", "Schedule your order"))}</h3></div>
               </header>
             <div className="schedule-date-time-row">
             <div className="checkout-field scheduled-order-date-field">
-              <label htmlFor="preferred-order-date">Order date / {"Tilausp\u00e4iv\u00e4"} *</label>
+              <label htmlFor="preferred-order-date">{ui(t("Tilauspäivä", "Order date"))} *</label>
               <div className="scheduled-order-date-control">
                 <span aria-hidden="true" className="scheduled-order-date-icon"></span>
                 <input
@@ -1607,22 +1623,22 @@ async function confirmOrder() {
                   required
                 />
                 <span className="scheduled-order-date-caption">
-                  {preferredDate === todayDateValue ? <>Today / {"T\u00e4n\u00e4\u00e4n"}</> : new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Helsinki" }).format(new Date(`${preferredDate}T12:00:00Z`))}
+                  {ui(preferredDate === todayDateValue ? <>{ui(t("Tänään", "Today"))}</> : !selectedOrderDate ? t("Valitse päivä", "Select a date") : new Intl.DateTimeFormat(language === "fi" ? "fi-FI" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Helsinki" }).format(selectedOrderDate))}
                 </span>
               </div>
-              <small>Choose today or a future date. / {"Valitse t\u00e4m\u00e4 tai tuleva p\u00e4iv\u00e4."}</small>
+              <small>{ui(t("Valitse tämä tai tuleva päivä.", "Choose today or a future date."))}</small>
             </div>
             <div className="preferred-time-row">
               <div className="checkout-field">
                 <label htmlFor="preferred-order-time">
-                  {orderType === "delivery" ? "Preferred delivery time / Toivottu toimitusaika" : "Preferred pickup time / Toivottu noutoaika"} *
+                  {ui(orderType === "delivery" ? t("Toivottu toimitusaika", "Preferred delivery time") : t("Toivottu noutoaika", "Preferred pickup time"))} *
                 </label>
                 {orderType === "delivery" ? (
                   <>
                     <div className="delivery-time-entry">
                       <div className="delivery-manual-time" id="preferred-order-time">
                         <select
-                          aria-label="Delivery hour"
+                          aria-label={t("Toimitustunti", "Delivery hour")}
                           value={manualHourValue}
                           onChange={(event) => {
                             const hour = event.target.value;
@@ -1636,13 +1652,13 @@ async function confirmOrder() {
                           required
                           disabled={!deliveryHours.length}
                         >
-                          {!deliveryHours.length && <option value="">Unavailable</option>}
-                          {deliveryHours.map((hour) => <option key={hour} value={String(hour).padStart(2, "0")}>{String(hour).padStart(2, "0")}</option>)}
+                          {!deliveryHours.length && <option value="">{ui(t("Ei saatavilla", "Unavailable"))}</option>}
+                          {deliveryHours.map((hour) => <option key={hour} value={String(hour).padStart(2, "0")}>{ui(String(hour).padStart(2, "0"))}</option>)}
                         </select>
-                        <span className="delivery-time-unit" aria-hidden="true">HRS</span>
+                        <span className="delivery-time-unit" aria-hidden="true">{ui("HRS")}</span>
                         <span aria-hidden="true">:</span>
                         <select
-                          aria-label="Delivery minute"
+                          aria-label={t("Toimitusminuutti", "Delivery minute")}
                           value={manualDeliveryMinute}
                           disabled={!getMinutesForDeliveryHour(Number(manualHourValue), deliveryTimeRanges).length}
                           onChange={(event) => {
@@ -1653,25 +1669,25 @@ async function confirmOrder() {
                           }}
                           required
                         >
-                          {!getMinutesForDeliveryHour(Number(manualHourValue), deliveryTimeRanges).length && <option value="">Unavailable</option>}
+                          {!getMinutesForDeliveryHour(Number(manualHourValue), deliveryTimeRanges).length && <option value="">{ui(t("Ei saatavilla", "Unavailable"))}</option>}
                           {getMinutesForDeliveryHour(Number(manualHourValue), deliveryTimeRanges).map((minute) => {
                             const formattedMinute = String(minute).padStart(2, "0");
-                            return <option key={formattedMinute} value={formattedMinute}>{formattedMinute}</option>;
+                            return <option key={formattedMinute} value={formattedMinute}>{ui(formattedMinute)}</option>;
                           })}
                         </select>
-                        <span className="delivery-time-unit" aria-hidden="true">MIN</span>
+                        <span className="delivery-time-unit" aria-hidden="true">{ui("MIN")}</span>
                       </div>
                       <button
                         type="button"
                         className="delivery-time-picker-trigger"
-                        aria-label="Choose delivery time using the clock"
+                        aria-label={t("Valitse toimitusaika kellosta", "Choose delivery time using the clock")}
                         aria-haspopup="dialog"
                         aria-expanded={deliveryTimePickerOpen}
                         disabled={!deliveryHours.length}
                         onClick={openDeliveryTimePicker}
                       >
                         <span aria-hidden="true">◷</span>
-                        <span>Clock</span>
+                        <span>{ui(t("Kello", "Clock"))}</span>
                       </button>
                     </div>
                   </>
@@ -1685,47 +1701,46 @@ async function confirmOrder() {
                     }}
                     required
                   >
-                    <option value="">Choose a time / Valitse aika</option>
-                    {preferredTimeSlots.map((time) => <option key={time} value={time}>{time}</option>)}
+                    <option value="">{ui(t("Valitse aika", "Choose a time / Valitse aika"))}</option>
+                    {preferredTimeSlots.map((time) => <option key={time} value={time}>{ui(time)}</option>)}
                   </select>
                 )}
               </div>
             </div>
             </div>
             <aside className="today-hours-card" aria-live="polite">
-              <strong>Opening hours for selected date / {"Valitun p\u00e4iv\u00e4n aukioloajat"}</strong>
-              <span>{hoursLoading ? "Ladataan… / Loading…" : selectedDateOpeningHours ? formatOpeningPeriods(selectedDateOpeningHours || {}) : "Ei saatavilla / Unavailable"}</span>
+              <strong>{ui(t("Valitun päivän aukioloajat", "Opening hours for selected date"))}</strong>
+              <span>{ui(hoursLoading ? "Ladataan… / Loading…" : selectedDateOpeningHours ? formatOpeningPeriods(selectedDateOpeningHours || {}) : t("Ei saatavilla", "Unavailable"))}</span>
             </aside>
-            <aside className="preparation-time-note" aria-label="Fresh preparation notice">
-              <span>Toimitusaika voi vaihdella tilausjonon mukaan. Jos aika muuttuu, ilmoitamme siitä ennen ruoan valmistamista. Jos uusi aika ei sovi, voit peruuttaa tilauksesi ja saada täyden hyvityksen.</span>
-              <span>The delivery time may vary depending on the order queue. If it changes, we’ll let you know before preparing your order. If the new time doesn’t suit you, you may cancel your order for a full refund.</span>
+            <aside className="preparation-time-note" aria-label={ui("Fresh preparation notice")}>
+              <span>{ui(t("Toimitusaika voi vaihdella tilausjonon mukaan. Jos aika muuttuu, ilmoitamme siitä ennen ruoan valmistamista. Jos uusi aika ei sovi, voit peruuttaa tilauksesi ja saada täyden hyvityksen.", "The delivery time may vary depending on the order queue. If it changes, we\u2019ll let you know before preparing your order. If the new time doesn\u2019t suit you, you may cancel your order for a full refund."))}</span>
             </aside>
             </section>
             {deliveryTimePickerOpen && orderType === "delivery" && (
               <div className="delivery-time-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeliveryTimePickerOpen(false); }}>
-                <section className="delivery-time-picker" role="dialog" aria-modal="true" aria-labelledby="delivery-time-picker-title" onKeyDown={(event) => { if (event.key === "Escape") setDeliveryTimePickerOpen(false); }}>
-                  <button type="button" className="delivery-time-picker-close" aria-label="Close time picker" onClick={() => setDeliveryTimePickerOpen(false)}>×</button>
-                  <span className="eyebrow">HOME DELIVERY · {formatOpeningPeriods(selectedDateOpeningHours || {})}</span>
-                  <h2 id="delivery-time-picker-title">Choose a delivery time</h2>
-                  <div className="delivery-time-picker-tabs" aria-label="Time selection steps">
-                    <button type="button" className={deliveryTimePickerStep === "hour" ? "active" : ""} onClick={() => setDeliveryTimePickerStep("hour")}>1 · Hour</button>
-                    <button type="button" className={deliveryTimePickerStep === "minute" ? "active" : ""} disabled={deliveryTimePickerStep === "hour"} onClick={() => setDeliveryTimePickerStep("minute")}>2 · Minute</button>
+                <ModalDialog onClose={() => setDeliveryTimePickerOpen(false)} className="delivery-time-picker"   aria-labelledby="delivery-time-picker-title" >
+                  <button type="button" className="delivery-time-picker-close" aria-label={ui("Close time picker")} onClick={() => setDeliveryTimePickerOpen(false)}>{ui("×")}</button>
+                  <span className="eyebrow">{ui("HOME DELIVERY ·")}{ui(formatOpeningPeriods(selectedDateOpeningHours || {}))}</span>
+                  <h2 id="delivery-time-picker-title">{ui(t("Valitse toimitusaika", "Choose a delivery time"))}</h2>
+                  <div className="delivery-time-picker-tabs" aria-label={ui("Time selection steps")}>
+                    <button type="button" className={deliveryTimePickerStep === "hour" ? "active" : ""} onClick={() => setDeliveryTimePickerStep("hour")}>1 · {ui(t("Tunti", "Hour"))}</button>
+                    <button type="button" className={deliveryTimePickerStep === "minute" ? "active" : ""} disabled={deliveryTimePickerStep === "hour"} onClick={() => setDeliveryTimePickerStep("minute")}>2 · {ui(t("Minuutti", "Minute"))}</button>
                   </div>
                   {deliveryTimePickerStep === "hour" ? (
-                    <div className="delivery-hour-dial" aria-label="Choose delivery hour">
+                    <div className="delivery-hour-dial" aria-label={ui("Choose delivery hour")}>
                       {deliveryHours.map((hour, index) => {
                         const angle = (index / deliveryHours.length) * Math.PI * 2;
                         const minute = getMinutesForDeliveryHour(hour, deliveryTimeRanges)[0] ?? 0;
-                        return <button key={hour} type="button" style={{ left: `calc(50% + ${Math.sin(angle) * 104}px)`, top: `calc(50% - ${Math.cos(angle) * 104}px)` }} className={draftDeliveryHour === hour ? "active" : ""} onClick={() => { setDraftDeliveryHour(hour); setDraftDeliveryMinute(minute); setDeliveryTimePickerStep("minute"); }}>{String(hour).padStart(2, "0")}:00</button>;
+                        return <button key={hour} type="button" style={{ left: `calc(50% + ${Math.sin(angle) * 104}px)`, top: `calc(50% - ${Math.cos(angle) * 104}px)` }} className={draftDeliveryHour === hour ? "active" : ""} onClick={() => { setDraftDeliveryHour(hour); setDraftDeliveryMinute(minute); setDeliveryTimePickerStep("minute"); }}>{ui(String(hour).padStart(2, "0"))}:00</button>;
                       })}
-                      <div className="delivery-time-dial-center"><strong>{String(draftDeliveryHour).padStart(2, "0")}:{String(draftDeliveryMinute).padStart(2, "0")}</strong></div>
+                      <div className="delivery-time-dial-center"><strong>{ui(String(draftDeliveryHour).padStart(2, "0"))}:{ui(String(draftDeliveryMinute).padStart(2, "0"))}</strong></div>
                     </div>
                   ) : (
                     <div
                       ref={minuteDialRef}
                       className={`delivery-minute-dial${getMinutesForDeliveryHour(draftDeliveryHour, deliveryTimeRanges).length === 1 ? " locked" : ""}`}
                       role="slider"
-                      aria-label="Choose delivery minute"
+                      aria-label={ui("Choose delivery minute")}
                       aria-valuemin={getMinutesForDeliveryHour(draftDeliveryHour, deliveryTimeRanges)[0] ?? 0}
                       aria-valuemax={getMinutesForDeliveryHour(draftDeliveryHour, deliveryTimeRanges).at(-1) ?? 0}
                       aria-valuenow={draftDeliveryMinute}
@@ -1739,107 +1754,113 @@ async function confirmOrder() {
                         if (event.key === "ArrowLeft" || event.key === "ArrowDown") { event.preventDefault(); setDraftDeliveryMinute((minute) => availableMinutes[(availableMinutes.indexOf(minute) - 1 + availableMinutes.length) % availableMinutes.length] ?? minute); }
                       }}
                     >
-                      {Array.from({ length: 12 }, (_, index) => {
+                      {ui(Array.from({ length: 12 }, (_, index) => {
                         const angle = index * Math.PI / 6;
-                        return <span key={index} className="delivery-minute-mark" style={{ left: `calc(50% + ${Math.sin(angle) * 104}px)`, top: `calc(50% - ${Math.cos(angle) * 104}px)` }}>{String(index * 5).padStart(2, "0")}</span>;
-                      })}
+                        return <span key={index} className="delivery-minute-mark" style={{ left: `calc(50% + ${Math.sin(angle) * 104}px)`, top: `calc(50% - ${Math.cos(angle) * 104}px)` }}>{ui(String(index * 5).padStart(2, "0"))}</span>;
+                      }))}
                       <span className="delivery-minute-hand" style={{ "--hand-angle": `${draftDeliveryMinute * 6}deg` }} />
-                      <span className="delivery-minute-center"><strong>{String(draftDeliveryHour).padStart(2, "0")}:{String(draftDeliveryMinute).padStart(2, "0")}</strong></span>
+                      <span className="delivery-minute-center"><strong>{ui(String(draftDeliveryHour).padStart(2, "0"))}:{ui(String(draftDeliveryMinute).padStart(2, "0"))}</strong></span>
                     </div>
                   )}
                   <div className="delivery-time-picker-actions">
-                    {deliveryTimePickerStep === "minute" && <button type="button" className="button button-outline" onClick={() => setDeliveryTimePickerStep("hour")}>Change hour</button>}
-                    <button type="button" className="button button-primary" disabled={deliveryTimePickerStep !== "minute"} onClick={applyDeliveryTime}>Use this time</button>
+                    {deliveryTimePickerStep === "minute" && <button type="button" className="button button-outline" onClick={() => setDeliveryTimePickerStep("hour")}>{ui(t("Vaihda tunti", "Change hour"))}</button>}
+                    <button type="button" className="button button-primary" disabled={deliveryTimePickerStep !== "minute"} onClick={applyDeliveryTime}>{ui(t("Käytä tätä aikaa", "Use this time"))}</button>
                   </div>
-                </section>
+                </ModalDialog>
               </div>
             )}
             <section className="checkout-card checkout-card-notes" aria-labelledby="checkout-notes-title">
               <header className="checkout-card-heading">
                 <span className="checkout-card-step">04</span>
-                <div><h3 id="checkout-notes-title">Allergy details (if any)</h3></div>
+                <div><h3 id="checkout-notes-title">{ui(t("Allergiatiedot (jos on)", "Allergy details (if any)"))}</h3></div>
               </header>
               <div className="checkout-field">
                 <textarea
                   id="customer-notes"
                   value={customerNotes}
                   onChange={(event) => setCustomerNotes(event.target.value)}
-                  placeholder="Tell us about any food allergies or dietary needs"
+                  placeholder={t("Kerro ruoka-allergioista tai erityisruokavaliosta", "Tell us about any food allergies or dietary needs")}
                   rows={2}
                 />
               </div>
             </section>
-            {orderPriceSummary}
+            {ui(orderPriceSummary)}
+            <p className="privacy-inline-link"><Link to="/privacy-ordering" target="_blank" rel="noopener noreferrer">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link></p>
             <div className="checkout-form-actions">
   <button type="button" className="add-to-cart-btn" onClick={() => prepareOrderReview()} disabled={deliveryQuoteLoading}>
-    {deliveryQuoteLoading ? "Calculating delivery charge." : "Review Order Details"}
+    {ui(deliveryQuoteLoading ? t("Lasketaan toimitusmaksua…", "Calculating delivery charge.") : t("Tarkista tilauksen tiedot", "Review Order Details"))}
   </button>
-  <button type="button" className="add-to-cart-btn button-secondary" onClick={() => { setCheckoutOpen(false); setCheckoutError(""); }}>
-    Back to Cart
-  </button>
+  <button type="button" className="add-to-cart-btn button-secondary" onClick={() => { setCheckoutOpen(false); setCheckoutError(""); }}>{ui(t("Takaisin ostoskoriin", "Back to Cart"))}</button>
 </div>
           </form>
           )}
           {showDeliveryReviewPrompt && !isReviewingOrder && (
             <div className="delivery-review-overlay" role="presentation">
-              <section className="delivery-review-dialog" role="dialog" aria-modal="true" aria-labelledby="delivery-review-title">
-                <h2 id="delivery-review-title">Address could not be verified</h2>
-                <p className="delivery-review-instructions">
-                  Please check the road distance from <strong>Lidl Store, Pateniemi</strong> to your delivery address in{" "}
+              <ModalDialog onClose={() => setShowDeliveryReviewPrompt(false)} className="delivery-review-dialog"   aria-labelledby="delivery-review-title">
+                <h2 id="delivery-review-title">{t("Toimitusmaksua ei voitu laskea", "Delivery charge couldn't be calculated")}</h2>
+                <p>{t("Tarkista tai muokkaa osoitettasi. Voit myös arvioida toimitusmaksun hinnastostamme.", "Please check or edit your address. You can also view our delivery rates to estimate the charge.")}</p>
+                <p>{t("Voit silti tilata ja maksaa toimitettaessa. Toimitusmaksu lisätään ruokien hintaan ja maksetaan toimituksen yhteydessä.", "You can still place your order using Pay on delivery. The delivery fee will be added to your food total and paid on delivery.")}</p>
+                <p>{t("Kysyttävää toimitusmaksuista?", "Questions about delivery charges?")} <a href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">{t("Ota yhteyttä kotikeittiöömme", "Contact our home kitchen")}</a>.</p>
+                <details><summary>{t("Katso toimitushinnasto", "View delivery rates")}</summary>
+                <p className="delivery-review-instructions">{ui("Please check the road distance from")}<strong>{ui("Lidl Store, Pateniemi")}</strong>{ui("to your delivery address in")}{ui(" ")}
                   <a
                     href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent("Lidl Store, Pateniemi, Oulu, Finland")}&destination=${encodeURIComponent(deliveryAddress)}&travelmode=driving`}
                     target="_blank"
                     rel="noreferrer"
-                  >
-                    Google Maps
-                  </a>{" "}
-                  and check your delivery charge below.
-                </p>
-                <h3>Delivery charge criteria</h3>
+                  >{ui("Google Maps")}</a>{ui(" ")}{ui("and check your delivery charge below.")}</p>
+                <h3>{ui(t("Toimitusmaksun perusteet", "Delivery charge criteria"))}</h3>
                 <ul>
-                  <li>Food orders over €75: free delivery within 15 km.</li>
-                  <li>Otherwise, up to 3 km: €2 for food orders under €15; free for €15 or more.</li>
-                  <li>Over 3 km and up to 7 km: €3.50.</li>
-                  <li>Over 7 km and up to 15 km: €6.</li>
-                  <li>Over 15 km: outside the standard delivery area; contact the restaurant to confirm availability.</li>
+                  <li>{ui("Food orders over €75: free delivery within 15 km.")}</li>
+                  <li>{ui("Otherwise, up to 3 km: €2 for food orders under €15; free for €15 or more.")}</li>
+                  <li>{ui("Over 3 km and up to 7 km: €3.50.")}</li>
+                  <li>{ui("Over 7 km and up to 15 km: €6.")}</li>
+                  <li>{ui("Over 15 km: outside the standard delivery area; contact the restaurant to confirm availability.")}</li>
                 </ul>
+                </details>
                 <div className="delivery-review-actions">
-                  <button type="button" className="add-to-cart-btn" onClick={() => setShowDeliveryReviewPrompt(false)}>Edit address</button>
+                  <button type="button" className="add-to-cart-btn" onClick={() => {setShowDeliveryReviewPrompt(false);setManualDeliveryReview(false);requestAnimationFrame(()=>document.getElementById("delivery-address")?.focus());}}>{ui(t("Muokkaa osoitetta", "Edit address"))}</button>
                   <button type="button" className="add-to-cart-btn" onClick={() => {
+                    if (!isPreferredTimeValid(checkoutPreferredTime)) {
+                      setShowDeliveryReviewPrompt(false);
+                      setCheckoutError("Please select an available preferred delivery or pickup time.");
+                      return;
+                    }
+                    setReviewedTime(checkoutPreferredTime);
                     setManualDeliveryReview(true);
+                    setPaymentMethod("pay_on_delivery");
                     setShowDeliveryReviewPrompt(false);
                     setCheckoutError("");
                     setIsReviewingOrder(true);
-                  }}>Continue with unverified address</button>
+                  }}>{t("Jatka ja maksa toimitettaessa", "Continue with Pay on delivery")}</button>
                 </div>
-              </section>
+              </ModalDialog>
             </div>
           )}
 {isReviewingOrder && (
   <div className="checkout-review">
-    <h3>Review Your Order</h3>
+    <h3 ref={reviewHeadingRef} tabIndex={-1}>{ui(t("Tarkista tilauksesi", "Review Your Order"))}</h3>
     <section className="checkout-review-details" aria-labelledby="checkout-review-details-title">
-      <h4 id="checkout-review-details-title">Order information</h4>
+      <h4 id="checkout-review-details-title">{ui(t("Tilauksen tiedot", "Order information"))}</h4>
       <dl className="checkout-review-details-grid">
-        <div><dt>Customer</dt><dd>{customerName}</dd></div>
-        <div><dt>Phone</dt><dd>{customerPhone}</dd></div>
-        <div><dt>Order type</dt><dd>{orderType === "delivery" ? "Home delivery" : "Takeaway / pickup"}</dd></div>
-        <div><dt>Payment</dt><dd>{paymentMethod === "stripe" ? `Online · ${{ card: "Card", mobilepay: "MobilePay", klarna: "Klarna", sepa_bank_transfer: "SEPA bank transfer" }[stripePaymentMethod]}` : "Pay on delivery or pickup"}</dd></div>
-        {orderType === "delivery" && <div className="checkout-review-address"><dt>Delivery address</dt><dd>{deliveryAddress}</dd></div>}
+        <div><dt>{ui(t("Asiakas", "Customer"))}</dt><dd>{ui(customerName)}</dd></div>
+        <div><dt>{ui(t("Puhelin", "Phone"))}</dt><dd>{ui(customerPhone)}</dd></div>
+        <div><dt>{ui(t("Tilaustapa", "Order type"))}</dt><dd>{ui(orderType === "delivery" ? t("Kotiinkuljetus", "Home delivery") : t("Nouto", "Takeaway / pickup"))}</dd></div>
+        <div><dt>{ui(t("Maksutapa", "Payment"))}</dt><dd>{ui(paymentMethod === "stripe" ? `Online · ${{ card: t("Kortti", "Card"), mobilepay: "MobilePay", klarna: "Klarna", sepa_bank_transfer: t("SEPA-tilisiirto", "SEPA bank transfer") }[stripePaymentMethod]}` : t("Maksa toimituksen tai noudon yhteydessä", "Pay on delivery or pickup"))}</dd></div>
+        {orderType === "delivery" && <div className="checkout-review-address"><dt>{ui(t("Toimitusosoite", "Delivery address"))}</dt><dd>{ui(deliveryAddress)}</dd></div>}
         <div>
-          <dt>{orderType === "delivery" ? "Delivery date and time" : "Pickup date and time"}</dt>
-          <dd>{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Helsinki" }).format(new Date(`${preferredDate}T12:00:00Z`))} · {checkoutPreferredTime}</dd>
+          <dt>{ui(orderType === "delivery" ? t("Toimituspäivä ja -aika", "Delivery date and time") : t("Noutopäivä ja -aika", "Pickup date and time"))}</dt>
+          <dd>{ui(!selectedOrderDate ? t("Valitse päivä", "Select a date") : new Intl.DateTimeFormat(language === "fi" ? "fi-FI" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Helsinki" }).format(selectedOrderDate))} · {ui(checkoutPreferredTime)}</dd>
         </div>
       </dl>
     </section>
     <section className="checkout-review-items" aria-labelledby="checkout-review-items-title">
       <div className="checkout-review-items-heading">
-        <h4 id="checkout-review-items-title">Items in your order</h4>
-        <span>{cart.reduce((count, item) => count + Number(item.quantity || 0), 0)} items</span>
+        <h4 id="checkout-review-items-title">{ui(t("Tilauksesi tuotteet", "Items in your order"))}</h4>
+        <span>{ui(cart.reduce((count, item) => count + Number(item.quantity || 0), 0))} {ui(t("tuotetta", "items"))}</span>
       </div>
       <div className="checkout-review-items-list">
         {cart.map((item) => {
-          const itemLines = getBilingualMenuLines(item.item_name);
+          const itemLines = localizedLines(item.item_name);
           const quantity = Number(item.quantity) || 0;
           const unitPrice = Number(item.price_eur) || 0;
           return (
@@ -1847,39 +1868,37 @@ async function confirmOrder() {
               <div className="checkout-review-item-name">
                 {itemLines.map((line, index) => (
                   <span className={index === 0 ? "checkout-review-item-primary" : "checkout-review-item-secondary"} key={`${item.item_id}-${index}`}>
-                    {line}{index === 0 && item.display_code ? ` (${item.display_code})` : ""}
+                    {ui(line)}{ui(index === 0 && item.display_code ? ` (${item.display_code})` : "")}
                   </span>
                 ))}
               </div>
               <div className="checkout-review-item-meta">
-                <span className="checkout-review-item-quantity">Qty {quantity}</span>
-                <span>{euro.format(unitPrice)} each</span>
+                <span className="checkout-review-item-quantity">{ui(t("Määrä", "Qty"))} {ui(quantity)}</span>
+                <span>{ui(euro.format(unitPrice))} / {ui(t("kpl", "each"))}</span>
               </div>
-              <strong className="checkout-review-item-total">{euro.format(unitPrice * quantity)}</strong>
+              <strong className="checkout-review-item-total">{ui(euro.format(unitPrice * quantity))}</strong>
             </article>
           );
         })}
       </div>
     </section>
     {customerToken && (checkoutOffer?.surpriseRewards?.length > 0 || checkoutOffer?.birthdayPercent > 0 || checkoutOffer?.signupPercent > 0) && (
-      <label className="checkout-surprise-reward">
-        Choose an offer for this order
-        <select value={selectedSurpriseRewardId} onChange={(event) => {
+      <label className="checkout-surprise-reward">{ui(t("Valitse tarjous tälle tilaukselle", "Choose an offer for this order"))}<select value={selectedSurpriseRewardId} onChange={(event) => {
           setSelectedSurpriseRewardId(event.target.value);
           saveSelectedCustomerRewardId(checkoutOffer?.customerId, event.target.value);
         }}>
-          <option value="none">No offer</option>
-          {checkoutOffer.birthdayPercent > 0 && <option value="birthday">Birthday-week offer · {checkoutOffer.birthdayPercent}% off food</option>}
-          {checkoutOffer.signupPercent > 0 && <option value="signup">Sign-up offer · {checkoutOffer.signupPercent}% off food</option>}
+          <option value="none">{ui(t("Ei tarjousta", "No offer"))}</option>
+          {checkoutOffer.birthdayPercent > 0 && <option value="birthday">{ui("Birthday-week offer ·")}{ui(checkoutOffer.birthdayPercent)}{ui("% off food")}</option>}
+          {checkoutOffer.signupPercent > 0 && <option value="signup">{ui("Sign-up offer ·")}{ui(checkoutOffer.signupPercent)}{ui("% off food")}</option>}
           {checkoutOffer.surpriseRewards.map((reward) => (
             <option key={reward.reward_id} value={reward.reward_id}>
-              {reward.reward_type === "percent" ? `${Number(reward.reward_value)}% off food` : `Free ${reward.addon_item_name || "add-on dish"}`} · expires {new Date(reward.expires_at).toLocaleDateString("en-GB")}
+              {ui(reward.reward_type === "percent" ? `${Number(reward.reward_value)}% off food` : `Free ${reward.addon_item_name || "add-on dish"}`)}{ui("· expires")}{ui(new Date(reward.expires_at).toLocaleDateString("en-GB"))}
             </option>
           ))}
         </select>
       </label>
     )}
-    {orderPriceSummary}
+    {ui(orderPriceSummary)}
     <div className="checkout-actions">
       <button
         type="button"
@@ -1887,7 +1906,7 @@ async function confirmOrder() {
         onClick={confirmOrder}
         disabled={isSubmittingOrder || Boolean(customerToken && !reviewedOffer)}
       >
-        Continue to confirm your order / Jatka tilauksen vahvistamiseen
+        {ui(t("Jatka tilauksen vahvistamiseen", "Continue to confirm your order"))}
       </button>
       <button
         type="button"
@@ -1896,9 +1915,7 @@ async function confirmOrder() {
           setIsReviewingOrder(false);
           setCheckoutError("");
         }}
-      >
-        Back to Checkout
-      </button>
+      >{ui(t("Takaisin kassalle", "Back to Checkout"))}</button>
     </div>
   </div>
 )}

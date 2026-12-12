@@ -44,6 +44,7 @@ FROM (
     SELECT 'customer_orders', 'stripe_card_last4' UNION ALL
     SELECT 'customer_orders', 'delivery_address' UNION ALL
     SELECT 'customer_orders', 'preferred_date' UNION ALL
+    SELECT 'customer_orders', 'surprise_reward_processed_at' UNION ALL
     SELECT 'customer_orders', 'preferred_time' UNION ALL
     SELECT 'customer_orders', 'customer_notes' UNION ALL
     SELECT 'customer_orders', 'delivery_charge' UNION ALL
@@ -136,7 +137,15 @@ FROM (
     SELECT 'customer_surprise_rewards', 'addon_item_id' UNION ALL
     SELECT 'customer_surprise_rewards', 'redemption_order_id' UNION ALL
     SELECT 'customer_surprise_rewards', 'expires_at' UNION ALL
-    SELECT 'customer_surprise_rewards', 'redeemed_at'
+    SELECT 'customer_surprise_rewards', 'redeemed_at' UNION ALL
+    SELECT 'stripe_offer_reservations', 'order_id' UNION ALL
+    SELECT 'stripe_offer_reservations', 'customer_id' UNION ALL
+    SELECT 'stripe_offer_reservations', 'offer_type' UNION ALL
+    SELECT 'stripe_offer_reservations', 'birthday_offer_year' UNION ALL
+    SELECT 'stripe_offer_reservations', 'previous_birthday_offer_year' UNION ALL
+    SELECT 'stripe_offer_reservations', 'reward_id' UNION ALL
+    SELECT 'stripe_offer_reservations', 'reserved_at' UNION ALL
+    SELECT 'stripe_offer_reservations', 'released_at'
 ) AS required
 LEFT JOIN information_schema.columns AS actual
   ON actual.table_schema = DATABASE()

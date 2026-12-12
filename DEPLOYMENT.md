@@ -107,3 +107,93 @@ On 2026-11-21, the frontend tests passed (7), backend tests passed (28), and the
 On 2026-12-02, the expanded read-only preflight against the configured local development database (`desi_dawat_menu`) found 127 required columns, six indexes, and two Stripe lifecycle tables; all checks passed. The preflight includes Stripe refund/idempotency fields introduced by migration 025 and the unique menu-code index introduced by migration 010. At the start of this check, no database dump was present in the repository's `database` or `tmp` folders. Hostinger's database is not connected, so the local schema result does not establish production readiness.
 
 On 2026-12-02, a compressed local SQL backup was created at `database/backups/desi_dawat_menu_20261202T155806Z.sql.gz`. A scratch local restore reproduced all 17 tables and 332 rows with matching content hashes, then the temporary restore database was removed. Its SHA-256 and per-table counts are recorded in the matching `.manifest.json`. The backup is Git-ignored; it has not been copied to independent/off-site storage, and the media directories are not included in this database dump.
+
+
+### Reward completion migration (028)
+
+Apply `028_defer_surprise_rewards_until_completion.sql` before deploying the reward-completion code. It adds the order processing marker and marks historical completed orders and orders with an existing reward as processed, preventing duplicate historical grants. It does not delete rewards or reset the shared cycle. New rewards are issued once when a registered customer's qualifying order is marked completed; Stripe orders must also be paid. Existing unredeemed rewards from incomplete or unpaid qualifying orders are unavailable until those conditions are met. Already redeemed reward history is retained.
+
+
+### Stripe offer restoration migration (029)
+
+Apply `029_track_stripe_offer_reservations.sql` before deploying this change. New Stripe checkouts record the exact signup, birthday, or surprise offer they reserve. A signed failure/expiry webhook releases that offer atomically with order cancellation. Expired-session verification and admin payment refresh use the same release path if an expiry webhook was missed. Paid orders never release offers, and duplicate events cannot release an offer twice. Surprise coupon validity is extended by the time spent reserved. Closing or leaving Stripe does not immediately release an offer while its session can still be paid; release follows confirmed failure or expiry. Offline payments retain their existing behaviour. Historical signup/birthday use is not guessed or reset because older orders do not reliably identify the offer that was used. This change does not implement a refund-based offer restoration policy.
+
+
+### Persistent uploads and private documents (issue 16)
+
+Local development now uses the Git-ignored `runtime-data/uploads` and `runtime-data/documents` directories, outside the backend app folder. All 64 uploaded media files and two private documents were copied through a SHA-256 verified snapshot and restored with matching hashes. Originals remain in `backend/uploads` and `backend/private-documents`. The verified private snapshot is `storage-backups/media-2026-12-09T20-03-37-422Z/`; local `.env` now points at the restored absolute laptop paths. `runtime-data/` and `storage-backups/` are excluded from Git. These laptop paths must never be copied into Hostinger settings, and same-drive copies do not replace independent/off-site backups.
+
+For Hostinger, obtain the account-specific durable paths from the hosting configuration/support. Set backend `UPLOAD_DIR` and `DOCUMENT_STORAGE_DIR` to separate absolute directories outside the deployment release. Private documents and ALL backup snapshots must also be outside every public web/document root. If the release root contains more than the backend folder, set `APP_RELEASE_DIR` to that entire release root. Startup rejects release-local production storage and overlapping public/private directories; it checks directory access, but cannot prove a hosting provider retains data across redeployments.
+
+From the backend folder, file-storage commands are:
+
+- `npm run storage:check` validates configured storage paths and access.
+- `npm run storage:backup -- <empty-private-snapshot-directory>` copies both directories and verifies file sizes/SHA-256 hashes. Pause uploads and document edits while taking a snapshot.
+- `npm run storage:verify -- <snapshot-directory>` checks the manifest, missing/extra files and corruption.
+- `npm run storage:restore -- <snapshot-directory> <empty-private-restore-directory>` restores and verifies files into `uploads/` and `documents/` subfolders. Existing nonempty destinations are refused. Point storage variables to these restored subfolders only after review; no database paths need changing when filenames are preserved.
+
+A file snapshot does not contain MySQL data. Back up the database separately with `npm run db:backup-local` locally, or a reviewed host database backup procedure on the server. Keep database and file snapshots together by date and retain an encrypted independent copy; these tools do not upload, encrypt or schedule backups.
+
+Before commercial launch on Hostinger: transfer the files, set the server-specific paths, run `storage:check`, verify existing menu images and admin-only document downloads, then confirm a test upload and private document survive an actual redeployment. Restore a backup into a separate private location and compare hashes. This server persistence/redeployment test has not been performed by the local change, and no Hostinger configuration has been changed.
+
+
+### Backend receipt assets (issue 6)
+
+Receipt HTML and PDFs use the versioned images in `backend/assets/receipts/` (`LOGO.jpeg` and `Mobile_Pay_QR.jpeg`). Include this folder in the backend deployment. These paths resolve from the server module, independent of the working directory or a frontend deployment. When changing the receipt logo or payment QR, update the corresponding backend asset as well as any frontend copy. User-uploaded media and private documents continue to use their separate runtime storage directories.
+
+### Hostinger storage inspection — 2026-12-09
+
+Read-only hPanel inspection confirmed the backend app `outgoing-darkseagreen-badger-23.hostingersite.com` already has:
+
+- `UPLOAD_DIR=/home/u900368136/domains/outgoing-darkseagreen-badger-23.hostingersite.com/persistent/uploads`
+- `DOCUMENT_STORAGE_DIR=/home/u900368136/domains/outgoing-darkseagreen-badger-23.hostingersite.com/persistent/documents`
+
+File Manager shows `persistent`, `hbuilds`, and `public_html` as sibling directories. Both configured storage directories exist; uploads contain PNG media, while documents is empty. This confirms the configured separation from the visible deployment/public directories, but does not establish write access, current runtime path resolution, backups, complete media transfer, or survival across redeployments. No environment values, server files, or deployments were changed during this inspection. The deployed backend dashboard reports commit `3b33145a` and a last deployment of 2026-12-03; local storage validation changes have not been deployed by this work.
+
+A controlled persistence test with harmless test files and a redeployment of the existing deployed revision remains pending owner authorization. Do not upload the two local private business documents as test data. After deployment authorization, verify file hashes before/after, verify unauthorized document access is denied, and perform a restore test into a separate private location before marking issue 16 complete.
+
+### Backend-loaded confirmations (issue 10)
+
+New orders include an order-scoped signed confirmation capability, valid for 30 days. The browser keeps it in the confirmation URL fragment and sends it to the API in the Authorization header. Stripe success URLs include the same fragment. The confirmation endpoint returns database-backed order details only after checking a valid capability or a registered customer's ownership. Responses are private/no-store and exclude admin remarks, login details, and Stripe session secrets. Guests must retain their private link; possession grants access to that one order. Registered customers can reopen confirmation from My Orders after signing in.
+
+Browser session data is no longer the source of order details. Previously issued guest links without a confirmation capability cannot be upgraded by order number alone; those customers must contact the kitchen. Existing registered customers can use My Orders. No migration or database changes are needed for this feature. Deploy backend and frontend together when publication is authorized; the new frontend requires the new confirmation endpoint. This work has not deployed either app.
+
+### Responsive menu image previews (issue 23)
+
+The menu now requests 480/960/1440-pixel WebP screen previews from `/api/screen-images/:filename?width=...`. Only local public upload image filenames and these three widths are accepted. Sharp limits source pixels, avoids upscaling, processes at most two conversions concurrently and caches derivatives in `UPLOAD_DIR/.screen-cache`. Originals, database image URLs, QR codes, logos, and print/download functions are unchanged. Menu images fall back to their original URL if preview generation fails; bundled food WebP files and external image URLs keep their existing handling. Existing menu-card lazy loading is retained.
+
+Deploy backend and frontend together when authorized, and install the backend lockfile dependencies (including Sharp). The cache needs writable persistent upload storage but can be regenerated. Local measurement of all 23 currently visible menu images: original aggregate 52.55 MB; 480-pixel preview aggregate 0.70 MB. These figures compare all images, not the initial page payload. New uploaded menu images use the same preview generation automatically. No Hostinger changes were made.
+
+
+### Order history performance (migration 031)
+Deploy the updated frontend and backend together. Apply `031_order_reporting_indexes.sql` through the migration runner after a verified database backup. Admin history requests now use 25-order pages and server-side date filters; sales totals and charts cover the entire selected period. Live orders are fetched separately from history pages. Receipt numbering retains its existing behaviour (the separate permanent-numbering audit issue remains open). Full report printing fetches the complete selected history on demand. No Hostinger changes were made as part of this local update.
+
+
+### Duplicate protection for every checkout payment method
+Deploy the updated frontend API client, `frontend/src/utils/orderAttempts.js`, and backend together. All current website checkout submissions now send an Idempotency-Key. The existing `stripe_checkout_idempotency` table from migration 025 is reused for every payment method; no new migration is required. Identical retries return the stored response, while reuse for a different payload is rejected. Successful responses clear the browser attempt so an intentional new order is possible. Pending retries survive reload when session storage is available; in-memory retry keys are retained when storage is blocked. Legacy non-Stripe API callers without the header remain compatible and do not receive retry deduplication. No commit, push or live deployment was performed.
+
+
+## Optional Google reminder emails and customer password recovery
+
+The implementation is separate in `backend/src/reminders/`; setup instructions are in `backend/src/reminders/README.md`. Customer recovery screens are in `frontend/src/pages/PasswordRecoveryPage.jsx`; Google code is in `scripts/google-apps-script/Reminders.gs`.
+
+Apply migration `032_email_reminders_password_recovery.sql` through the guarded migration workflow before enabling these features on a hosted database. Keep the four metadata tables persistent, especially `customer_session_security`, which invalidates login sessions after password changes. Back up first. The local migration was applied after a verified local backup; this does not migrate Hostinger.
+
+Backend-only configuration: `GOOGLE_REMINDERS_WEB_APP_URL`, `REMINDERS_SHARED_SECRET`, `PASSWORD_RESET_ORIGIN`, optionally `EXPIRY_REMINDER_DAYS`. Use the real HTTPS frontend origin in production and the matching origin in Google Script properties. Google daily polling needs the public HTTPS backend URL; it cannot reach localhost. No Google deployment, credentials setup, Git commit or hosted changes are performed by adding these files. Password recovery returns a clear unavailable message until configured; existing login and guest checkout continue normally.
+
+
+### Paid online receipt corrections (migration 033)
+Apply `033_paid_receipt_corrections.sql` through the migration runner before using protected corrections. It adds an immutable audit table; no original orders or payments are rewritten. Admin > Reports > Order History > Edit receipt exposes reason/password fields for online orders and linked correction PDFs/history. Item or amount changes require the current admin password again. Contact-only correction copies require a reason. Corrections record the net original payment/refunds at that instant and show additional payment or refund due; they do not collect/refund money or change sales reports. Arrange settlement separately and retain its evidence. Latest correction supersedes prior correction copies. Active unpaid Stripe checkouts cannot be edited; direct discount/delivery-fee updates and deletion of Stripe records are blocked. Offline receipts retain normal editing. Neither the password nor payment credentials are stored in the audit.
+
+
+### Permanent order numbers and cancellation
+Order/receipt numbers now use the existing AUTO_INCREMENT order_id everywhere, including PDFs, confirmation links, history, dashboard polling and rewards references. Gaps from old test deletions are expected; do not reset AUTO_INCREMENT or reuse IDs in production. Existing local test receipts may have different displayed numbers from the former row-count numbering; their order IDs and data are unchanged. Wrong orders are cancelled via the existing status endpoint, retained in history with their items, and excluded from the active kitchen queue. Legacy DELETE requests are rejected. Cancellation never automatically refunds money. No schema migration or order-data rewrite is needed for this change.
+
+
+### Scheduled kitchen queue
+The live kitchen queue uses preferred_date in Finland calendar time rather than creation date. It includes today's work (including today's completed column) and earlier unfinished orders; it excludes future orders, older completed orders and cancellations. Legacy rows without preferred_date fall back to their Finland creation day. Initial dashboard and lightweight polling share the same predicate. Cards show scheduled date/time and an earlier-day unfinished warning. History and sales date filters still refer to creation date. This fix does not rewrite orders or require a schema migration.
+
+
+### Privacy & Ordering publication and remaining operational checks
+`/privacy-ordering` contains selected-language English/Finnish information. It is linked from the footer, customer registration, checkout and WhatsApp form. The expandable privacy details cover controller identity, purposes/grounds, accounting retention, providers/transfers and rights, with primary-authority links.
+This publication does not certify GDPR compliance. Before commercial launch, the owner must review actual Hostinger/Google/Stripe/Cloudflare/HeiGIT data-processing arrangements, any overseas-transfer safeguards and provider log/backup retention. Consumer Gmail/Apps Script must be assessed for appropriate business data-processing terms. The site currently saves allergy notes with orders without a separate recorded explicit-consent control; assess the Article 9 basis and implement consent/minimisation/removal before collecting health data. Establish a manual or automated schedule for unnecessary notes, inactive accounts, security records and backup deletion; do not assume the website already auto-purges these. Accounting evidence is retained at least six years from the end of the calendar year in which the financial period ended; keep only legally necessary personal details in those records. Handle access/correction/erasure/objection/restriction/portability and consent-withdrawal requests through the published email, verify identity proportionately and normally respond within one month. Confirm that owner identity/contact and the cancellation practice match operations. No customer data has been purged or retention automation enabled by adding this page.

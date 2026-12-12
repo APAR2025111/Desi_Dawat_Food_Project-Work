@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
+import { useLanguage } from "../Language.jsx";
+
 let turnstileScriptPromise;
 
 function loadTurnstile() {
@@ -22,6 +24,7 @@ function loadTurnstile() {
 }
 
 export default function TurnstileWidget({ siteKey, onToken }) {
+  const { language, t } = useLanguage();
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
   const [message, setMessage] = useState("Loading security check…");
@@ -33,6 +36,7 @@ export default function TurnstileWidget({ siteKey, onToken }) {
         if (!active || !containerRef.current) return;
         widgetIdRef.current = turnstile.render(containerRef.current, {
           sitekey: siteKey,
+          language,
           action: "customer_login",
           callback: (token) => {
             if (!active) return;
@@ -61,12 +65,12 @@ export default function TurnstileWidget({ siteKey, onToken }) {
         widgetIdRef.current = null;
       }
     };
-  }, [onToken, siteKey]);
+  }, [onToken, siteKey, language]);
 
   return (
     <div className="turnstile-field" aria-live="polite">
       <div ref={containerRef} />
-      {message && <p className="hint" role="status">{message}</p>}
+      {message && <p className="hint" role="status">{t(({"Loading security check.": "Ladataan turvatarkistusta…", "Security check expired. Please complete it again.": "Turvatarkistus vanheni. Suorita se uudelleen.", "Security check could not load. Please refresh and try again.": "Turvatarkistusta ei voitu ladata. Päivitä sivu ja yritä uudelleen.", "Could not load the login security check.": "Kirjautumisen turvatarkistusta ei voitu ladata."})[message] || message, message)}</p>}
     </div>
   );
 }

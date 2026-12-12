@@ -114,3 +114,100 @@ test("legacy uploaded dish images resolve through the configured API host", asyn
   const dishImage = page.locator(".dish-photo");
   await expect(dishImage).toHaveAttribute("src", "http://127.0.0.1:3001/uploads/menu-item.webp");
 });
+
+
+test("clearing checkout date keeps the form usable", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem("desidawat-language", "en"));
+  await mockCustomerApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Add to cart/i }).first().click();
+  await page.getByRole("button", { name: /Continue to checkout/i }).click();
+  const date = page.locator('input[type="date"]');
+  const originalDate = await date.inputValue();
+  await date.fill("");
+  await expect(page.locator(".scheduled-order-date-caption")).toHaveText("Select a date");
+  await expect(date).toBeVisible();
+  expect(await date.evaluate(input => input.validity.valueMissing)).toBe(true);
+  await date.fill(originalDate);
+  await expect(page.locator(".scheduled-order-date-caption")).not.toHaveText("Select a date");
+  expect(errors).toEqual([]);
+});
+
+
+test("review keeps its time and expired times require reselection", async ({ page }) => {
+  await page.clock.install({time:new Date("2026-12-12T16:59:00Z")});
+  await page.addInitScript(() => localStorage.setItem("desidawat-language", "en"));
+  await mockCustomerApi(page);
+  await page.route("**/api/opening-hours", route => route.fulfill({json:[{day_key:"sat",morning_closed:1,evening_open:"16:00",evening_close:"21:00",evening_closed:0}]}));
+  await page.route("**/api/delivery-quote**",route=>route.fulfill({json:{delivery_charge:2,distance_km:1}}));
+  await page.goto("/");
+  await page.getByRole("button", {name:/Add to cart/i}).first().click();
+  await page.getByRole("button", {name:/Continue to checkout/i}).click();
+  await page.locator("#customer-name").fill("Test Customer");
+  await page.locator("#customer-phone").fill("+358401234567");
+  await page.locator("#delivery-address").fill("Pateniementie 59 Oulu");
+  await page.getByRole("button",{name:/Review Order Details/i}).click();
+  const review=page.locator(".checkout-review");
+  await expect(review).toBeVisible();
+  const schedule=review.locator(".checkout-review-details-grid > div").last();
+  const original=await schedule.textContent();
+  await page.clock.fastForward(120000);
+  await expect(schedule).toHaveText(original);
+  let submitted=false;
+  page.on("request",request=>{if(request.url().endsWith("/api/orders"))submitted=true;});
+  await page.getByRole("button",{name:/Continue to confirm your order/i}).click();
+  await expect(review).not.toBeVisible();
+  await expect(page.locator("#checkout").getByText("Your selected time is no longer available. Please choose a new time and review your order again.",{exact:true})).toBeVisible();
+  expect(submitted).toBe(false);
+});
+
+
+test("unverified delivery offers rates, address editing and pay-on-delivery review",async({page})=>{
+ await page.clock.install({time:new Date("2026-12-12T14:00:00Z")});
+ await page.addInitScript(()=>localStorage.setItem("desidawat-language","en"));
+ await mockCustomerApi(page);
+ await page.route("**/api/opening-hours",route=>route.fulfill({json:[{day_key:"sat",morning_closed:1,evening_open:"16:00",evening_close:"21:00",evening_closed:0}]}));
+ await page.route("**/api/delivery-quote",route=>route.fulfill({status:503,json:{error:"Address unavailable"}}));
+ await page.goto("/");
+ await page.getByRole("button",{name:/Add to cart/i}).first().click();
+ await page.getByRole("button",{name:/Continue to checkout/i}).click();
+ await page.locator("#customer-name").fill("Test Customer");await page.locator("#customer-phone").fill("+358401234567");
+ await page.locator("#delivery-address").fill("Unverified address Oulu");
+ await page.getByRole("button",{name:"Review Order Details"}).click();
+ const dialog=page.getByRole("dialog");
+ await expect(dialog.getByRole("heading",{name:"Delivery charge couldn't be calculated"})).toBeVisible();
+ await dialog.getByText("View delivery rates",{exact:true}).click();
+ await expect(dialog.getByText(/Over 3 km and up to 7 km/)).toBeVisible();
+ await dialog.getByRole("button",{name:"Edit address",exact:true}).click();
+ await expect(page.locator("#delivery-address")).toBeFocused();
+ await page.locator("#delivery-address").fill("Another unverified address Oulu");
+ await page.getByRole("button",{name:"Review Order Details"}).click();
+ await dialog.getByRole("button",{name:"Continue with Pay on delivery"}).click();
+ await expect(page.locator(".checkout-review")).toBeVisible();
+ await expect(page.locator(".checkout-review").getByText("Payable on delivery",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Back to Checkout"}).click();
+ await expect(page.locator('input[name="online-payment-method"]:enabled')).toHaveCount(0);
+ await page.getByRole("radio",{name:"Takeaway" ,exact:true}).check();
+ await expect(page.locator('input[name="online-payment-method"]:enabled')).toHaveCount(4);
+});
+
+
+test("keyboard focus follows checkout and review transitions",async({page})=>{
+ await page.clock.install({time:new Date("2026-12-12T14:00:00Z")});
+ await page.addInitScript(()=>localStorage.setItem("desidawat-language","en"));await mockCustomerApi(page);
+ await page.route("**/api/opening-hours",route=>route.fulfill({json:[{day_key:"sat",morning_closed:1,evening_open:"16:00",evening_close:"21:00",evening_closed:0}]}));
+ await page.route("**/api/delivery-quote",route=>route.fulfill({json:{delivery_charge:2,total_amount:14.5,distance_km:1}}));
+ await page.goto("/");await page.getByRole("button",{name:/Add to cart/i}).first().click();
+ const checkout=page.getByRole("button",{name:/Continue to checkout/i});await checkout.focus();await page.keyboard.press("Enter");
+ await expect(page.getByRole("heading",{name:"Checkout",exact:true})).toBeFocused();
+ await page.keyboard.press("Tab");await expect(page.locator("#customer-name")).toBeFocused();
+ await page.keyboard.type("Test Customer");await page.locator("#customer-phone").fill("+358401234567");
+ await page.locator("#delivery-address").fill("Pateniementie 59 Oulu");await page.locator('input[type="date"]').fill("2026-12-19");
+ const review=page.getByRole("button",{name:"Review Order Details"});await review.focus();await page.keyboard.press("Enter");
+ await expect(page.getByRole("heading",{name:"Review Your Order",exact:true})).toBeFocused();
+ await page.getByRole("button",{name:"Back to Checkout"}).focus();await page.keyboard.press("Enter");
+ await expect(page.getByRole("heading",{name:"Checkout",exact:true})).toBeFocused();
+ await page.keyboard.press("Tab");await expect(page.locator("#customer-name")).toBeFocused();
+});

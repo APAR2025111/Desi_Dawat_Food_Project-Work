@@ -2,55 +2,52 @@ import React, { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { loginCustomer, registerCustomer } from "../api.js";
 import { useCustomerAccount } from "../CustomerAccount.jsx";
+import { useLanguage } from "../Language.jsx";
 import TurnstileWidget from "../components/TurnstileWidget.jsx";
 
 export default function OrderNowPage({ mode = "choose" }) {
+  const { ui } = useLanguage();
   const { customer, isChecking } = useCustomerAccount();
+  const { t } = useLanguage();
 
   if (mode === "login" || mode === "sign-up") {
     return mode === "sign-up" ? <CustomerSignUp /> : <CustomerLogin />;
   }
-
   if (customer) return <Navigate to="/" replace />;
-  if (isChecking) return <p className="notice" role="status">Checking your account…</p>;
+  if (isChecking) return <p className="notice" role="status">{ui(t("Tarkistetaan asiakastiliä…", "Checking your account…"))}</p>;
 
   return (
     <section className="order-entry-page order-entry-member-page" aria-labelledby="order-now-title">
-      <p className="eyebrow"><span className="order-entry-member-sparkle" aria-hidden="true">✦</span> DESI DAWAT · OULU · MEMBER ACCESS</p>
-      <h1 id="order-now-title">Tervetuloa Desi Dawatiin <span className="order-entry-title-en">Welcome to Desi Dawat</span></h1>
-      <p className="order-entry-member-intro">Kirjaudu asiakastilillesi tai rekisteröidy nauttiaksesi ravintolan tarjouksista ja jäseneduista.<span>Sign in or create an account to enjoy restaurant offers and member benefits.</span></p>
-
-      <article className="order-entry-member-card">
-        <div className="order-entry-member-card-top">
-          <div className="order-entry-member-emblem" aria-hidden="true">
-            <svg viewBox="0 0 64 64" focusable="false"><circle cx="32" cy="32" r="29"/><circle cx="32" cy="24" r="9"/><path d="M15 51c2.5-9 8.2-13 17-13s14.5 4 17 13"/><path d="m48 12 2.4 4.8 5.3.8-3.9 3.8.9 5.3-4.7-2.5-4.7 2.5.9-5.3-3.9-3.8 5.3-.8L48 12Z"/></svg>
+      <p className="eyebrow"><span className="order-entry-member-sparkle" aria-hidden="true">✦</span>{ui("DESI DAWAT · OULU ·")}{ui(t("ASIAKASTILI", "MEMBER ACCESS"))}</p>
+      <h1 id="order-now-title">{ui(t("Tervetuloa Desi Dawatiin", "Welcome to Desi Dawat"))}</h1>
+      <p className="order-entry-member-intro">{ui(t("Kirjaudu sisään tai luo asiakastili.", "Log in or create an account."))}</p>
+      <div className="order-entry-member-columns">
+        <article className="order-entry-member-card order-entry-login-card">
+          <span className="order-entry-member-kicker">{ui(t("ONKO SINULLA JO TILI?", "ALREADY A MEMBER?"))}</span>
+          <h2>{ui(t("Kirjaudu sisään", "Log in"))}</h2>
+          <p>{ui(t("Näe jäsenetusi ja hallitse tilauksiasi.", "See your member offers and manage your orders."))}</p>
+          <Link className="button order-entry-login-button" to="/order-now/login">{ui(t("Kirjaudu sisään", "Log in to your account"))}<b aria-hidden="true">→</b></Link>
+        </article>
+        <article className="order-entry-member-card order-entry-register-card">
+          <div className="order-entry-register-copy">
+            <span className="order-entry-member-kicker">{ui(t("UUSI ASIAKAS?", "NEW CUSTOMER?"))}</span>
+            <h2>{ui(t("Luo asiakastili", "Create an account"))}</h2>
+            <p>{ui(t("Rekisteröidy ja nauti asiakaseduista.", "Register to enjoy customer benefits."))}</p>
+            <Link className="button button-secondary order-entry-register-button" to="/order-now/sign-up">{ui(t("Luo asiakastili", "Create account"))}</Link>
           </div>
-          <div className="order-entry-member-card-title">
-            <span className="order-entry-member-kicker">YOUR DESI DAWAT ACCOUNT</span>
-            <h2>Registered User <span>Rekisteröitynyt asiakas</span></h2>
-            <p>Already have an account? Sign in to see your offers and manage your orders.<span>Onko sinulla jo tili? Kirjaudu sisään nähdäksesi tarjouksesi ja hallitaksesi tilauksiasi.</span></p>
+          <div className="order-entry-member-benefits" aria-label={t("Rekisteröitymisen edut", "Registration benefits")}>
+            <div><span aria-hidden="true">✦</span><p><strong>{ui(t("Ravintolan tarjoukset", "Restaurant offers"))}</strong></p></div>
+            <div><span aria-hidden="true">♡</span><p><strong>{ui(t("Jäsenedut ja palkinnot", "Member rewards"))}</strong></p></div>
+            <div><span aria-hidden="true">✓</span><p><strong>{ui(t("Helppo uudelleentilaus", "Easy reordering"))}</strong></p></div>
           </div>
-        </div>
-
-        <div className="order-entry-member-benefits" aria-label="Account benefits">
-          <div><span aria-hidden="true">✦</span><p><strong>Restaurant offers</strong><small>Ravintolan tarjoukset</small></p></div>
-          <div><span aria-hidden="true">♡</span><p><strong>Member rewards</strong><small>Jäsenedut ja palkinnot</small></p></div>
-          <div><span aria-hidden="true">✓</span><p><strong>Easy reordering</strong><small>Sujuvampi tilaaminen</small></p></div>
-        </div>
-
-        <div className="order-entry-member-actions">
-          <Link className="button" to="/order-now/login">Kirjaudu sisään <span>Log in to your account</span><b aria-hidden="true">→</b></Link>
-          <div className="order-entry-member-register">
-            <p><strong>Uusi asiakas?</strong> Rekisteröidy saadaksesi ravintolan tarjouksia ja jäsenetuja.<span><strong>New to Desi Dawat?</strong> Register to receive restaurant offers and benefits.</span></p>
-            <Link className="button button-secondary" to="/order-now/sign-up">Luo asiakastili <span>Create account</span></Link>
-          </div>
-        </div>
-      </article>
+        </article>
+      </div>
     </section>
   );
 }
 
 function CustomerSignUp() {
+  const { ui } = useLanguage();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [createdCustomer, setCreatedCustomer] = useState(null);
@@ -90,14 +87,14 @@ function CustomerSignUp() {
   if (createdCustomer) {
     return (
       <section className="order-entry-page" aria-labelledby="customer-access-title">
-        <p className="eyebrow">Customer account</p>
-        <h1 id="customer-access-title">Your account is ready</h1>
-        <p>Welcome, {createdCustomer.customer_name}. Your account has been created successfully.</p>
-        <p className="order-entry-note">You can now log in with your email and password.</p>
+        <p className="eyebrow">{ui("Customer account")}</p>
+        <h1 id="customer-access-title">{ui("Your account is ready")}</h1>
+        <p>{ui("Welcome,")} {createdCustomer.customer_name}{ui(". Your account has been created successfully.")}</p>
+        <p className="order-entry-note">{ui("You can now log in with your email and password.")}</p>
         <div className="order-entry-form-actions">
-          <Link className="button" to="/order-now/login">Log in</Link>
-          <Link className="button" to="/">Explore the menu</Link>
-          <Link className="button button-secondary" to="/order-now">Back to order options</Link>
+          <Link className="button" to="/order-now/login">{ui("Log in")}</Link>
+          <Link className="button" to="/">{ui("Explore the menu")}</Link>
+          <Link className="button button-secondary" to="/order-now">{ui("Back to order options")}</Link>
         </div>
       </section>
     );
@@ -105,54 +102,46 @@ function CustomerSignUp() {
 
   return (
     <section className="order-entry-page order-entry-signup" aria-labelledby="customer-access-title">
-      <p className="eyebrow">Customer account</p>
-      <h1 id="customer-access-title">Create your account</h1>
-      <p>Join Desi Dawat to enjoy registered-customer benefits and a smoother checkout.</p>
+      <p className="eyebrow">{ui("Customer account")}</p>
+      <h1 id="customer-access-title">{ui("Create your account")}</h1>
+      <p>{ui("Join Desi Dawat to enjoy registered-customer benefits and a smoother checkout.")}</p>
 
       <form className="customer-signup-form" onSubmit={handleSubmit}>
-        <label>
-          Full name
-          <input name="customer_name" type="text" autoComplete="name" minLength={2} maxLength={120} required />
+        <label>{ui("Full name")}<input name="customer_name" type="text" autoComplete="name" minLength={2} maxLength={120} required />
         </label>
-        <label>
-          Phone number
-          <input name="customer_phone" type="tel" autoComplete="tel" minLength={7} maxLength={30} required />
+        <label>{ui("Phone number")}<input name="customer_phone" type="tel" autoComplete="tel" minLength={7} maxLength={30} required />
         </label>
-        <label>
-          Email address
-          <input name="email" type="email" autoComplete="email" maxLength={254} required />
+        <label>{ui("Email address")}<input name="email" type="email" autoComplete="email" maxLength={254} required />
         </label>
-        <label>
-          Delivery address <span className="customer-signup-optional">(optional)</span>
+        <label>{ui("Delivery address")} <span className="customer-signup-optional">{ui("(optional)")}</span>
           <textarea name="delivery_address" autoComplete="street-address" maxLength={500} rows={3} />
-          <small className="customer-signup-optional">If you add one, we’ll save it to your account and use it to prefill future delivery orders. You can change it anytime.</small>
+          <small className="customer-signup-optional">{ui("If you add one, we’ll save it to your account and use it to prefill future delivery orders. You can change it anytime.")}</small>
         </label>
-        <label>
-          Password
-          <input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
-          <small>Use at least 8 characters.</small>
+        <label>{ui("Password")}<input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
+          <small>{ui("Use at least 8 characters.")}</small>
         </label>
-        <label>
-          Confirm password
-          <input name="password_confirmation" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
+        <label>{ui("Confirm password")}<input name="password_confirmation" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
         </label>
 
-        {error && <p className="customer-signup-message customer-signup-error" role="alert">{error}</p>}
+        <p className="privacy-inline-link"><Link to="/privacy-ordering" target="_blank" rel="noopener noreferrer">{ui("Privacy & Ordering")}</Link></p>
+        {error && <p className="customer-signup-message customer-signup-error" role="alert">{ui(error)}</p>}
 
         <div className="order-entry-form-actions">
           <button className="button" type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Creating account…" : "Create account"}
+            {ui(isSubmitting ? "Creating account…" : "Create account")}
           </button>
-          <Link className="button button-secondary" to="/order-now">Cancel</Link>
+          <Link className="button button-secondary" to="/order-now">{ui("Cancel")}</Link>
         </div>
       </form>
 
-      <p className="order-entry-back"><Link to="/order-now">Back to account options</Link></p>
+      <p className="order-entry-back"><Link to="/order-now">{ui("Back to account options")}</Link></p>
     </section>
   );
 }
 
 function CustomerLogin() {
+  const { ui } = useLanguage();
+  const { language, t } = useLanguage();
   const { customer, isChecking, signIn } = useCustomerAccount();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -176,7 +165,7 @@ function CustomerLogin() {
       );
       signIn(result);
     } catch (requestError) {
-      setError(requestError.message || "We could not sign you in. Please try again.");
+      setError((language === "fi" ? ({"Email or password is incorrect.": "Sähköpostiosoite tai salasana on väärä.", "Too many sign-in attempts. Please try again later.": "Liian monta kirjautumisyritystä. Yritä myöhemmin uudelleen.", "Please complete the security check and try again.": "Suorita turvatarkistus ja yritä uudelleen.", "Security check failed. Please complete it again.": "Turvatarkistus epäonnistui. Suorita se uudelleen.", "Could not verify the security check. Please try again.": "Turvatarkistusta ei voitu vahvistaa. Yritä uudelleen."})[requestError.message] : requestError.message) || t("Kirjautuminen epäonnistui. Yritä uudelleen.", "We could not sign you in. Please try again."));
     } finally {
       setIsSubmitting(false);
       setTurnstileResetKey((current) => current + 1);
@@ -186,8 +175,8 @@ function CustomerLogin() {
   if (isChecking) {
     return (
       <section className="order-entry-page" aria-live="polite">
-        <p className="eyebrow">Customer account</p>
-        <h1>Checking your account</h1>
+        <p className="eyebrow">{ui(t("Asiakastili", "Customer account"))}</p>
+        <h1>{ui(t("Tarkistetaan asiakastiliä", "Checking your account"))}</h1>
       </section>
     );
   }
@@ -195,39 +184,42 @@ function CustomerLogin() {
   if (customer) return <Navigate to="/order-now/offers" replace />;
 
   return (
-    <section className="order-entry-page order-entry-signup" aria-labelledby="customer-access-title">
-      <p className="eyebrow">Customer account</p>
-      <h1 id="customer-access-title">Log in</h1>
-      <p>Sign in with the email address and password you used to create your account.</p>
+    <section className="order-entry-page order-entry-signup customer-access-card" aria-labelledby="customer-access-title">
+      <p className="eyebrow">{ui(t("Asiakastili", "Customer account"))}</p>
+      <h1 id="customer-access-title">{ui(t("Kirjaudu sisään", "Log in"))}</h1>
+      <p>{ui(t("Kirjaudu sisään sähköpostiosoitteella ja salasanalla, joilla loit tilisi.", "Sign in with the email address and password you used to create your account."))}</p>
       <form className="customer-auth-form" onSubmit={handleSubmit}>
         <label>
-          Email address
+          {ui(t("Sähköpostiosoite", "Email address"))}
           <input name="email" type="email" autoComplete="username" maxLength={254} required />
         </label>
         <label>
-          Password
+          {ui(t("Salasana", "Password"))}
           <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
         </label>
         {turnstileSiteKey ? (
           <TurnstileWidget
-            key={turnstileResetKey}
+            key={`${language}-${turnstileResetKey}`}
             siteKey={turnstileSiteKey}
             onToken={setTurnstileToken}
           />
         ) : (
           <p className="customer-signup-message customer-signup-error" role="alert">
-            Login security check is not configured. Please contact the site administrator.
+            {ui(t("Kirjautumisen turvatarkistusta ei ole määritetty. Ota yhteyttä ylläpitäjään.", "Login security check is not configured. Please contact the site administrator."))}
           </p>
         )}
-        {error && <p className="customer-signup-message customer-signup-error" role="alert">{error}</p>}
+        {error && <p className="customer-signup-message customer-signup-error" role="alert">{ui(error)}</p>}
         <div className="order-entry-form-actions">
           <button className="button" type="submit" disabled={isSubmitting || !turnstileSiteKey || !turnstileToken}>
-            {isSubmitting ? "Signing in…" : "Log in"}
+            {ui(isSubmitting ? t("Kirjaudutaan sisään…", "Signing in…") : t("Kirjaudu sisään", "Log in"))}
           </button>
-          <Link className="button button-secondary" to="/order-now">Cancel</Link>
+          <Link className="button button-secondary" to="/order-now">{ui(t("Peruuta", "Cancel"))}</Link>
         </div>
       </form>
-      <p className="order-entry-back">New to Desi Dawat? <Link to="/order-now/sign-up">Create an account</Link></p>
+      <div className="customer-access-footer">
+      <p className="customer-access-recovery"><Link to="/order-now/forgot-password">{t("Unohditko salasanasi?", "Forgot your password?")}</Link></p>
+      <p className="order-entry-back">{ui(t("Uusi Desi Dawatissa?", "New to Desi Dawat?"))} <Link to="/order-now/sign-up">{ui(t("Luo asiakastili", "Create an account"))}</Link></p>
+      </div>
     </section>
   );
 }

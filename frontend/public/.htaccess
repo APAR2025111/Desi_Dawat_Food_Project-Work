@@ -1,0 +1,11 @@
+RewriteEngine On
+
+# Let API requests reach their own handler instead of returning HTML.
+RewriteCond %{REQUEST_URI} !^/api(?:/|$)
+
+# Serve existing assets and directories normally.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+
+# Let React Router handle direct navigation and refreshes.
+RewriteRule ^ /index.html [L]
