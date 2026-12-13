@@ -2989,9 +2989,38 @@ app.put(
       await connection.execute(
         "UPDATE customer_orders SET order_status = ? WHERE order_id = ?", [order_status, orderId]
       );
-      const earnedReward = await awardCompletedOrderReward(connection, { ...order, order_status });
+      // Commit the kitchen status independently so optional reward errors cannot undo it.
       await connection.commit();
-      res.json({ message: "Order status updated successfully.", order_id: orderId, order_status, earned_surprise_reward: earnedReward });
+      let earnedReward = null;
+      let rewardWarning = null;
+      if (order_status === "completed") {
+        try {
+          await connection.beginTransaction();
+          const [latestOrders] = await connection.execute(
+            `SELECT o.*, c.is_registered FROM customer_orders AS o
+             LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+             WHERE o.order_id = ? FOR UPDATE`, [orderId]
+          );
+          if (latestOrders.length) {
+            earnedReward = await awardCompletedOrderReward(connection, {
+              ...latestOrders[0],
+              order_status,
+            });
+          }
+          await connection.commit();
+        } catch (rewardError) {
+          await connection.rollback();
+          rewardWarning = "The order is completed, but its reward could not be processed.";
+          console.error("Order completed; surprise reward processing failed:", rewardError.code || rewardError.message);
+        }
+      }
+      res.json({
+        message: "Order status updated successfully.",
+        order_id: orderId,
+        order_status,
+        earned_surprise_reward: earnedReward,
+        ...(rewardWarning ? { reward_warning: rewardWarning } : {}),
+      });
     } catch (error) {
       if (connection) await connection.rollback();
       console.error("PUT /api/admin/orders/:id/status:", error.code || error.message);
