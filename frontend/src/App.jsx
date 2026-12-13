@@ -167,9 +167,8 @@ function Storefront() {
               <img src={LETTERHEAD.logo} alt="" />
               <span>{LETTERHEAD.name}</span>
             </Link>
-            <p>{t("Perinteinen intialainen perhekeittiö Oulussa.", "Traditional Indian family kitchen in Oulu.")}</p>
             <p className="site-footer-business-details">
-              {t("Myyjä", "Seller")}: Ruchi Srivastava<br />
+              {t("Myyjä", "Seller")}: Desi Dawat<br />
               {t("Y-tunnus", "Business ID")}: 3642889-3
             </p>
           </section>
