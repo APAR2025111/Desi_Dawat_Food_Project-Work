@@ -31,7 +31,7 @@ export default function PrivacyOrderingPage() {
       <small>{t("Päivitetty 13.12.2026", "Updated 13 December 2026")}</small>
     </header>
     <section className="privacy-business-contact">
-      <strong>Desi Dawat · Ruchi Srivastava</strong>
+      <strong>Desi Dawat</strong>
       <p>{t("Myyjä ja rekisterinpitäjä", "Seller and responsible for your personal data")} · {t("Y-tunnus", "Business ID")}: 3642889-3</p>
       <p>{LETTERHEAD.address}, {t("Suomi", "Finland")}</p>
       <a href={`mailto:${LETTERHEAD.email}`}>{LETTERHEAD.email}</a>{" · "}<a href={`tel:${LETTERHEAD.phone.replaceAll(" ", "")}`}>{LETTERHEAD.phone}</a>
