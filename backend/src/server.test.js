@@ -703,7 +703,7 @@ test("empty add-on slots are processed once without duplicate cycle advancement"
   assert.ok(connection.writes.some(x => x.sql.includes("surprise_reward_processed_at")));
   assert.ok(!connection.writes.some(x => x.sql.includes("INSERT INTO customer_surprise_rewards")));
 });
-test("order completion refuses unpaid Stripe and rolls back if reward issuance fails", async (t) => {
+test("order completion refuses unpaid Stripe and preserves completion if rewards fail", async (t) => {
   for (const unpaid of [true, false]) {
     let committed = false, rolledBack = false, locked = false;
     const connection = {
@@ -721,8 +721,8 @@ test("order completion refuses unpaid Stripe and rolls back if reward issuance f
       method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt.sign({ role: "admin" }, process.env.JWT_SECRET)}` },
       body: JSON.stringify({ order_status: "completed" }),
     });
-    assert.equal(response.status, unpaid ? 409 : 500);
-    assert.equal(locked, true); assert.equal(rolledBack, true); assert.equal(committed, false);
+    assert.equal(response.status, unpaid ? 409 : 200);
+    assert.equal(locked, true); assert.equal(rolledBack, true); assert.equal(committed, !unpaid);
     mock.mock.restore();
   }
 });
