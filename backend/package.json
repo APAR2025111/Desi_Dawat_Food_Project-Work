@@ -9,10 +9,14 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test src/server.test.js src/openingHours.test.js",
+    "test": "node --test src/server.test.js src/openingHours.test.js src/storage.test.js src/screenImages.test.js src/inventoryBatches.test.js src/orderDashboard.test.js src/businessTime.test.js src/reminders/reminders.test.js",
     "db:migrate": "node ../database/migrate.js",
     "db:preflight": "node ../database/migrate.js preflight",
-    "db:backup-local": "node ../database/backup-local.js"
+    "db:backup-local": "node ../database/backup-local.js",
+    "storage:check": "node storage-cli.js check",
+    "storage:backup": "node storage-cli.js backup",
+    "storage:verify": "node storage-cli.js verify",
+    "storage:restore": "node storage-cli.js restore"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -22,6 +26,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.4.0",
     "mysql2": "^3.26.0",
-    "pdfkit": "^0.20.2"
+    "pdfkit": "^0.20.2",
+    "sharp": "^0.35.6"
   }
 }

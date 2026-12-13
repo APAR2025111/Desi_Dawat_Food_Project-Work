@@ -1,11 +1,14 @@
+import {businessDateKey, businessDateTime} from "../utils/businessTime.js";
+import { useLanguage } from "../Language.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE, deleteOrder, getAdminCustomers, getAdminMenu, getAdminOrders, refreshStripeOrderPayments, submitOrder, updateAdminOrderReceipt, updateDeliveryCharge, updateOrderDiscount, updateOrderRemark, updateOrderStatus } from "../api.js";
+import { API_BASE, getAdminCustomers, getAdminMenu, getAdminOrders, refreshStripeOrderPayments, submitOrder, updateAdminOrderReceipt, updateDeliveryCharge, updateOrderDiscount, updateOrderRemark, updateOrderStatus } from "../api.js";
 import { buildReceiptPaymentDetails } from "../utils/receiptPayment.js";
 import { getCustomerNoteForReceipt } from "../utils/orderNotes.js";
 import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 import { downloadReceiptFirstPageImage } from "../utils/receiptImage.js";
 
 // Reports dashboard: provide date/status-filtered order summaries and printable customer receipts.
+const scheduledDateKey = order => String(order.scheduled_date || order.preferred_date || "").slice(0,10) || businessDateKey(order.created_at);
 const money = (value) => Number(value || 0).toFixed(2);
 const paymentLabel = (order) => {
   if (order.payment_method === "iban_transfer") return "Bank transfer";
@@ -25,11 +28,10 @@ const paymentLabel = (order) => {
   return "Awaiting online payment";
 };
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-const localDateKey = (value) => {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return "";
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+const localDateKey = businessDateKey;
+const liveFingerprint = rows => JSON.stringify(rows.map(({receipt_number, ...row}) =>
+  Object.fromEntries(Object.entries(row).sort(([a],[b]) => a.localeCompare(b)))
+));
 const EMPTY_MANUAL_ORDER = {
   customer_name: "", customer_phone: "", order_type: "takeaway", delivery_address: "",
   preferred_time: "", payment_method: "pay_on_delivery", customer_notes: "",
@@ -85,8 +87,18 @@ function playOrderAlertTone() {
 }
 
 export default function ReportsManagement({ token }) {
+  const { ui } = useLanguage();
+  const { language, t } = useLanguage();
   const customerSearchRef = useRef(null);
   const [orders, setOrders] = useState([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [dashboard, setDashboard] = useState(null);
+  const [liveRows, setLiveRows] = useState([]);
+  const dashboardRequest = useRef(0);
+  const lastReportRefresh = useRef(0);
+  const liveSnapshot = useRef("");
+
+
   const [customers, setCustomers] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [customerChoice, setCustomerChoice] = useState("new");
@@ -96,6 +108,9 @@ export default function ReportsManagement({ token }) {
   const [manualItems, setManualItems] = useState({});
   const [activeMenuCategory, setActiveMenuCategory] = useState("");
   const [editingReceipt, setEditingReceipt] = useState(false);
+  const [corrections, setCorrections] = useState([]);
+  const [correctionRefresh, setCorrectionRefresh] = useState(0);
+  const [correctionError, setCorrectionError] = useState("");
   const [receiptEdit, setReceiptEdit] = useState(null);
   const [receiptEditItems, setReceiptEditItems] = useState({});
   const [receiptEditCategory, setReceiptEditCategory] = useState("");
@@ -105,6 +120,25 @@ export default function ReportsManagement({ token }) {
   const [createdOrder, setCreatedOrder] = useState(null);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const dashboardFilters = { dashboard: "1", page: historyPage, ...(fromDate ? { from: fromDate } : {}), ...(toDate ? { to: toDate } : {}) };
+  function applyDashboard(data, detect = false) {
+    setDashboard(data);
+    lastReportRefresh.current = Date.now();
+    liveSnapshot.current = liveFingerprint(data.live || []);
+    if (data.page && data.page !== historyPage) setHistoryPage(data.page);
+    setLiveRows(data.live || []);
+    applyOrderRows(data.orders || [], false);
+    // Alerts track the live queue, never changes caused by paging history.
+    const previous = knownLiveIds.current;
+    if (detect && previous) {
+      const fresh = (data.live || []).filter(order => !previous.has(String(order.order_id)));
+      setNewOrderIds(current => new Set([...current, ...fresh.map(order => String(order.order_id))]));
+      announceNewOrders(fresh);
+    }
+    knownLiveIds.current = new Set((data.live || []).map(order => String(order.order_id)));
+  }
+  const knownLiveIds = useRef(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -169,9 +203,11 @@ export default function ReportsManagement({ token }) {
     setError("");
     try {
       await refreshStripeOrderPayments(token).catch(() => null);
-      const data = await getAdminOrders(token);
+      const requestId = ++dashboardRequest.current;
+      const data = await getAdminOrders(token, dashboardFilters);
+      if (requestId !== dashboardRequest.current) return;
       const orderRows = Array.isArray(data) ? data : data?.orders || [];
-      applyOrderRows(orderRows, knownOrderIds.current !== null);
+      applyDashboard(data, knownLiveIds.current !== null);
       setReceiptRemarks(Object.fromEntries(orderRows.map((order) => [order.order_id, order.admin_remark || ""])));
     } catch (loadError) {
       setError(loadError.message || "Could not load orders for the report.");
@@ -180,7 +216,8 @@ export default function ReportsManagement({ token }) {
     }
   }
 
-  useEffect(() => { loadOrders(); }, [token]);
+  useEffect(() => { loadOrders(); }, [token, historyPage, fromDate, toDate]);
+  useEffect(() => { setHistoryPage(1); }, [fromDate, toDate]);
 
   useEffect(() => {
     const closeCustomerSuggestions = (event) => {
@@ -192,7 +229,7 @@ export default function ReportsManagement({ token }) {
     return () => document.removeEventListener("pointerdown", closeCustomerSuggestions);
   }, []);
 
-  const hasUnresolvedStripePayments = orders.some((order) => order.payment_method === "stripe" && (
+  const hasUnresolvedStripePayments = [...orders, ...liveRows].some((order) => order.payment_method === "stripe" && (
     order.payment_status === "pending" || (order.payment_status === "paid" && (!order.stripe_card_brand || !order.stripe_card_last4))
   ));
   useEffect(() => {
@@ -202,9 +239,19 @@ export default function ReportsManagement({ token }) {
       if (liveRefreshInProgress.current) return;
       liveRefreshInProgress.current = true;
       try {
+        if (document.visibilityState !== "visible") return;
         if (hasUnresolvedStripePayments) await refreshStripeOrderPayments(token).catch(() => null);
-        const data = await getAdminOrders(token);
-        if (active) applyOrderRows(Array.isArray(data) ? data : data?.orders || [], true);
+        const requestId = ++dashboardRequest.current;
+        const poll = await getAdminOrders(token, { dashboard: "live" });
+        if (!active || requestId !== dashboardRequest.current) return;
+        const changed = liveFingerprint(poll.live || []) !== liveSnapshot.current;
+        if (changed || Date.now() - lastReportRefresh.current >= 60000) {
+          const data = await getAdminOrders(token, dashboardFilters);
+          if (active && requestId === dashboardRequest.current) applyDashboard(data, true);
+        } else {
+          setLiveLastChecked(new Date());
+          setLiveConnection("online");
+        }
       } catch {
         if (active) setLiveConnection("retrying");
       } finally {
@@ -221,7 +268,7 @@ export default function ReportsManagement({ token }) {
       window.clearInterval(refreshTimer);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [token, hasUnresolvedStripePayments]);
+  }, [token, hasUnresolvedStripePayments, historyPage, fromDate, toDate]);
 
   useEffect(() => { soundAlertsRef.current = soundAlerts; }, [soundAlerts]);
   useEffect(() => { desktopAlertsRef.current = desktopAlerts; }, [desktopAlerts]);
@@ -275,6 +322,8 @@ export default function ReportsManagement({ token }) {
     try {
       await updateOrderStatus(token, order.order_id, newStatus);
       setOrders((current) => current.map((item) => item.order_id === order.order_id ? { ...item, order_status: newStatus } : item));
+      setLiveRows(current => current.map(item => item.order_id === order.order_id ? { ...item, order_status: newStatus } : item));
+      await loadOrders();
       setNewOrderIds((current) => {
         const next = new Set(current);
         next.delete(String(order.order_id));
@@ -291,12 +340,14 @@ export default function ReportsManagement({ token }) {
   }
 
   async function removeReceiptOrder(order) {
-    if (!window.confirm(`Permanently delete order #${order.receipt_number || order.order_id} for ${order.customer_name}? This cannot be undone.`)) return;
+    if (!window.confirm(ui(`Cancel order #${order.receipt_number || order.order_id} for ${order.customer_name}? Its history and number will be kept. This does not refund a payment.`))) return;
     setError("");
     setMessage("");
     try {
-      const result = await deleteOrder(token, order.order_id);
-      setOrders((current) => current.filter((item) => item.order_id !== order.order_id));
+      const result = await updateOrderStatus(token, order.order_id, "cancelled");
+      setOrders((current) => current.map((item) => item.order_id === order.order_id ? {...item,order_status:"cancelled"} : item));
+      setLiveRows(current => current.filter(item => item.order_id !== order.order_id));
+      await loadOrders();
       knownOrderIds.current?.delete(String(order.order_id));
       setNewOrderIds((current) => {
         const next = new Set(current);
@@ -308,15 +359,13 @@ export default function ReportsManagement({ token }) {
         setEditingReceipt(false);
         setReceiptEdit(null);
       }
-      setMessage(result.customer_archived
-        ? `Order #${order.receipt_number || order.order_id} deleted. The customer was archived because no orders remain.`
-        : `Order #${order.receipt_number || order.order_id} deleted.`);
+      setMessage(`Order #${order.receipt_number || order.order_id} cancelled. Its number and history are preserved.`);
     } catch (deleteError) {
-      setError(deleteError.message || "Could not delete the order.");
+      setError(deleteError.message || "Could not cancel the order.");
     }
   }
 
-  async function printPdfReceipt(order) {
+  async function printPdfReceipt(order, correctionId = null) {
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
       setError("Please allow pop-ups to open the PDF receipt.");
@@ -324,7 +373,7 @@ export default function ReportsManagement({ token }) {
     }
     printWindow.document.write("<p style='font:16px Arial,sans-serif;padding:24px'>Preparing PDF receipt…</p>");
     try {
-      const response = await fetch(`${API_BASE}/admin/orders/${order.order_id}/receipt.pdf`, {
+      const response = await fetch(correctionId ? `${API_BASE}/admin/orders/${order.order_id}/corrections/${correctionId}/pdf` : `${API_BASE}/admin/orders/${order.order_id}/receipt.pdf`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) {
@@ -380,6 +429,15 @@ export default function ReportsManagement({ token }) {
     setManualError("");
   }
 
+  useEffect(() => {
+    let active=true;setCorrections([]);setCorrectionError("");
+    if(!createdOrder || createdOrder.payment_method!=="stripe")return;
+    fetch(`${API_BASE}/admin/orders/${createdOrder.order_id}/corrections`,{headers:{Authorization:`Bearer ${token}`}})
+      .then(async response=>{if(!response.ok)throw new Error("Correction history is unavailable. Check database migration 033.");return response.json();})
+      .then(rows=>{if(active)setCorrections(rows);}).catch(error=>{if(active)setCorrectionError(error.message);});
+    return ()=>{active=false;};
+  },[createdOrder?.order_id,createdOrder?.payment_method,correctionRefresh,token]);
+
   function beginReceiptEdit(order) {
     const flatDiscount = Number(order.discount_amount || 0) > 0 && Number(order.discount_percent || 0) === 0;
     setReceiptEdit({
@@ -387,16 +445,19 @@ export default function ReportsManagement({ token }) {
       order_type: order.order_type || "takeaway", delivery_address: order.delivery_address || "",
       preferred_time: String(order.preferred_time || "").slice(0, 5), payment_method: order.payment_method || "pay_on_delivery",
       customer_notes: order.customer_notes || "", delivery_charge: String(order.delivery_charge || 0),
+      admin_password:"", correction_reason:"",
+      additional_discount_type: "flat", additional_discount_value: "",
       discount_type: flatDiscount ? "flat" : "percent",
       discount_value: String(flatDiscount ? order.discount_amount || 0 : order.discount_percent || 0),
     });
-    setReceiptEditItems(Object.fromEntries((order.items || []).map((item) => [item.item_id, String(item.quantity)])));
+    setReceiptEditItems(Object.fromEntries((order.items || []).map((item) => [item.order_item_id ? `line:${item.order_item_id}` : String(item.item_id), String(item.quantity)])));
     setReceiptEditCategory(menuCategories[0] || "");
     setEditingReceipt(true);
     setManualError("");
   }
 
   function openReceiptEditor(order) {
+    setOrderManagementView("create");
     setCreatedOrder(order);
     beginReceiptEdit(order);
     requestAnimationFrame(() => document.getElementById("manual-receipt-heading")?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -410,21 +471,27 @@ export default function ReportsManagement({ token }) {
     setMessage("");
     try {
       const items = Object.entries(receiptEditItems)
-        .map(([item_id, quantity]) => ({ item_id: Number(item_id), quantity: Number(quantity) }))
+        .map(([key, quantity]) => ({ ...(key.startsWith("line:") ? { order_item_id: Number(key.slice(5)) } : { item_id: Number(key) }), quantity: Number(quantity) }))
         .filter((item) => Number.isInteger(item.quantity) && item.quantity > 0);
       if (!items.length) throw new Error("Keep at least one item on the receipt.");
-      await updateAdminOrderReceipt(token, createdOrder.order_id, {
+      const editResult = await updateAdminOrderReceipt(token, createdOrder.order_id, {
         ...receiptEdit,
         delivery_charge: Number(receiptEdit.delivery_charge || 0),
         discount_value: Number(receiptEdit.discount_value || 0),
+        additional_discount_type: receiptEdit.additional_discount_type,
+        additional_discount_value: Number(receiptEdit.additional_discount_value || 0),
         items,
       });
-      const refreshed = await getAdminOrders(token);
+      if(editResult.correction){
+        setReceiptEdit(null);setEditingReceipt(false);setCorrectionRefresh(value=>value+1);
+        setMessage(t("Korjaus tallennettu. Alkuperäinen kuitti ja maksu säilyvät. Hoida maksuerotus erikseen.","Correction saved. Original receipt and payment are unchanged. Settle any difference separately."));
+        return;
+      }
+      const refreshed = await getAdminOrders(token, { orderId: String(createdOrder.order_id) });
       const orderRows = Array.isArray(refreshed) ? refreshed : refreshed?.orders || [];
       const savedOrder = orderRows.find((order) => Number(order.order_id) === Number(createdOrder.order_id));
       if (!savedOrder) throw new Error("Edits were saved, but the updated receipt could not be reloaded. Refresh orders to see it.");
-      setOrders(orderRows);
-      knownOrderIds.current = new Set(orderRows.map((order) => String(order.order_id)));
+      await loadOrders();
       setCreatedOrder(savedOrder);
       setEditingReceipt(false);
       setReceiptEdit(null);
@@ -432,6 +499,7 @@ export default function ReportsManagement({ token }) {
     } catch (editError) {
       setManualError(editError.message || "Could not save receipt edits.");
     } finally {
+      setReceiptEdit(current=>current?{...current,admin_password:""}:null);
       setManualSaving(false);
     }
   }
@@ -490,12 +558,11 @@ export default function ReportsManagement({ token }) {
           adjustmentError = discountError.message || "Could not save the discount.";
         }
       }
-      const refreshed = await getAdminOrders(token);
+      const refreshed = await getAdminOrders(token, { orderId: String(savedResponse.order_id) });
       const orderRows = Array.isArray(refreshed) ? refreshed : refreshed?.orders || [];
       const savedOrder = orderRows.find((order) => Number(order.order_id) === Number(savedResponse.order_id));
       if (!savedOrder) throw new Error("The order was saved, but its receipt details could not be loaded. Use Refresh orders and print it from the list.");
-      setOrders(orderRows);
-      knownOrderIds.current = new Set(orderRows.map((order) => String(order.order_id)));
+      await loadOrders();
       setCreatedOrder(savedOrder);
       setEditingReceipt(false);
       setMessage(`Order saved as receipt #${savedOrder.receipt_number || savedOrder.order_id}. ${savedResponse.accepted ? "It was accepted and starts as pending." : "It is pending restaurant review."}`);
@@ -513,45 +580,9 @@ export default function ReportsManagement({ token }) {
   }
 
   // Report filters: apply the selected local calendar date range to orders and summary totals.
-  const filteredOrders = useMemo(() => orders.filter((order) => {
-    const orderDate = localDateKey(order.created_at);
-    if (fromDate && orderDate < fromDate) return false;
-    if (toDate && orderDate > toDate) return false;
-    return true;
-  }), [orders, fromDate, toDate]);
-
-  const summary = useMemo(() => {
-    const activeOrders = filteredOrders.filter((order) => order.order_status !== "cancelled");
-    return {
-      count: filteredOrders.length,
-      value: activeOrders.reduce((total, order) => total + Number(order.total_amount || 0), 0),
-      discounts: activeOrders.reduce((total, order) => total + Number(order.discount_amount || 0), 0),
-      delivery: filteredOrders.filter((order) => order.order_type === "delivery").length,
-      cancelled: filteredOrders.filter((order) => order.order_status === "cancelled").length,
-    };
-  }, [filteredOrders]);
-
-  const salesData = useMemo(() => {
-    const salesOrders = filteredOrders.filter((order) => String(order.order_status || "").toLowerCase() === "completed");
-    const soldItems = new Map();
-    const salesByDate = new Map();
-    salesOrders.forEach((order) => (order.items || []).forEach((item) => {
-      const name = String(item.item_name || "Menu item").trim();
-      const key = String(item.item_id || name.toLowerCase());
-      const existing = soldItems.get(key) || { name, quantity: 0, revenue: 0 };
-      existing.quantity += Number(item.quantity || 0);
-      existing.revenue += Number(item.line_total ?? Number(item.unit_price || 0) * Number(item.quantity || 0));
-      soldItems.set(key, existing);
-    }));
-    salesOrders.forEach((order) => {
-      const date = localDateKey(order.created_at);
-      if (date) salesByDate.set(date, (salesByDate.get(date) || 0) + Number(order.total_amount || 0));
-    });
-    const items = [...soldItems.values()].filter((item) => item.quantity > 0).sort((first, second) => second.quantity - first.quantity || second.revenue - first.revenue || first.name.localeCompare(second.name));
-    const revenue = salesOrders.reduce((total, order) => total + Number(order.total_amount || 0), 0);
-    const dailySales = [...salesByDate.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([date, value]) => ({ date, value }));
-    return { orders: salesOrders.length, revenue, discounts: salesOrders.reduce((total, order) => total + Number(order.discount_amount || 0), 0), dishes: items.reduce((total, item) => total + item.quantity, 0), items, dailySales, winner: items[0] || null };
-  }, [filteredOrders]);
+  const filteredOrders = orders;
+  const summary = dashboard?.summary || {count:0,value:0,discounts:0,delivery:0,cancelled:0};
+  const salesData = dashboard?.sales || {orders:0,revenue:0,discounts:0,dishes:0,items:[],dailySales:[],winner:null};
 
   const salesLineChart = useMemo(() => {
     const width = 900;
@@ -571,15 +602,18 @@ export default function ReportsManagement({ token }) {
     return { width, height, padding, innerWidth, innerHeight, yMaximum, points, labelIndexes, path: points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ") };
   }, [salesData.dailySales]);
 
-  const liveOrders = useMemo(() => orders
-    .filter((order) => localDateKey(order.created_at) === localDateKey(new Date()))
+  const liveOrders = useMemo(() => liveRows
+    .filter((order) => scheduledDateKey(order) <= businessDateKey()
+      && (scheduledDateKey(order) === businessDateKey() || order.order_status !== "completed"))
     .filter((order) => !["cancelled", "canceled"].includes(String(order.order_status || "").toLowerCase()))
     .map((order) => {
       const storedStatus = String(order.order_status || "pending").toLowerCase();
       const orderStatus = storedStatus === "ready" ? "preparing" : ["pending", "preparing", "completed"].includes(storedStatus) ? storedStatus : "pending";
       return { ...order, order_status: orderStatus };
     })
-    .sort((first, second) => new Date(first.created_at || 0) - new Date(second.created_at || 0) || Number(first.order_id) - Number(second.order_id)), [orders]);
+    .sort((first, second) => scheduledDateKey(first).localeCompare(scheduledDateKey(second))
+      || String(first.preferred_time || "").localeCompare(String(second.preferred_time || ""))
+      || Number(first.order_id) - Number(second.order_id)), [liveRows]);
   const openLiveOrders = liveOrders.filter((order) => order.order_status !== "completed");
   const liveOrderGroups = [
     { status: "pending", title: "Pending / Odottaa", orders: liveOrders.filter((order) => order.order_status === "pending") },
@@ -587,15 +621,23 @@ export default function ReportsManagement({ token }) {
     { status: "completed", title: "Completed / Valmis", orders: liveOrders.filter((order) => order.order_status === "completed") },
   ];
 
-  function printReport() {
+  async function printReport() {
     const reportWindow = window.open("", "_blank", "width=1000,height=800");
     if (!reportWindow) {
       setError("Please allow pop-ups to print or save the report.");
       return;
     }
-    const rows = filteredOrders.map((order) => `<tr><td>#${escapeHtml(order.receipt_number || order.order_id)}</td><td>${escapeHtml(order.created_at ? new Date(order.created_at).toLocaleString() : "—")}</td><td>${escapeHtml(order.customer_name)}${order.admin_remark ? `<br><small>Remark: ${escapeHtml(order.admin_remark)}</small>` : ""}</td><td>${order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</td><td>${escapeHtml(paymentLabel(order))}</td><td>${escapeHtml(order.order_status)}</td><td>${money(order.discount_percent)}% / −€${money(order.discount_amount)}</td><td>€${money(order.total_amount)}</td></tr>`).join("");
+    let reportOrders;
+    try {
+      const allOrders = await getAdminOrders(token);
+      reportOrders = allOrders.filter(order => {
+        const date = localDateKey(order.created_at);
+        return (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
+      });
+    } catch (error) { reportWindow.close(); setError(error.message || "Could not load the complete report."); return; }
+    const rows = reportOrders.map((order) => `<tr><td>#${escapeHtml(order.receipt_number || order.order_id)}</td><td>${escapeHtml(order.created_at ? businessDateTime(order.created_at, language === "fi" ? "fi-FI" : "en-GB") : "—")}</td><td>${escapeHtml(order.customer_name)}${order.admin_remark ? `<br><small>Remark: ${escapeHtml(order.admin_remark)}</small>` : ""}</td><td>${order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</td><td>${escapeHtml(paymentLabel(order))}</td><td>${escapeHtml(order.order_status)}</td><td>${money(order.discount_percent)}% / −€${money(order.discount_amount)}</td><td>€${money(order.total_amount)}</td></tr>`).join("");
     const range = `${fromDate ? escapeHtml(fromDate) : "All dates"} – ${toDate ? escapeHtml(toDate) : "All dates"}`;
-    reportWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Desi Dawat Order Report</title><style>body{font:13px Arial,sans-serif;color:#30150e;padding:10mm}h1,h2{color:#791d2a}.report-heading{text-align:center;margin:0 0 14px;color:#791d2a}.summary{display:flex;gap:12px;margin:16px 0}.summary div{flex:1;border:1px solid #c79b35;padding:10px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border:1px solid #aaa}th{background:#fff0c2}${letterheadStyles()}@page{size:A4 landscape;margin:10mm}</style></head><body>${renderLetterheadHtml()}<h2 class="report-heading">Order Report / Tilausraportti</h2><p><strong>Period:</strong> ${range}</p><div class="summary"><div>Orders: <strong>${summary.count}</strong></div><div>Order value (excluding cancelled): <strong>€${money(summary.value)}</strong></div><div>Discounts given: <strong>€${money(summary.discounts)}</strong></div><div>Delivery orders: <strong>${summary.delivery}</strong></div><div>Cancelled: <strong>${summary.cancelled}</strong></div></div><table><thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Order type</th><th>Payment</th><th>Status</th><th>Discount</th><th>Final total</th></tr></thead><tbody>${rows || '<tr><td colspan="8">No orders in this report period.</td></tr>'}</tbody></table></body></html>`);
+    reportWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Desi Dawat Order Report</title><style>body{font:13px Arial,sans-serif;color:#30150e;padding:10mm}h1,h2{color:#791d2a}.report-heading{text-align:center;margin:0 0 14px;color:#791d2a}.summary{display:flex;gap:12px;margin:16px 0}.summary div{flex:1;border:1px solid #c79b35;padding:10px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border:1px solid #aaa}th{background:#fff0c2}${letterheadStyles()}@page{size:A4 landscape;margin:10mm}</style></head><body>${renderLetterheadHtml()}<h2 class="report-heading">Order Report / Tilausraportti</h2><p><strong>Period:</strong> ${range}</p><div class="summary"><div>Orders: <strong>${summary.count}</strong></div><div>Order value (excluding cancelled): <strong>€${money(summary.value)}</strong></div><div>Refunds: <strong>€${money(summary.refunds)}</strong></div><div>Value after refunds: <strong>€${money(summary.netValue)}</strong></div><div>Discounts given: <strong>€${money(summary.discounts)}</strong></div><div>Delivery orders: <strong>${summary.delivery}</strong></div><div>Cancelled: <strong>${summary.cancelled}</strong></div></div><table><thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Order type</th><th>Payment</th><th>Status</th><th>Discount</th><th>Final total</th></tr></thead><tbody>${rows || '<tr><td colspan="8">No orders in this report period.</td></tr>'}</tbody></table></body></html>`);
     reportWindow.document.close();
     reportWindow.focus();
     reportWindow.onload = () => reportWindow.print();
@@ -636,7 +678,7 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
     // Receipt payment request: print only the payment method selected by this customer.
     const paymentDetails = buildReceiptPaymentDetails(order, money);
     receiptWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Desi Dawat Receipt</title><style>body{font:14px Arial,sans-serif;color:#30150e;padding:10mm}.brand{text-align:center;border-bottom:2px solid #c79b35;padding-bottom:10px}.brand img{width:70px;height:70px;object-fit:contain}.brand p:nth-of-type(1),.brand p:nth-of-type(2){font-size:14px;font-weight:700;line-height:1.4;margin:5px 0;color:#791d2a}h1,h2{color:#791d2a}.details{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{text-align:left;padding:8px;border-bottom:1px solid #ccc}.total{text-align:right;font-size:20px}.en{color:#655244}@page{size:A4;margin:10mm}/* Receipt print design: polish the page while preserving its existing text and order details. */
-*{box-sizing:border-box}body{font:14px/1.55 Arial,sans-serif;color:#39291f;max-width:760px;margin:18px auto;padding:30px 38px;background:#fff;border:1px solid #ead8b8;border-top:8px solid #c79b35;box-shadow:0 12px 36px rgba(48,21,14,.12)}header,.brand{text-align:center;border-bottom:1px solid #ead8b8;padding:0 0 17px;margin:0 0 20px}header img,.brand img{width:82px;height:82px;object-fit:contain;padding:3px;background:#21130e;border:2px solid #c79b35;border-radius:50%}header h1,.brand h1{font:700 28px Georgia,serif;letter-spacing:1.5px;color:#791d2a;margin:10px 0 6px}header p,.brand p{margin:4px 0;color:#65584d}h2{color:#791d2a;margin:18px 0 12px}body>h2{padding:11px 14px;background:#fff7e9;border-left:5px solid #c79b35;border-radius:4px}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.details p,body>p{margin:5px 0;padding:8px 10px;background:#fcf8f2;border:1px solid #eee4d7;border-radius:5px;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin:18px 0;border:1px solid #ead8b8}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #eee4d7}thead{background:#791d2a;color:#fff}th{color:#fff!important;font-weight:700}tbody tr:nth-child(even){background:#fcf8f2}.total{margin-top:16px;padding:13px 15px;text-align:right;font-size:22px;background:#fff3d9;border-left:5px solid #c79b35;border-bottom:2px solid #c79b35;border-radius:4px;color:#791d2a}hr{margin:17px 0;border:0;border-top:1px solid #d9c69f}body>p:last-child{text-align:center;background:transparent;border:0;color:#791d2a;font-weight:600}@media print{body{max-width:none;margin:0;padding:0;background:#fff;border:0;border-top:7px solid #c79b35;box-shadow:none}header,.brand,table,.details,.total{break-inside:avoid}thead{print-color-adjust:exact;-webkit-print-color-adjust:exact}tbody tr:nth-child(even),body>h2,.total,th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}/* Single-page receipt print: reduce print spacing so typical orders fit on one A4 page. */@page{size:A4;margin:6mm}@media print{body{max-width:none;margin:0;padding:0;border:0;border-top:4px solid #c79b35;box-shadow:none;font-size:10.5px;line-height:1.25}header,.brand{padding-bottom:6px;margin-bottom:7px}header img,.brand img{width:54px;height:54px;padding:2px}header h1,.brand h1{font-size:20px;margin:4px 0}header p,.brand p{margin:1px 0}h2{font-size:15px;margin:7px 0 5px}body>h2{padding:6px 9px}.details{gap:2px 7px}.details p,body>p{margin:2px 0;padding:4px 6px}table{margin:7px 0;font-size:10px}th,td{padding:4px 5px}.total{margin:6px 0;padding:7px 9px;font-size:17px}hr{margin:6px 0}header,.brand,.total{break-inside:avoid}table,.details{break-inside:auto}}/* Receipt print spacing: use more of the page height while keeping the receipt readable. */@media print{body{font-size:11.5px;line-height:1.4}header,.brand{padding-bottom:10px;margin-bottom:12px}header img,.brand img{width:62px;height:62px}header h1,.brand h1{font-size:22px;margin:6px 0}header p,.brand p{margin:3px 0}h2{font-size:16px;margin:12px 0 8px}body>h2{padding:8px 11px}.details{gap:5px 9px}.details p,body>p{margin:4px 0;padding:6px 8px}table{margin:12px 0;font-size:11px}th,td{padding:6px 7px}.total{margin:10px 0;padding:10px 12px;font-size:19px}hr{margin:10px 0}}/* Receipt color theme: emphasize the restaurant details and make item information easier to scan. */@media print{header p,.brand p{color:#6f4b16;font-weight:600}header p:first-of-type,.brand p:first-of-type{color:#791d2a;font-weight:700}header p:last-of-type,.brand p:last-of-type{color:#5b3510}h3{color:#791d2a;border-bottom:2px solid #c79b35;padding-bottom:4px}table{border:1px solid #d8b65a}thead{background:#791d2a!important;color:#fff!important}th{background:#791d2a!important;color:#fff!important}td{color:#35231d;border-bottom:1px solid #e8d7b2}tbody tr:nth-child(even){background:#fff7e5!important}.details p,body>p:not(:last-child){color:#35231d;background:#fff9ec;border-color:#e3cf9b}.details strong,body>p strong{color:#791d2a}.total{background:#fff0cc;border-left-color:#b58a26;border-bottom-color:#b58a26;color:#791d2a}}/* Sky-blue receipt accents: highlight item names and charge lines, with a clear border around the printed page. */@media print{body{border:2px solid #3b91bd!important;padding:5mm!important;border-top:6px solid #267ba5!important}header,.brand{border-bottom:1px solid #9ecfe4}header p,.brand p{color:#245c78!important}header p:first-of-type,.brand p:first-of-type{color:#175b83!important}header p:last-of-type,.brand p:last-of-type{color:#245c78!important}h3{color:#175b83!important;border-color:#3b91bd!important}table{border:1px solid #76b9d4!important}thead,th{background:#267ba5!important;color:#fff!important}td{border-bottom:1px solid #c9e4ef!important}tbody td:first-child{color:#175b83!important;font-weight:700}tbody tr:nth-child(even){background:#edf8fc!important}.details p,body>p:not(:last-child){color:#234b5d!important;background:#f0f9fc!important;border-color:#b7dce9!important}.details strong,body>p strong{color:#175b83!important}.total{background:#e6f5fb!important;border-color:#3b91bd!important;color:#144f70!important}}/* Minimal receipt theme: replace colored cards with clean typography, fine dividers, and one restrained blue accent. */@media print{body{color:#202124!important;background:#fff!important;border:1px solid #c79b35!important;border-top:4px solid #c79b35!important}h1,h2,h3{color:#202124!important}header,.brand{border-bottom:1px solid #dadce0!important}header p,.brand p,header p:first-of-type,.brand p:first-of-type,header p:last-of-type,.brand p:last-of-type{color:#5f6368!important}.details p,body>p:not(:last-child){color:#3c4043!important;background:transparent!important;border:0!important;border-bottom:1px solid #e8eaed!important;border-radius:0!important;padding:5px 0!important}.details strong,body>p strong{color:#5f6368!important}.details p{border-bottom:1px solid #e8eaed!important}body>h2{background:transparent!important;border:0!important;border-bottom:1px solid #e8eaed!important;border-radius:0!important;padding:7px 0!important}h3{border-color:#dadce0!important}table{border:0!important}thead,th{background:#f8f9fa!important;color:#3c4043!important}th{border-bottom:2px solid #c79b35!important}td{color:#3c4043!important;border-bottom:1px solid #e8eaed!important}tbody td:first-child{color:#202124!important;font-weight:600!important}tbody tr:nth-child(even){background:#fff!important}.total{background:transparent!important;border:0!important;border-top:2px solid #c79b35!important;border-bottom:1px solid #dadce0!important;border-radius:0!important;color:#202124!important;padding:9px 0!important}.total strong{color:#1a73e8!important}}/* Receipt payment block: keep selected payment instructions compact and distinct on the printed receipt. */.receipt-payment-page{break-before:page;page-break-before:always;box-sizing:border-box;min-height:270mm;margin:0;padding:18mm;border:1px solid #c79b35;border-top:5px solid #c79b35}.payment-page-brand{text-align:center;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid #dadce0}.payment-page-brand h1{font:700 24px Georgia,serif;color:#202124;margin:0 0 6px}.payment-page-brand p{margin:3px 0;color:#5f6368}.payment-method-option{margin:14px 0;padding:12px;border:1px solid #dadce0;break-inside:avoid}.payment-method-option h2{margin:0 0 8px}.payment-method-option p{margin:5px 0}.receipt-payment-details{margin:18px 0;padding:12px 0;border-top:1px solid #dadce0;break-inside:avoid}.receipt-payment-details h2{font-size:18px;color:#202124}.receipt-payment-details p{margin:8px 0}.payment-instruction{margin-top:20px!important;font-weight:700}.receipt-payment-details h3{margin:3px 0 4px;font-size:12px;color:#202124}.receipt-payment-details p{margin:2px 0;padding:0;border:0;background:transparent;color:#3c4043}.receipt-mobile-payment{display:flex;align-items:center;gap:8px}.receipt-mobile-payment img{width:256px;height:256px;object-fit:contain}.receipt-mobile-payment p{margin:0}${letterheadStyles()}</style></head><body>${renderLetterheadHtml()}<h2>TILAUSKUITTI / Order Receipt</h2><div class="details"><p><strong>Kuitti nro / Receipt No.</strong><br>#${escapeHtml(order.receipt_number || order.order_id)}</p><p><strong>Päivämäärä / Date</strong><br>${escapeHtml(order.created_at ? new Date(order.created_at).toLocaleString() : "—")}</p><p><strong>Asiakas / Customer</strong><br>${escapeHtml(order.customer_name)}</p><p><strong>Puhelin / Phone</strong><br>${escapeHtml(order.customer_phone)}</p><p><strong>Tilaustyyppi / Order Type</strong><br>${order.order_type === "delivery" ? "Kotiinkuljetus / Home Delivery" : "Nouto / Takeaway"}</p></div>${address}${preferredTime}${notes}<hr><h3>Tuotteet / Items</h3><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${dishes}</tbody></table><p>Ruokien välisummaa / Food Subtotal: €${money(subtotal)}</p>${discountLine}<p>Kuljetusmaksu / Delivery Charge: €${money(order.delivery_charge)}</p><h2 class="total">YHTEENSÄ / TOTAL: €${money(order.total_amount)}</h2><p><strong>Tilauksen tila / Order Status:</strong> ${escapeHtml(order.order_status)}</p><p>🙏 Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat! ❤️</p>${paymentDetails}</body></html>`);
+*{box-sizing:border-box}body{font:14px/1.55 Arial,sans-serif;color:#39291f;max-width:760px;margin:18px auto;padding:30px 38px;background:#fff;border:1px solid #ead8b8;border-top:8px solid #c79b35;box-shadow:0 12px 36px rgba(48,21,14,.12)}header,.brand{text-align:center;border-bottom:1px solid #ead8b8;padding:0 0 17px;margin:0 0 20px}header img,.brand img{width:82px;height:82px;object-fit:contain;padding:3px;background:#21130e;border:2px solid #c79b35;border-radius:50%}header h1,.brand h1{font:700 28px Georgia,serif;letter-spacing:1.5px;color:#791d2a;margin:10px 0 6px}header p,.brand p{margin:4px 0;color:#65584d}h2{color:#791d2a;margin:18px 0 12px}body>h2{padding:11px 14px;background:#fff7e9;border-left:5px solid #c79b35;border-radius:4px}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.details p,body>p{margin:5px 0;padding:8px 10px;background:#fcf8f2;border:1px solid #eee4d7;border-radius:5px;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;margin:18px 0;border:1px solid #ead8b8}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #eee4d7}thead{background:#791d2a;color:#fff}th{color:#fff!important;font-weight:700}tbody tr:nth-child(even){background:#fcf8f2}.total{margin-top:16px;padding:13px 15px;text-align:right;font-size:22px;background:#fff3d9;border-left:5px solid #c79b35;border-bottom:2px solid #c79b35;border-radius:4px;color:#791d2a}hr{margin:17px 0;border:0;border-top:1px solid #d9c69f}body>p:last-child{text-align:center;background:transparent;border:0;color:#791d2a;font-weight:600}@media print{body{max-width:none;margin:0;padding:0;background:#fff;border:0;border-top:7px solid #c79b35;box-shadow:none}header,.brand,table,.details,.total{break-inside:avoid}thead{print-color-adjust:exact;-webkit-print-color-adjust:exact}tbody tr:nth-child(even),body>h2,.total,th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}/* Single-page receipt print: reduce print spacing so typical orders fit on one A4 page. */@page{size:A4;margin:6mm}@media print{body{max-width:none;margin:0;padding:0;border:0;border-top:4px solid #c79b35;box-shadow:none;font-size:10.5px;line-height:1.25}header,.brand{padding-bottom:6px;margin-bottom:7px}header img,.brand img{width:54px;height:54px;padding:2px}header h1,.brand h1{font-size:20px;margin:4px 0}header p,.brand p{margin:1px 0}h2{font-size:15px;margin:7px 0 5px}body>h2{padding:6px 9px}.details{gap:2px 7px}.details p,body>p{margin:2px 0;padding:4px 6px}table{margin:7px 0;font-size:10px}th,td{padding:4px 5px}.total{margin:6px 0;padding:7px 9px;font-size:17px}hr{margin:6px 0}header,.brand,.total{break-inside:avoid}table,.details{break-inside:auto}}/* Receipt print spacing: use more of the page height while keeping the receipt readable. */@media print{body{font-size:11.5px;line-height:1.4}header,.brand{padding-bottom:10px;margin-bottom:12px}header img,.brand img{width:62px;height:62px}header h1,.brand h1{font-size:22px;margin:6px 0}header p,.brand p{margin:3px 0}h2{font-size:16px;margin:12px 0 8px}body>h2{padding:8px 11px}.details{gap:5px 9px}.details p,body>p{margin:4px 0;padding:6px 8px}table{margin:12px 0;font-size:11px}th,td{padding:6px 7px}.total{margin:10px 0;padding:10px 12px;font-size:19px}hr{margin:10px 0}}/* Receipt color theme: emphasize the restaurant details and make item information easier to scan. */@media print{header p,.brand p{color:#6f4b16;font-weight:600}header p:first-of-type,.brand p:first-of-type{color:#791d2a;font-weight:700}header p:last-of-type,.brand p:last-of-type{color:#5b3510}h3{color:#791d2a;border-bottom:2px solid #c79b35;padding-bottom:4px}table{border:1px solid #d8b65a}thead{background:#791d2a!important;color:#fff!important}th{background:#791d2a!important;color:#fff!important}td{color:#35231d;border-bottom:1px solid #e8d7b2}tbody tr:nth-child(even){background:#fff7e5!important}.details p,body>p:not(:last-child){color:#35231d;background:#fff9ec;border-color:#e3cf9b}.details strong,body>p strong{color:#791d2a}.total{background:#fff0cc;border-left-color:#b58a26;border-bottom-color:#b58a26;color:#791d2a}}/* Sky-blue receipt accents: highlight item names and charge lines, with a clear border around the printed page. */@media print{body{border:2px solid #3b91bd!important;padding:5mm!important;border-top:6px solid #267ba5!important}header,.brand{border-bottom:1px solid #9ecfe4}header p,.brand p{color:#245c78!important}header p:first-of-type,.brand p:first-of-type{color:#175b83!important}header p:last-of-type,.brand p:last-of-type{color:#245c78!important}h3{color:#175b83!important;border-color:#3b91bd!important}table{border:1px solid #76b9d4!important}thead,th{background:#267ba5!important;color:#fff!important}td{border-bottom:1px solid #c9e4ef!important}tbody td:first-child{color:#175b83!important;font-weight:700}tbody tr:nth-child(even){background:#edf8fc!important}.details p,body>p:not(:last-child){color:#234b5d!important;background:#f0f9fc!important;border-color:#b7dce9!important}.details strong,body>p strong{color:#175b83!important}.total{background:#e6f5fb!important;border-color:#3b91bd!important;color:#144f70!important}}/* Minimal receipt theme: replace colored cards with clean typography, fine dividers, and one restrained blue accent. */@media print{body{color:#202124!important;background:#fff!important;border:1px solid #c79b35!important;border-top:4px solid #c79b35!important}h1,h2,h3{color:#202124!important}header,.brand{border-bottom:1px solid #dadce0!important}header p,.brand p,header p:first-of-type,.brand p:first-of-type,header p:last-of-type,.brand p:last-of-type{color:#5f6368!important}.details p,body>p:not(:last-child){color:#3c4043!important;background:transparent!important;border:0!important;border-bottom:1px solid #e8eaed!important;border-radius:0!important;padding:5px 0!important}.details strong,body>p strong{color:#5f6368!important}.details p{border-bottom:1px solid #e8eaed!important}body>h2{background:transparent!important;border:0!important;border-bottom:1px solid #e8eaed!important;border-radius:0!important;padding:7px 0!important}h3{border-color:#dadce0!important}table{border:0!important}thead,th{background:#f8f9fa!important;color:#3c4043!important}th{border-bottom:2px solid #c79b35!important}td{color:#3c4043!important;border-bottom:1px solid #e8eaed!important}tbody td:first-child{color:#202124!important;font-weight:600!important}tbody tr:nth-child(even){background:#fff!important}.total{background:transparent!important;border:0!important;border-top:2px solid #c79b35!important;border-bottom:1px solid #dadce0!important;border-radius:0!important;color:#202124!important;padding:9px 0!important}.total strong{color:#1a73e8!important}}/* Receipt payment block: keep selected payment instructions compact and distinct on the printed receipt. */.receipt-payment-page{break-before:page;page-break-before:always;box-sizing:border-box;min-height:270mm;margin:0;padding:18mm;border:1px solid #c79b35;border-top:5px solid #c79b35}.payment-page-brand{text-align:center;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid #dadce0}.payment-page-brand h1{font:700 24px Georgia,serif;color:#202124;margin:0 0 6px}.payment-page-brand p{margin:3px 0;color:#5f6368}.payment-method-option{margin:14px 0;padding:12px;border:1px solid #dadce0;break-inside:avoid}.payment-method-option h2{margin:0 0 8px}.payment-method-option p{margin:5px 0}.receipt-payment-details{margin:18px 0;padding:12px 0;border-top:1px solid #dadce0;break-inside:avoid}.receipt-payment-details h2{font-size:18px;color:#202124}.receipt-payment-details p{margin:8px 0}.payment-instruction{margin-top:20px!important;font-weight:700}.receipt-payment-details h3{margin:3px 0 4px;font-size:12px;color:#202124}.receipt-payment-details p{margin:2px 0;padding:0;border:0;background:transparent;color:#3c4043}.receipt-mobile-payment{display:flex;align-items:center;gap:8px}.receipt-mobile-payment img{width:256px;height:256px;object-fit:contain}.receipt-mobile-payment p{margin:0}${letterheadStyles()}</style></head><body>${renderLetterheadHtml()}<h2>TILAUSKUITTI / Order Receipt</h2><div class="details"><p><strong>Kuitti nro / Receipt No.</strong><br>#${escapeHtml(order.receipt_number || order.order_id)}</p><p><strong>Päivämäärä / Date</strong><br>${escapeHtml(order.created_at ? businessDateTime(order.created_at, language === "fi" ? "fi-FI" : "en-GB") : "—")}</p><p><strong>Asiakas / Customer</strong><br>${escapeHtml(order.customer_name)}</p><p><strong>Puhelin / Phone</strong><br>${escapeHtml(order.customer_phone)}</p><p><strong>Tilaustyyppi / Order Type</strong><br>${order.order_type === "delivery" ? "Kotiinkuljetus / Home Delivery" : "Nouto / Takeaway"}</p></div>${address}${preferredTime}${notes}<hr><h3>Tuotteet / Items</h3><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${dishes}</tbody></table><p>Ruokien välisummaa / Food Subtotal: €${money(subtotal)}</p>${discountLine}<p>Kuljetusmaksu / Delivery Charge: €${money(order.delivery_charge)}</p><h2 class="total">YHTEENSÄ / TOTAL: €${money(order.total_amount)}</h2><p><strong>Tilauksen tila / Order Status:</strong> ${escapeHtml(order.order_status)}</p><p>🙏 Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat! ❤️</p>${paymentDetails}</body></html>`);
     receiptWindow.onload = async () => {
       if (downloadImage) {
         try {
@@ -657,44 +699,44 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
 
   return (
     <div className="time-management receipts-reports">
-      <div className="order-management-navigation" role="group" aria-label="Order management views">
+      <div className="order-management-navigation" role="group" aria-label={ui("Order management views")}>
         <div className="order-management-primary-actions">
           <button type="button" className={`order-management-view-card${orderManagementView === "live" ? " is-active" : ""}`} aria-pressed={orderManagementView === "live"} onClick={() => setOrderManagementView((current) => current === "live" ? "" : "live")}>
-            <span className="order-management-view-icon" aria-hidden="true">●</span><span className="order-management-view-copy"><strong>Live Orders / Live-tilaukset</strong><small>Open queue / Avoimet tilaukset</small></span><span className="order-management-view-count">{openLiveOrders.length}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+            <span className="order-management-view-icon" aria-hidden="true">●</span><span className="order-management-view-copy"><strong>{ui(t("Avoimet tilaukset", "Live Orders"))}</strong><small>{ui(t("Avoimet tilaukset", "Open queue"))}</small></span><span className="order-management-view-count">{ui(openLiveOrders.length)}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
           </button>
           <button type="button" className={`order-management-view-card${orderManagementView === "history" ? " is-active" : ""}`} aria-pressed={orderManagementView === "history"} onClick={() => setOrderManagementView((current) => current === "history" ? "" : "history")}>
-            <span className="order-management-view-icon" aria-hidden="true">▤</span><span className="order-management-view-copy"><strong>Order History / Tilaushistoria</strong><small>Receipts and orders / Kuitit ja tilaukset</small></span><span className="order-management-view-count">{orders.length}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+            <span className="order-management-view-icon" aria-hidden="true">▤</span><span className="order-management-view-copy"><strong>{ui(t("Tilaushistoria", "Order History"))}</strong><small>{ui(t("Kuitit ja tilaukset", "Receipts and orders"))}</small></span><span className="order-management-view-count">{ui(dashboard?.allCount || 0)}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
           </button>
           <button type="button" className={`order-management-view-card${orderManagementView === "sales" ? " is-active" : ""}`} aria-pressed={orderManagementView === "sales"} onClick={() => setOrderManagementView((current) => current === "sales" ? "" : "sales")}>
-            <span className="order-management-view-icon" aria-hidden="true">▥</span><span className="order-management-view-copy"><strong>Sales Report / Myyntiraportti</strong><small>Sales totals and best-selling dishes / Myynti ja suosituimmat annokset</small></span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+            <span className="order-management-view-icon" aria-hidden="true">▥</span><span className="order-management-view-copy"><strong>{ui(t("Myyntiraportti", "Sales Report"))}</strong><small>{ui(t("Myynti ja suosituimmat annokset", "Sales totals and best-selling dishes"))}</small></span><span className="order-management-view-arrow" aria-hidden="true">→</span>
           </button>
         </div>
         <button type="button" className={`order-management-create-card${orderManagementView === "create" ? " is-active" : ""}`} aria-pressed={orderManagementView === "create"} onClick={() => setOrderManagementView((current) => current === "create" ? "" : "create")}>
-          <span className="order-management-view-icon" aria-hidden="true">＋</span><span className="order-management-view-copy"><strong>Create Order Receipt / Luo tilauskuitti</strong><small>Create a manual order and receipt / Luo manuaalinen tilaus ja kuitti</small></span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+          <span className="order-management-view-icon" aria-hidden="true">＋</span><span className="order-management-view-copy"><strong>{ui(t("Luo tilauskuitti", "Create Order Receipt"))}</strong><small>{ui(t("Luo manuaalinen tilaus ja kuitti", "Create a manual order and receipt"))}</small></span><span className="order-management-view-arrow" aria-hidden="true">→</span>
         </button>
       </div>
 
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {message && <p className="form-success" role="status">{message}</p>}
+      {error && <p className="form-error" role="alert">{ui(error)}</p>}
+      {message && <p className="form-success" role="status">{ui(message)}</p>}
 
       {orderManagementView === "live" && <section className="live-orders-panel" aria-labelledby="live-orders-heading">
         <div className="live-orders-heading">
           <div>
-            <div className="live-orders-title-line"><span className={`live-orders-indicator ${liveConnection === "online" ? "is-online" : ""}`} aria-hidden="true" /><h3 id="live-orders-heading">Live Orders / Live-tilaukset</h3><span className="live-orders-count">{openLiveOrders.length} open</span></div>
-            <p>New orders appear automatically while this admin page is open. Checks every 10 seconds{liveLastChecked ? ` · Last checked ${liveLastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}{liveConnection === "retrying" ? " · Reconnecting…" : ""}</p>
+            <div className="live-orders-title-line"><span className={`live-orders-indicator ${liveConnection === "online" ? "is-online" : ""}`} aria-hidden="true" /><h3 id="live-orders-heading">{ui(t("Avoimet tilaukset", "Live Orders"))}</h3><span className="live-orders-count">{ui(openLiveOrders.length)}{ui("open")}</span></div>
+            <p>{ui("New orders appear automatically while this admin page is open. Checks every 10 seconds")}{ui(liveLastChecked ? ` · Last checked ${liveLastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "")}{ui(liveConnection === "retrying" ? " · Reconnecting…" : "")}</p>
           </div>
           <div className="live-orders-controls">
-            <button type="button" className={`button ${soundAlerts ? "button-primary" : "button-outline"}`} aria-pressed={soundAlerts} onClick={toggleSoundAlerts}>{soundAlerts ? "♫ Sound on" : "♫ Sound off"}</button>
-            <button type="button" className={`button ${desktopAlerts ? "button-primary" : "button-outline"}`} aria-pressed={desktopAlerts} onClick={toggleDesktopAlerts}>{desktopAlerts ? "▣ Desktop alerts on" : "▣ Enable desktop alerts"}</button>
-            <button type="button" className="button button-outline" onClick={loadOrders} disabled={loading}>{loading ? "Refreshing…" : "Refresh now"}</button>
+            <button type="button" className={`button ${soundAlerts ? "button-primary" : "button-outline"}`} aria-pressed={soundAlerts} onClick={toggleSoundAlerts}>{ui(soundAlerts ? "♫ Sound on" : "♫ Sound off")}</button>
+            <button type="button" className={`button ${desktopAlerts ? "button-primary" : "button-outline"}`} aria-pressed={desktopAlerts} onClick={toggleDesktopAlerts}>{ui(desktopAlerts ? "▣ Desktop alerts on" : "▣ Enable desktop alerts")}</button>
+            <button type="button" className="button button-outline" onClick={loadOrders} disabled={loading}>{ui(loading ? "Refreshing…" : "Refresh now")}</button>
           </div>
         </div>
-        {liveOrders.length === 0 ? <div className="live-orders-empty"><span aria-hidden="true">✓</span><strong>All caught up</strong><p>New customer orders will show here as soon as they arrive.</p></div> : (
+        {liveOrders.length === 0 ? <div className="live-orders-empty"><span aria-hidden="true">✓</span><strong>{ui("All caught up")}</strong><p>{ui("New customer orders will show here as soon as they arrive.")}</p></div> : (
           <div className="live-order-board" aria-live="polite">
             {liveOrderGroups.map((group) => <section key={group.status} className={`live-order-column live-order-column-${group.status}`} aria-labelledby={`live-order-column-${group.status}`}>
               <header className="live-order-column-heading">
-                <strong id={`live-order-column-${group.status}`}>{group.title}</strong>
-                <span>{group.orders.length}</span>
+                <strong id={`live-order-column-${group.status}`}>{ui(group.title)}</strong>
+                <span>{ui(group.orders.length)}</span>
               </header>
               <div className="live-order-column-list">
             {group.orders.map((order) => {
@@ -703,24 +745,24 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
               const isNew = newOrderIds.has(String(order.order_id));
               return <article className={`live-order-card live-order-card-${status}${isNew ? " is-new" : ""}`} key={order.order_id}>
                 <div className="live-order-card-top">
-                  <strong>Serial #{order.receipt_number || order.order_id}</strong>
-                  {isNew ? <span className="live-order-new-badge">NEW</span> : <span className={`live-order-status status-${status}`}>{status}</span>}
+                  <strong>{ui("Serial #")}{ui(order.receipt_number || order.order_id)}</strong>
+                  {isNew ? <span className="live-order-new-badge">{ui("NEW")}</span> : <span className={`live-order-status status-${status}`}>{ui(status)}</span>}
                 </div>
-                <div className="live-order-customer"><strong>{order.customer_name || "Customer"}</strong><a href={`tel:${String(order.customer_phone || "").replace(/[^+\d]/g, "")}`}>{order.customer_phone || "No phone number"}</a></div>
-                <div className="live-order-meta"><span>{order.order_type === "delivery" ? "⌂ Home delivery" : "↗ Pickup"}</span><span>{order.created_at ? new Date(order.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</span><strong>€{money(order.total_amount)}</strong></div>
+                <div className="live-order-customer"><strong>{ui(order.customer_name || "Customer")}</strong><a href={`tel:${String(order.customer_phone || "").replace(/[^+\d]/g, "")}`}>{ui(order.customer_phone || "No phone number")}</a></div>
+                <div className="live-order-meta"><span>{ui(order.order_type === "delivery" ? "⌂ Home delivery" : "↗ Pickup")}</span><span>{t("Ajankohta", "Scheduled")}: {scheduledDateKey(order)} {String(order.preferred_time || "").slice(0,5) || "-"}</span><strong>€{ui(money(order.total_amount))}</strong></div>
+                {scheduledDateKey(order) < businessDateKey() && order.order_status !== "completed" && <p className="notice">{t("Aiemman päivän keskeneräinen tilaus", "Overdue - unfinished order from an earlier day")}</p>}
                 {order.order_type === "delivery" && order.delivery_address && <p className="live-order-address">{order.delivery_address}</p>}
-                <ul className="live-order-items">{(order.items || []).map((item, index) => <li key={`${item.item_id || item.item_name}-${index}`}><span>{item.item_name}</span><strong>× {item.quantity}</strong></li>)}</ul>
-                {order.customer_notes && <p className="live-order-note"><strong>Customer note:</strong> {order.customer_notes}</p>}
-                <div className="live-order-footer"><span className={waitingForPayment ? "live-payment-waiting" : "live-payment-ok"}>{waitingForPayment ? `Payment: ${paymentLabel(order)}` : paymentLabel(order)}</span>
-                  <label className="live-order-status-control">Order status
-                    <select aria-label={`Status for live order ${order.receipt_number || order.order_id}`} value={status} disabled={Boolean(updatingStatuses[order.order_id]) || waitingForPayment} onChange={(event) => changeReceiptStatus(order, event.target.value)}>
-                      {["pending", "preparing", "completed"].map((orderStatus) => <option key={orderStatus} value={orderStatus}>{orderStatus === "pending" && order.payment_method === "stripe" && order.payment_status === "paid" ? "Pending · awaiting restaurant confirmation" : orderStatus.charAt(0).toUpperCase() + orderStatus.slice(1)}</option>)}
+                <ul className="live-order-items">{(order.items || []).map((item, index) => <li key={`${item.item_id || item.item_name}-${index}`}><span>{ui(item.item_name)}</span><strong>{ui("×")}{ui(item.quantity)}</strong></li>)}</ul>
+                {order.customer_notes && <p className="live-order-note"><strong>{ui("Customer note:")}</strong> {ui(order.customer_notes)}</p>}
+                <div className="live-order-footer"><span className={waitingForPayment ? "live-payment-waiting" : "live-payment-ok"}>{ui(waitingForPayment ? `Payment: ${paymentLabel(order)}` : paymentLabel(order))}</span>
+                  <label className="live-order-status-control">{ui("Order status")}<select aria-label={`Status for live order ${order.receipt_number || order.order_id}`} value={status} disabled={Boolean(updatingStatuses[order.order_id]) || waitingForPayment} onChange={(event) => changeReceiptStatus(order, event.target.value)}>
+                      {["pending", "preparing", "completed"].map((orderStatus) => <option key={orderStatus} value={orderStatus}>{ui(orderStatus === "pending" && order.payment_method === "stripe" && order.payment_status === "paid" ? "Pending · awaiting restaurant confirmation" : orderStatus.charAt(0).toUpperCase() + orderStatus.slice(1))}</option>)}
                     </select>
                   </label>
                 </div>
               </article>;
             })}
-              {!group.orders.length && <p className="live-order-column-empty">No {group.status} orders</p>}
+              {!group.orders.length && <p className="live-order-column-empty">{ui("No")}{ui(group.status)}{ui("orders")}</p>}
               </div>
             </section>)}
           </div>
@@ -730,27 +772,26 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
       {/* Report controls: filter the report and totals by date range. */}
       {orderManagementView === "history" && <>
       <div className="form-grid report-filters">
-        <label>From date<input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
-        <label>To date<input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
+        <label>{ui(t("Alkupäivä", "From date"))}<input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
+        <label>{ui(t("Loppupäivä", "To date"))}<input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
       </div>
-      <div className="form-actions"><button type="button" className="button button-primary" onClick={printReport} disabled={loading}>Print / Save report</button><button type="button" className="button button-outline" onClick={() => { setFromDate(""); setToDate(""); }}>Clear filters</button></div>
+      <div className="form-actions"><button type="button" className="button button-primary" onClick={printReport} disabled={loading}>{ui("Print / Save report")}</button><button type="button" className="button button-outline" onClick={() => { setFromDate(""); setToDate(""); }}>{ui("Clear filters")}</button></div>
       </>}
       {orderManagementView === "create" && <>
       <section className="manual-receipt-panel" aria-labelledby="manual-receipt-heading">
-        <div className="panel-heading"><div><h3 id="manual-receipt-heading">Create a receipt / order</h3><p>Use a saved customer or enter a new one. Prices and receipt details come from the same checkout and receipt flow as customer orders.</p></div></div>
-        {manualError && <p className="form-error" role="alert">{manualError}</p>}
-        {manualLoading ? <p>Loading customers and available menu items...</p> : (
+        <div className="panel-heading"><div><h3 id="manual-receipt-heading">{ui("Create a receipt / order")}</h3><p>{ui("Use a saved customer or enter a new one. Prices and receipt details come from the same checkout and receipt flow as customer orders.")}</p></div></div>
+        {manualError && <p className="form-error" role="alert">{ui(manualError)}</p>}
+        {manualLoading ? <p>{ui("Loading customers and available menu items...")}</p> : (
           <form onSubmit={createAdminReceipt}>
             <div className="form-grid manual-receipt-grid">
-              <label className="manual-customer-search" ref={customerSearchRef}>Customer
-                <input
+              <label className="manual-customer-search" ref={customerSearchRef}>{ui("Customer")}<input
                   type="search"
                   role="combobox"
                   aria-autocomplete="list"
                   aria-expanded={customerSearchOpen}
                   aria-controls="manual-customer-options"
                   autoComplete="off"
-                  placeholder="Search by customer name or phone"
+                  placeholder={ui("Search by customer name or phone")}
                   value={customerSearch}
                   onFocus={() => setCustomerSearchOpen(true)}
                   onChange={(event) => {
@@ -765,126 +806,159 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
                   }}
                 />
                 {customerSearchOpen && <div className="manual-customer-options" id="manual-customer-options" role="listbox">
-                  <button type="button" role="option" aria-selected={customerChoice === "new"} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseCustomer("new")}>New customer</button>
+                  <button type="button" role="option" aria-selected={customerChoice === "new"} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseCustomer("new")}>{ui("New customer")}</button>
                   {customers
                     .filter((customer) => `${customer.customer_name || ""} ${customer.customer_phone || ""}`.toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase()))
                     .map((customer) => <button type="button" role="option" aria-selected={customerChoice === String(customer.customer_id)} key={customer.customer_id} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseCustomer(String(customer.customer_id))}>{customer.customer_name} · {customer.customer_phone}</button>)}
-                  {customers.length > 0 && !customers.some((customer) => `${customer.customer_name || ""} ${customer.customer_phone || ""}`.toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase())) && <span className="manual-customer-no-results">No saved customers match.</span>}
+                  {customers.length > 0 && !customers.some((customer) => `${customer.customer_name || ""} ${customer.customer_phone || ""}`.toLocaleLowerCase().includes(customerSearch.trim().toLocaleLowerCase())) && <span className="manual-customer-no-results">{ui("No saved customers match.")}</span>}
                 </div>}
               </label>
-              <label>Customer name *<input required minLength={2} maxLength={120} value={manualOrder.customer_name} onChange={(event) => updateManualOrder("customer_name", event.target.value)} /></label>
-              <label>Phone *<input required type="tel" maxLength={30} value={manualOrder.customer_phone} onChange={(event) => updateManualOrder("customer_phone", event.target.value)} /></label>
-              <label>Order type
-                <select value={manualOrder.order_type} onChange={(event) => updateManualOrder("order_type", event.target.value)}><option value="takeaway">Pickup / takeaway</option><option value="delivery">Home delivery</option></select>
+              <label>{ui("Customer name *")}<input required minLength={2} maxLength={120} value={manualOrder.customer_name} onChange={(event) => updateManualOrder("customer_name", event.target.value)} /></label>
+              <label>{ui("Phone *")}<input required type="tel" maxLength={30} value={manualOrder.customer_phone} onChange={(event) => updateManualOrder("customer_phone", event.target.value)} /></label>
+              <label>{ui("Order type")}<select value={manualOrder.order_type} onChange={(event) => updateManualOrder("order_type", event.target.value)}><option value="takeaway">{ui("Pickup / takeaway")}</option><option value="delivery">{ui("Home delivery")}</option></select>
               </label>
-              {manualOrder.order_type === "delivery" && <label className="manual-receipt-wide">Delivery address *<textarea required minLength={6} maxLength={500} rows={2} value={manualOrder.delivery_address} onChange={(event) => updateManualOrder("delivery_address", event.target.value)} /></label>}
-              {manualOrder.order_type === "delivery" && <label className="manual-receipt-wide manual-fee-toggle"><input type="checkbox" checked={manualOrder.manual_delivery_charge} onChange={(event) => updateManualOrder("manual_delivery_charge", event.target.checked)} /> Enter delivery charge manually if route lookup is unavailable</label>}
-              {manualOrder.order_type === "delivery" && manualOrder.manual_delivery_charge && <label>Manual delivery charge (€) *<input required type="number" min="0" step="0.01" value={manualOrder.delivery_charge} onChange={(event) => updateManualOrder("delivery_charge", event.target.value)} /></label>}
-              <label>Discount type<select value={manualOrder.discount_type} onChange={(event) => updateManualOrder("discount_type", event.target.value)}><option value="percent">Percentage (%)</option><option value="flat">Fixed amount (€)</option></select></label>
-              <label>Discount value<input type="number" min="0" step="0.01" max={manualOrder.discount_type === "percent" ? "100" : undefined} value={manualOrder.discount_value} onChange={(event) => updateManualOrder("discount_value", event.target.value)} placeholder={manualOrder.discount_type === "percent" ? "0–100%" : "€ amount"} /></label>
-              <label>Preferred {manualOrder.order_type === "delivery" ? "delivery" : "pickup"} time *<input required type="time" value={manualOrder.preferred_time} onChange={(event) => updateManualOrder("preferred_time", event.target.value)} /></label>
-              <label>Payment method
-                <select value={manualOrder.payment_method} onChange={(event) => updateManualOrder("payment_method", event.target.value)}><option value="pay_on_delivery">Pay on delivery or pickup</option><option value="iban_transfer">Bank transfer</option><option value="mobile_scan_pay">MobilePay QR</option></select>
+              {manualOrder.order_type === "delivery" && <label className="manual-receipt-wide">{ui("Delivery address *")}<textarea required minLength={6} maxLength={500} rows={2} value={manualOrder.delivery_address} onChange={(event) => updateManualOrder("delivery_address", event.target.value)} /></label>}
+              {manualOrder.order_type === "delivery" && <label className="manual-receipt-wide manual-fee-toggle"><input type="checkbox" checked={manualOrder.manual_delivery_charge} onChange={(event) => updateManualOrder("manual_delivery_charge", event.target.checked)} />{ui("Enter delivery charge manually if route lookup is unavailable")}</label>}
+              {manualOrder.order_type === "delivery" && manualOrder.manual_delivery_charge && <label>{ui("Manual delivery charge (€) *")}<input required type="number" min="0" step="0.01" value={manualOrder.delivery_charge} onChange={(event) => updateManualOrder("delivery_charge", event.target.value)} /></label>}
+              <label>{ui("Discount type")}<select value={manualOrder.discount_type} onChange={(event) => updateManualOrder("discount_type", event.target.value)}><option value="percent">{ui("Percentage (%)")}</option><option value="flat">{ui("Fixed amount (€)")}</option></select></label>
+              <label>{ui("Discount value")}<input type="number" min="0" step="0.01" max={manualOrder.discount_type === "percent" ? "100" : undefined} value={manualOrder.discount_value} onChange={(event) => updateManualOrder("discount_value", event.target.value)} placeholder={manualOrder.discount_type === "percent" ? "0–100%" : "€ amount"} /></label>
+              <label>{ui("Preferred")}{ui(manualOrder.order_type === "delivery" ? "delivery" : "pickup")}{ui("time *")}<input required type="time" value={manualOrder.preferred_time} onChange={(event) => updateManualOrder("preferred_time", event.target.value)} /></label>
+              <label>{ui("Payment method")}<select value={manualOrder.payment_method} onChange={(event) => updateManualOrder("payment_method", event.target.value)}><option value="pay_on_delivery">{ui("Pay on delivery or pickup")}</option><option value="iban_transfer">{ui("Bank transfer")}</option><option value="mobile_scan_pay">{ui("MobilePay QR")}</option></select>
               </label>
-              <label className="manual-receipt-wide">Customer note (optional)<textarea maxLength={1000} rows={2} value={manualOrder.customer_notes} onChange={(event) => updateManualOrder("customer_notes", event.target.value)} /></label>
+              <label className="manual-receipt-wide">{ui("Customer note (optional)")}<textarea maxLength={1000} rows={2} value={manualOrder.customer_notes} onChange={(event) => updateManualOrder("customer_notes", event.target.value)} /></label>
             </div>
-            <section className="manual-receipt-items-picker" aria-label="Purchased items and quantities">
-              <strong>Purchased items and quantities *</strong>
-              <div className="manual-receipt-categories">{menuCategories.map((category) => <button type="button" key={category} className={`button ${activeMenuCategory === category ? "button-primary" : "button-outline"}`} aria-expanded={activeMenuCategory === category} onClick={() => setActiveMenuCategory(activeMenuCategory === category ? "" : category)}>{category}</button>)}</div>
+            <section className="manual-receipt-items-picker" aria-label={ui("Purchased items and quantities")}>
+              <strong>{ui("Purchased items and quantities *")}</strong>
+              <div className="manual-receipt-categories">{menuCategories.map((category) => <button type="button" key={category} className={`button ${activeMenuCategory === category ? "button-primary" : "button-outline"}`} aria-expanded={activeMenuCategory === category} onClick={() => setActiveMenuCategory(activeMenuCategory === category ? "" : category)}>{ui(category)}</button>)}</div>
               {activeMenuCategory && <div className="manual-receipt-items" role="region" aria-label={`${activeMenuCategory} menu items`}>
-                {menuItems.filter((item) => item.main_category === activeMenuCategory).map((item) => <label key={item.item_id}><span>{item.display_code ? `(${item.display_code}) ` : ""}{item.item_name} · €{money(item.price_eur)}</span><input aria-label={`Quantity of ${item.item_name}`} type="number" min="0" max="100" value={manualItems[item.item_id] || ""} onChange={(event) => { setManualItems((current) => ({ ...current, [item.item_id]: event.target.value })); setCreatedOrder(null); }} /></label>)}
+                {menuItems.filter((item) => item.main_category === activeMenuCategory).map((item) => <label key={item.item_id}><span>{ui(item.display_code ? `(${item.display_code}) ` : "")}{ui(item.item_name)} · €{ui(money(item.price_eur))}</span><input aria-label={`Quantity of ${item.item_name}`} type="number" min="0" max="100" value={manualItems[item.item_id] || ""} onChange={(event) => { setManualItems((current) => ({ ...current, [item.item_id]: event.target.value })); setCreatedOrder(null); }} /></label>)}
               </div>}
             </section>
-            <div className="form-actions"><button type="submit" className="button button-primary" disabled={manualSaving || manualLoading}>{manualSaving ? "Saving order..." : "Create order and receipt"}</button></div>
+            <div className="form-actions"><button type="submit" className="button button-primary" disabled={manualSaving || manualLoading}>{ui(manualSaving ? "Saving order..." : "Create order and receipt")}</button></div>
           </form>
         )}
-        {createdOrder && <div className="manual-receipt-result"><strong>Receipt #{createdOrder.receipt_number || createdOrder.order_id} is ready.</strong><div className="order-action-buttons"><button type="button" className="button" onClick={() => printReceipt(createdOrder)}>Print receipt</button><button type="button" className="button button-outline" onClick={() => printReceipt(createdOrder, true)}>Download first-page image</button><button type="button" className="button button-outline" onClick={() => editingReceipt ? setEditingReceipt(false) : beginReceiptEdit(createdOrder)}>{editingReceipt ? "Close editor" : "Edit receipt"}</button></div></div>}
+        {createdOrder && <div className="manual-receipt-result"><strong>{ui("Receipt #")}{ui(createdOrder.receipt_number || createdOrder.order_id)}{ui("is ready.")}</strong><div className="order-action-buttons"><button type="button" className="button" onClick={() => printReceipt(createdOrder)}>{ui("Print receipt")}</button><button type="button" className="button button-outline" onClick={() => printReceipt(createdOrder, true)}>{ui("Download first-page image")}</button><button type="button" className="button button-outline" onClick={() => { if(editingReceipt){setEditingReceipt(false);setReceiptEdit(null);}else beginReceiptEdit(createdOrder); }}>{ui(editingReceipt ? "Close editor" : "Edit receipt")}</button></div></div>}
+        {createdOrder?.payment_method === "stripe" && <section className="manual-receipt-result" aria-label="Receipt corrections">
+          <h4>{t("Kuitin korjaushistoria", "Receipt correction history")}</h4>
+          <p>{t("Alkuperäinen maksu ja kuitti säilyvät. Korjaukset eivät siirrä rahaa. Uusin korjaus korvaa aiemmat korjauskopiot.", "The original payment and receipt are preserved. Corrections do not move money. The newest correction supersedes earlier copies.")}</p>
+          {correctionError && <p role="alert">{correctionError}</p>}
+          {corrections.map(c=><article key={c.correction_id}>
+            <strong>C{c.correction_id} - {businessDateTime(c.created_at)}</strong><p>{c.reason}</p>
+            <p>{t("Korjattu summa", "Corrected total")}: EUR {money(c.corrected_amount)}. {Number(c.balance_due)>0?t("Lisämaksu", "Additional payment due"):Number(c.balance_due)<0?t("Palautettava", "Refund due"):t("Ei maksuerotusta", "No payment difference")}: EUR {money(Math.abs(Number(c.balance_due)))}</p>
+            <small>{t("Tilanne korjaushetkellä. Hoida maksu tai palautus erikseen.", "Snapshot at correction time. Arrange payment or refund separately.")}</small>
+            <button type="button" className="button button-outline" onClick={()=>printPdfReceipt(createdOrder,c.correction_id)}>{t("Avaa korjauskuitti", "Open correction PDF")}</button>
+          </article>)}
+        </section>}
         {createdOrder && editingReceipt && receiptEdit && <form className="manual-receipt-editor" onSubmit={saveReceiptEdits}>
-          <h4>Edit saved receipt #{createdOrder.receipt_number || createdOrder.order_id}</h4>
+          <h4>{ui("Edit saved receipt #")}{ui(createdOrder.receipt_number || createdOrder.order_id)}</h4>
+          {createdOrder.payment_method === "stripe" && <fieldset className="form-grid">
+            <legend>{t("Suojattu verkkokuitin korjaus", "Protected online receipt correction")}</legend>
+            <p>{t("Korjaus alkaa alkuperäisestä kuitista. Sisällytä kaikki halutut muutokset uuteen korjaukseen.", "Each correction starts from the original receipt. Include all intended changes in the new correction.")}</p>
+            <label>{t("Korjauksen syy *", "Correction reason *")}<textarea required minLength={5} maxLength={1000} value={receiptEdit.correction_reason} onChange={event=>setReceiptEdit(current=>({...current,correction_reason:event.target.value}))}/></label>
+            <label>{t("Ylläpitäjän salasana (tuote- tai summamuutoksiin)", "Admin password (required for item or amount changes)")}<input type="password" autoComplete="current-password" maxLength={256} value={receiptEdit.admin_password} onChange={event=>setReceiptEdit(current=>({...current,admin_password:event.target.value}))}/></label>
+          </fieldset>}
           <div className="form-grid manual-receipt-grid">
-            <label>Customer name *<input required minLength={2} maxLength={120} value={receiptEdit.customer_name} onChange={(event) => setReceiptEdit((current) => ({ ...current, customer_name: event.target.value }))} /></label>
-            <label>Phone *<input required type="tel" maxLength={30} value={receiptEdit.customer_phone} onChange={(event) => setReceiptEdit((current) => ({ ...current, customer_phone: event.target.value }))} /></label>
-            <label>Order type<select value={receiptEdit.order_type} onChange={(event) => setReceiptEdit((current) => ({ ...current, order_type: event.target.value }))}><option value="takeaway">Pickup / takeaway</option><option value="delivery">Home delivery</option></select></label>
-            <label>Preferred time *<input required type="time" value={receiptEdit.preferred_time} onChange={(event) => setReceiptEdit((current) => ({ ...current, preferred_time: event.target.value }))} /></label>
-            {receiptEdit.order_type === "delivery" && <label className="manual-receipt-wide">Delivery address *<textarea required minLength={6} maxLength={500} rows={2} value={receiptEdit.delivery_address} onChange={(event) => setReceiptEdit((current) => ({ ...current, delivery_address: event.target.value }))} /></label>}
-            {receiptEdit.order_type === "delivery" && <label>Delivery charge (€) *<input required type="number" min="0" step="0.01" value={receiptEdit.delivery_charge} onChange={(event) => setReceiptEdit((current) => ({ ...current, delivery_charge: event.target.value }))} /></label>}
-            <label>Payment method<select value={receiptEdit.payment_method} onChange={(event) => setReceiptEdit((current) => ({ ...current, payment_method: event.target.value }))}><option value="pay_on_delivery">Pay on delivery or pickup</option><option value="iban_transfer">Bank transfer</option><option value="mobile_scan_pay">MobilePay QR</option></select></label>
-            <label>Discount type<select value={receiptEdit.discount_type} onChange={(event) => setReceiptEdit((current) => ({ ...current, discount_type: event.target.value, discount_value: "" }))}><option value="percent">Percentage (%)</option><option value="flat">Fixed amount (€)</option></select></label>
-            <label>Discount value<input type="number" min="0" step="0.01" max={receiptEdit.discount_type === "percent" ? "100" : undefined} value={receiptEdit.discount_value} onChange={(event) => setReceiptEdit((current) => ({ ...current, discount_value: event.target.value }))} /></label>
-            <label className="manual-receipt-wide">Customer note<textarea maxLength={1000} rows={2} value={receiptEdit.customer_notes} onChange={(event) => setReceiptEdit((current) => ({ ...current, customer_notes: event.target.value }))} /></label>
+            <label>{ui("Customer name *")}<input required minLength={2} maxLength={120} value={receiptEdit.customer_name} onChange={(event) => setReceiptEdit((current) => ({ ...current, customer_name: event.target.value }))} /></label>
+            <label>{ui("Phone *")}<input required type="tel" maxLength={30} value={receiptEdit.customer_phone} onChange={(event) => setReceiptEdit((current) => ({ ...current, customer_phone: event.target.value }))} /></label>
+            <label>{ui("Order type")}<select value={receiptEdit.order_type} onChange={(event) => setReceiptEdit((current) => ({ ...current, order_type: event.target.value }))}><option value="takeaway">{ui("Pickup / takeaway")}</option><option value="delivery">{ui("Home delivery")}</option></select></label>
+            <label>{ui("Preferred time *")}<input required type="time" value={receiptEdit.preferred_time} onChange={(event) => setReceiptEdit((current) => ({ ...current, preferred_time: event.target.value }))} /></label>
+            {receiptEdit.order_type === "delivery" && <label className="manual-receipt-wide">{ui("Delivery address *")}<textarea required minLength={6} maxLength={500} rows={2} value={receiptEdit.delivery_address} onChange={(event) => setReceiptEdit((current) => ({ ...current, delivery_address: event.target.value }))} /></label>}
+            {receiptEdit.order_type === "delivery" && <label>{ui("Delivery charge (€) *")}<input required type="number" min="0" step="0.01" value={receiptEdit.delivery_charge} onChange={(event) => setReceiptEdit((current) => ({ ...current, delivery_charge: event.target.value }))} /></label>}
+            <label>{ui("Payment method")}<select disabled={createdOrder.payment_method === "stripe"} value={receiptEdit.payment_method} onChange={(event) => setReceiptEdit((current) => ({ ...current, payment_method: event.target.value }))}>{createdOrder.payment_method === "stripe" && <option value="stripe">{ui("Paid online")}</option>}<option value="pay_on_delivery">{ui("Pay on delivery or pickup")}</option><option value="iban_transfer">{ui("Bank transfer")}</option><option value="mobile_scan_pay">{ui("MobilePay QR")}</option></select></label>
+            <label>{ui("Discount type")}<select value={receiptEdit.discount_type} onChange={(event) => setReceiptEdit((current) => ({ ...current, discount_type: event.target.value, discount_value: "" }))}><option value="percent">{ui("Percentage (%)")}</option><option value="flat">{ui("Fixed amount (€)")}</option></select></label>
+            <label>{ui("Discount value")}<input type="number" min="0" step="0.01" max={receiptEdit.discount_type === "percent" ? "100" : undefined} value={receiptEdit.discount_value} onChange={(event) => setReceiptEdit((current) => ({ ...current, discount_value: event.target.value }))} /></label>
+            <label>{ui("Additional seller discount")}<select value={receiptEdit.additional_discount_type} onChange={(event) => setReceiptEdit((current) => ({ ...current, additional_discount_type: event.target.value, additional_discount_value: "" }))}><option value="flat">{ui("Flat amount (EUR)")}</option><option value="percent">{ui("Percentage (%)")}</option></select></label>
+            <label>{ui("Additional discount value")}<input type="number" min="0" step="0.01" max={receiptEdit.additional_discount_type === "percent" ? "100" : undefined} value={receiptEdit.additional_discount_value} onChange={(event) => setReceiptEdit((current) => ({ ...current, additional_discount_value: event.target.value }))} /><small>{ui("Applied to the food subtotal remaining after the existing discount. Delivery charges are excluded.")}</small></label>
+            <label className="manual-receipt-wide">{ui("Customer note")}<textarea maxLength={1000} rows={2} value={receiptEdit.customer_notes} onChange={(event) => setReceiptEdit((current) => ({ ...current, customer_notes: event.target.value }))} /></label>
           </div>
-          <strong>Update purchased items</strong>
-          <div className="manual-receipt-categories">{menuCategories.map((category) => <button type="button" key={category} className={`button ${receiptEditCategory === category ? "button-primary" : "button-outline"}`} aria-expanded={receiptEditCategory === category} onClick={() => setReceiptEditCategory(receiptEditCategory === category ? "" : category)}>{category}</button>)}</div>
+          <strong>{ui("Update purchased items")}</strong>
+          <p>{t("Nykyiset annokset säilyttävät alkuperäisen nimen ja yksikköhinnan. Uudet annokset käyttävät nykyistä ruokalistahintaa.", "Existing items keep their original name and unit price. New items use the current menu price.")}</p>
+          <div className="manual-receipt-items">
+            {(createdOrder.items || []).map((item, index) => {
+              const key = item.order_item_id ? `line:${item.order_item_id}` : String(item.item_id);
+              return <label key={key + index}><span>{item.item_name} · €{money(item.unit_price)}</span><input aria-label={`Receipt quantity of ${item.item_name}`} type="number" min="0" max="100" value={receiptEditItems[key] || ""} onChange={event => setReceiptEditItems(current => ({ ...current, [key]: event.target.value }))} /></label>;
+            })}
+          </div>
+
+          <div className="manual-receipt-categories">{menuCategories.map((category) => <button type="button" key={category} className={`button ${receiptEditCategory === category ? "button-primary" : "button-outline"}`} aria-expanded={receiptEditCategory === category} onClick={() => setReceiptEditCategory(receiptEditCategory === category ? "" : category)}>{ui(category)}</button>)}</div>
           {receiptEditCategory && <div className="manual-receipt-items" role="region" aria-label={`Edit ${receiptEditCategory} items`}>
-            {menuItems.filter((item) => item.main_category === receiptEditCategory).map((item) => <label key={item.item_id}><span>{item.display_code ? `(${item.display_code}) ` : ""}{item.item_name} · €{money(item.price_eur)}</span><input aria-label={`Receipt quantity of ${item.item_name}`} type="number" min="0" max="100" value={receiptEditItems[item.item_id] || ""} onChange={(event) => setReceiptEditItems((current) => ({ ...current, [item.item_id]: event.target.value }))} /></label>)}
+            {menuItems.filter((item) => item.main_category === receiptEditCategory && !(createdOrder.items || []).some(original => Number(original.item_id) === Number(item.item_id))).map((item) => <label key={item.item_id}><span>{ui(item.display_code ? `(${item.display_code}) ` : "")}{ui(item.item_name)} · €{ui(money(item.price_eur))}</span><input aria-label={`Receipt quantity of ${item.item_name}`} type="number" min="0" max="100" value={receiptEditItems[item.item_id] || ""} onChange={(event) => setReceiptEditItems((current) => ({ ...current, [item.item_id]: event.target.value }))} /></label>)}
           </div>}
-          <div className="form-actions"><button type="submit" className="button button-primary" disabled={manualSaving}>{manualSaving ? "Saving edits..." : "Save receipt edits"}</button></div>
+          <div className="form-actions"><button type="submit" className="button button-primary" disabled={manualSaving}>{ui(manualSaving ? "Saving edits..." : "Save receipt edits")}</button></div>
         </form>}
       </section>
       </>}
-      {orderManagementView === "history" && (loading ? <p>Loading orders...</p> : <>
-        <div className="panel-heading admin-list-heading"><h3>Receipts and orders <span className="count-pill">{filteredOrders.length}</span></h3></div>
-        {!filteredOrders.length ? <p className="notice">No orders match these filters.</p> : <div className="table-wrap">
+      {ui(orderManagementView === "history" && (loading ? <p>{ui("Loading orders...")}</p> : <>
+        <div className="panel-heading admin-list-heading"><h3>{ui("Receipts and orders")}<span className="count-pill">{ui(dashboard?.total || 0)}</span></h3></div>
+        <nav aria-label={t("Tilaushistorian sivut", "Order history pages")} className="order-history-pagination">
+          <button type="button" disabled={loading || historyPage <= 1} onClick={() => setHistoryPage(page => page - 1)}>{t("Edellinen", "Previous")}</button>
+          <span>{t("Sivu", "Page")} {dashboard?.page || historyPage} / {dashboard?.pages || 1}</span>
+          <button type="button" disabled={loading || historyPage >= (dashboard?.pages || 1)} onClick={() => setHistoryPage(page => page + 1)}>{t("Seuraava", "Next")}</button>
+        </nav>
+        {!filteredOrders.length ? <p className="notice">{ui("No orders match these filters.")}</p> : <div className="table-wrap">
           <table className="admin-table">
-            <thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Items</th><th>Order type</th><th>Discount</th><th>Final total</th><th>Payment</th><th>Status</th><th>Receipt remark</th><th>Receipt actions</th></tr></thead>
+            <thead><tr><th>{ui("Receipt")}</th><th>{ui("Date")}</th><th>{ui("Customer")}</th><th>{ui("Items")}</th><th>{ui("Order type")}</th><th>{ui("Discount")}</th><th>{ui("Final total")}</th><th>{ui("Payment")}</th><th>{ui("Status")}</th><th>{ui("Receipt remark")}</th><th>{ui("Receipt actions")}</th></tr></thead>
             <tbody>{filteredOrders.map((order) => <tr key={order.order_id}>
-              <td>#{order.receipt_number || order.order_id}</td>
-              <td>{order.created_at ? new Date(order.created_at).toLocaleString() : "—"}</td>
+              <td>#{ui(order.receipt_number || order.order_id)}</td>
+              <td>{ui(order.created_at ? businessDateTime(order.created_at, language === "fi" ? "fi-FI" : "en-GB") : "—")}</td>
               <td><strong>{order.customer_name}</strong><small>{order.customer_phone}</small></td>
-              <td>{(order.items || []).map((item, index) => <small key={`${item.item_id}-${index}`}>{item.item_name} × {item.quantity}</small>)}</td>
-              <td>{order.order_type === "delivery" ? "Home delivery" : "Takeaway"}</td>
-              <td>{Number(order.discount_percent) > 0 ? `${money(order.discount_percent)}%` : Number(order.discount_amount) > 0 ? "Flat" : "—"} / −€{money(order.discount_amount)}</td>
-              <td>€{money(order.total_amount)}</td>
-              <td>{paymentLabel(order)}</td>
-              <td><span className={`receipt-order-status status-${String(order.order_status || "pending").toLowerCase()}`}>{String(order.order_status || "pending").replace(/^./, (letter) => letter.toUpperCase())}</span></td>
-              <td><div className="receipt-remark-editor"><textarea aria-label={`Receipt remark for order ${order.receipt_number || order.order_id}`} rows={2} maxLength={1000} value={receiptRemarks[order.order_id] ?? ""} onChange={(event) => setReceiptRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-outline" disabled={Boolean(savingRemarks[order.order_id])} onClick={() => saveReceiptRemark(order)}>{savingRemarks[order.order_id] ? "Saving…" : "Save remark"}</button></div></td>
-              <td><div className="order-action-buttons"><button type="button" className="button" onClick={() => printPdfReceipt(order)}>Print PDF receipt</button><button type="button" className="button button-outline" onClick={() => printReceipt(order, true)}>Download first-page image</button><button type="button" className="button button-outline" onClick={() => openReceiptEditor(order)}>Edit receipt</button><button type="button" className="button button-outline" onClick={() => removeReceiptOrder(order)}>Delete order</button></div></td>
+              <td>{(order.items || []).map((item, index) => <small key={`${item.item_id}-${index}`}>{ui(item.item_name)}{ui("×")}{ui(item.quantity)}</small>)}</td>
+              <td>{ui(order.order_type === "delivery" ? "Home delivery" : "Takeaway")}</td>
+              <td>{ui(Number(order.discount_percent) > 0 ? `${money(order.discount_percent)}%` : Number(order.discount_amount) > 0 ? "Flat" : "—")} / −€{ui(money(order.discount_amount))}</td>
+              <td>€{ui(money(order.total_amount))}</td>
+              <td>{ui(paymentLabel(order))}</td>
+              <td><span className={`receipt-order-status status-${String(order.order_status || "pending").toLowerCase()}`}>{ui(String(order.order_status || "pending").replace(/^./, (letter) => letter.toUpperCase()))}</span></td>
+              <td><div className="receipt-remark-editor"><textarea aria-label={`Receipt remark for order ${order.receipt_number || order.order_id}`} rows={2} maxLength={1000} value={receiptRemarks[order.order_id] ?? ""} onChange={(event) => setReceiptRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-outline" disabled={Boolean(savingRemarks[order.order_id])} onClick={() => saveReceiptRemark(order)}>{ui(savingRemarks[order.order_id] ? "Saving…" : "Save remark")}</button></div></td>
+              <td><div className="order-action-buttons"><button type="button" className="button" onClick={() => printPdfReceipt(order)}>{ui("Print PDF receipt")}</button><button type="button" className="button button-outline" onClick={() => printReceipt(order, true)}>{ui("Download first-page image")}</button><button type="button" className="button button-outline" onClick={() => openReceiptEditor(order)}>{ui("Edit receipt")}</button><button type="button" className="button button-outline" disabled={order.order_status === "cancelled"} onClick={() => removeReceiptOrder(order)}>{ui("Cancel order")}</button></div></td>
             </tr>)}</tbody>
           </table>
         </div>}
-      </>)}
+      </>))}
       {orderManagementView === "sales" && <section className="sales-report-panel" aria-labelledby="sales-report-heading">
         <div className="sales-report-heading">
-          <div><span className="sales-report-eyebrow">DESI DAWAT · SALES INSIGHTS</span><h2 id="sales-report-heading">Sales Report / Myyntiraportti</h2><p>Sales totals and dish popularity from completed orders.</p></div>
-          <span className="sales-report-period">{fromDate || toDate ? `${fromDate || "All time"} — ${toDate || "Today"}` : "All recorded orders"}</span>
+          <div><span className="sales-report-eyebrow">{ui(t("DESI DAWAT · MYYNTITILASTOT", "DESI DAWAT · SALES INSIGHTS"))}</span><h2 id="sales-report-heading">{ui(t("Myyntiraportti", "Sales Report"))}</h2><p>{ui(t("Valmiiden tilausten myynti ja annosten suosio.", "Sales totals and dish popularity from completed orders."))}</p></div>
+          <span className="sales-report-period">{ui(fromDate || toDate ? `${fromDate || t("Koko ajalta", "All time")} — ${toDate || t("Tänään", "Today")}` : t("Kaikki tallennetut tilaukset", "All recorded orders"))}</span>
         </div>
         <div className="form-grid report-filters sales-report-filters">
-          <label>From date<input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
-          <label>To date<input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
+          <label>{ui(t("Alkupäivä", "From date"))}<input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} /></label>
+          <label>{ui(t("Loppupäivä", "To date"))}<input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} /></label>
         </div>
+        <p>{t("Raportti päivittyy tilausten muuttuessa ja vähintään minuutin välein sivun ollessa näkyvissä. Päivitä-painike hakee tiedot heti.", "The report refreshes when live orders change and at least once a minute while this page is visible. Refresh orders updates it immediately.")}</p>
         <div className="sales-report-metrics">
-          <article className="sales-report-metric sales-report-metric-primary"><span>Total sales</span><strong>€{money(salesData.revenue)}</strong><small>completed orders only</small></article>
-          <article className="sales-report-metric"><span>Orders</span><strong>{salesData.orders}</strong><small>in selected period</small></article>
-          <article className="sales-report-metric"><span>Dishes sold</span><strong>{salesData.dishes}</strong><small>total item quantity</small></article>
-          <article className="sales-report-metric"><span>Discounts</span><strong>€{money(salesData.discounts)}</strong><small>given in selected period</small></article>
+          <article className="sales-report-metric sales-report-metric-primary"><span>{ui(t("Myynti palautusten jälkeen", "Sales after refunds"))}</span><strong>€{ui(money(salesData.revenue))}</strong><small>{ui(t("valmiit tilaukset palautusten jälkeen", "completed orders after refunds"))}</small></article>
+          <article className="sales-report-metric"><span>{ui(t("Tilaukset", "Orders"))}</span><strong>{ui(salesData.orders)}</strong><small>{ui(t("valitulla ajanjaksolla", "in selected period"))}</small></article>
+          <article className="sales-report-metric"><span>{ui(t("Myydyt annokset", "Dishes sold"))}</span><strong>{ui(salesData.dishes)}</strong><small>{ui(t("annosten kokonaismäärä", "total item quantity"))}</small></article>
+          <article className="sales-report-metric"><span>{ui(t("Alennukset", "Discounts"))}</span><strong>€{ui(money(salesData.discounts))}</strong><small>{ui(t("annetut alennukset valitulla ajanjaksolla", "given in selected period"))}</small></article>
         </div>
+        <p>{t("Valmiiden tilausten arvo ennen palautuksia", "Completed order value before refunds")}: €{money(salesData.grossRevenue)} · {t("Palautukset", "Refunds")}: €{money(salesData.refunds)}</p>
+        <p>{t("Palautukset kohdistetaan alkuperäiseen tilauspäivään. Annosmäärät ja annoskohtaiset myyntiarvot näytetään ennen palautuksia, koska palautuksia ei ole kohdistettu yksittäisille annoksille.", "Refunds are attributed to the original order date. Dish quantities and item sales remain before refunds because refunds are not allocated to individual dishes.")}</p>
         <div className="sales-chart-card sales-daily-chart-card">
-          <div className="sales-chart-heading"><div><h3>Daily sales / Päivittäinen myynti</h3><p>Completed-order value by date</p></div><span>€{money(salesData.revenue)} total</span></div>
-          {!salesLineChart.points.length ? <p className="sales-report-empty">No completed sales in this period to plot.</p> : <div className="sales-line-chart-wrap">
+          <div className="sales-chart-heading"><div><h3>{ui(t("Päivittäinen myynti", "Daily sales"))}</h3><p>{ui(t("Myynti palautusten jälkeen päivittäin", "Sales after refunds by order date"))}</p></div><span>€{ui(money(salesData.revenue))} {ui(t("yhteensä", "total"))}</span></div>
+          {!salesLineChart.points.length ? <p className="sales-report-empty">{ui(t("Tällä ajanjaksolla ei ole valmista myyntiä.", "No completed sales in this period to plot."))}</p> : <div className="sales-line-chart-wrap">
             <svg className="sales-line-chart" viewBox={`0 0 ${salesLineChart.width} ${salesLineChart.height}`} role="img" aria-label={`Daily completed sales from ${salesData.dailySales.map((point) => `${point.date}: €${money(point.value)}`).join("; ")}`}>
               {[0, 1, 2, 3, 4].map((tick) => {
                 const value = salesLineChart.yMaximum * tick / 4;
                 const y = salesLineChart.padding.top + salesLineChart.innerHeight * (1 - tick / 4);
-                return <g key={tick}><line x1={salesLineChart.padding.left} x2={salesLineChart.width - salesLineChart.padding.right} y1={y} y2={y} className="sales-line-gridline" /><text x={salesLineChart.padding.left - 12} y={y + 4} textAnchor="end" className="sales-line-axis-label">€{money(value)}</text></g>;
+                return <g key={tick}><line x1={salesLineChart.padding.left} x2={salesLineChart.width - salesLineChart.padding.right} y1={y} y2={y} className="sales-line-gridline" /><text x={salesLineChart.padding.left - 12} y={y + 4} textAnchor="end" className="sales-line-axis-label">€{ui(money(value))}</text></g>;
               })}
               <line x1={salesLineChart.padding.left} x2={salesLineChart.padding.left} y1={salesLineChart.padding.top} y2={salesLineChart.height - salesLineChart.padding.bottom} className="sales-line-axis" />
               <line x1={salesLineChart.padding.left} x2={salesLineChart.width - salesLineChart.padding.right} y1={salesLineChart.height - salesLineChart.padding.bottom} y2={salesLineChart.height - salesLineChart.padding.bottom} className="sales-line-axis" />
               {salesLineChart.path && <path d={salesLineChart.path} className="sales-line-path" />}
-              {salesLineChart.points.map((point) => <circle key={point.date} cx={point.x} cy={point.y} r="5" className="sales-line-point"><title>{point.date}: €{money(point.value)}</title></circle>)}
+              {salesLineChart.points.map((point) => <circle key={point.date} cx={point.x} cy={point.y} r="5" className="sales-line-point"><title>{ui(point.date)}: €{ui(money(point.value))}</title></circle>)}
               {salesLineChart.labelIndexes.map((index) => {
                 const point = salesLineChart.points[index];
-                const label = new Date(`${point.date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-                return <text key={point.date} x={point.x} y={salesLineChart.height - 18} textAnchor="middle" className="sales-line-axis-label">{label}</text>;
+                const label = new Date(`${point.date}T12:00:00`).toLocaleDateString(language === "fi" ? "fi-FI" : "en-GB", { day: "numeric", month: "short" });
+                return <text key={point.date} x={point.x} y={salesLineChart.height - 18} textAnchor="middle" className="sales-line-axis-label">{ui(label)}</text>;
               })}
             </svg>
           </div>}
         </div>
         <div className="sales-chart-card">
-          <div className="sales-chart-heading"><div><h3>Menu favourites / Suosituimmat annokset</h3><p>Items ranked by quantity sold</p></div><span>{salesData.items.length} dishes</span></div>
-          {salesData.winner && <article className="sales-report-winner"><span className="sales-report-winner-icon" aria-hidden="true">♛</span><div><span>BEST-SELLING DISH · WINNER</span><strong>{salesData.winner.name}</strong><small>{salesData.winner.quantity} sold · €{money(salesData.winner.revenue)} item sales</small></div><span className="sales-report-winner-crown" aria-hidden="true">✦</span></article>}
-          {!salesData.items.length ? <p className="sales-report-empty">No item sales in this period yet. Choose another date range to explore past sales.</p> : <div className="sales-bar-chart" role="img" aria-label={`Top selling dishes by quantity: ${salesData.items.map((item) => `${item.name}, ${item.quantity} sold`).join("; ")}`}>
+          <div className="sales-chart-heading"><div><h3>{ui(t("Suosituimmat annokset", "Menu favourites"))}</h3><p>{ui(t("Annokset myyntimäärän mukaan", "Items ranked by quantity sold"))}</p></div><span>{ui(salesData.items.length)} {ui(t("annosta", "dishes"))}</span></div>
+          {salesData.winner && <article className="sales-report-winner"><span className="sales-report-winner-icon" aria-hidden="true">♛</span><div><span>{ui(t("SUOSITUIN ANNOS", "BEST-SELLING DISH · WINNER"))}</span><strong>{ui(salesData.winner.name)}</strong><small>{ui(salesData.winner.quantity)} {ui(t("myyty", "sold"))} · €{ui(money(salesData.winner.revenue))} {ui(t("annosmyynti", "item sales"))}</small></div><span className="sales-report-winner-crown" aria-hidden="true">✦</span></article>}
+          {!salesData.items.length ? <p className="sales-report-empty">{ui(t("Tällä ajanjaksolla ei vielä ole annosmyyntiä. Valitse toinen ajanjakso.", "No item sales in this period yet. Choose another date range to explore past sales."))}</p> : <div className="sales-bar-chart" role="img" aria-label={`Top selling dishes by quantity: ${salesData.items.map((item) => `${item.name}, ${item.quantity} sold`).join("; ")}`}>
             {salesData.items.map((item, index) => <div className={`sales-bar-row${index === 0 ? " is-winner" : ""}`} key={item.name}>
-              <div className="sales-bar-label"><span>{index === 0 ? "🏆 " : ""}{item.name}</span><small>{item.quantity} sold</small></div>
+              <div className="sales-bar-label"><span>{ui(index === 0 ? "🏆 " : "")}{ui(item.name)}</span><small>{ui(item.quantity)} {ui(t("myyty", "sold"))}</small></div>
               <div className="sales-bar-track"><span style={{ width: `${Math.max(3, (item.quantity / salesData.items[0].quantity) * 100)}%` }} /></div>
             </div>)}
           </div>}

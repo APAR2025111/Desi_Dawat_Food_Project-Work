@@ -1,8 +1,10 @@
+import { useLanguage } from "../Language.jsx";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { deleteAboutMedia, getAboutPage, resolveImageUrl, saveAboutPage, uploadAboutMedia } from "../api.js";
 
 export default function AboutManagementPage() {
+  const { ui } = useLanguage();
   const token = sessionStorage.getItem("desiDawatAdminToken") || "";
   const [title, setTitle] = useState("About Desi Dawat");
   const [description, setDescription] = useState("");
@@ -61,7 +63,7 @@ export default function AboutManagementPage() {
   }
 
   async function handleDelete(mediaItem) {
-    if (!window.confirm("Remove this photo or video from the About Us page?")) return;
+    if (!window.confirm(ui("Remove this photo or video from the About Us page?"))) return;
     setRemovingId(mediaItem.media_id);
     setError("");
     setMessage("");
@@ -80,37 +82,33 @@ export default function AboutManagementPage() {
     <section className="admin-page about-admin-page">
       <div className="admin-heading">
         <div>
-          <span className="eyebrow">PRIVATE AREA</span>
-          <h1>About Us content</h1>
-          <p className="muted">Write your story and manage the photos and videos shown to customers.</p>
+          <span className="eyebrow">{ui("PRIVATE AREA")}</span>
+          <h1>{ui("About Us content")}</h1>
+          <p className="muted">{ui("Write your story and manage the photos and videos shown to customers.")}</p>
         </div>
-        <Link className="button button-outline" to="/admin">Back to dashboard</Link>
+        <Link className="button button-outline" to="/admin">{ui("Back to dashboard")}</Link>
       </div>
 
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {message && <p className="form-success" role="status">{message}</p>}
-      {loading ? <p>Loading About Us content…</p> : (
+      {error && <p className="form-error" role="alert">{ui(error)}</p>}
+      {message && <p className="form-success" role="status">{ui(message)}</p>}
+      {loading ? <p>{ui("Loading About Us content…")}</p> : (
         <>
           <form className="panel about-admin-form" onSubmit={handleSave}>
-            <label>
-              Page heading
-              <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required />
+            <label>{ui("Page heading")}<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required />
             </label>
-            <label>
-              Description
-              <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={9} maxLength={10000} placeholder="Tell customers about your kitchen, your food, and the people behind Desi Dawat." />
-              <small>{description.length}/10000 characters. Separate paragraphs with a blank line.</small>
+            <label>{ui("Description")}<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={9} maxLength={10000} placeholder={ui("Tell customers about your kitchen, your food, and the people behind Desi Dawat.")} />
+              <small>{ui(description.length)}{ui("/10000 characters. Separate paragraphs with a blank line.")}</small>
             </label>
             <button className="button button-primary" type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save About Us text"}
+              {ui(saving ? "Saving…" : "Save About Us text")}
             </button>
           </form>
 
           <section className="panel about-media-admin">
             <div className="panel-heading">
-              <div><h2>Photos and videos</h2><p className="muted">JPG, PNG, WebP, MP4, or WebM · up to 50 MB per file</p></div>
+              <div><h2>{ui("Photos and videos")}</h2><p className="muted">{ui("JPG, PNG, WebP, MP4, or WebM · up to 50 MB per file")}</p></div>
               <label className="button button-outline about-upload-button">
-                {uploading ? "Uploading…" : "Upload media"}
+                {ui(uploading ? "Uploading…" : "Upload media")}
                 <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={handleUpload} disabled={uploading} />
               </label>
             </div>
@@ -124,16 +122,16 @@ export default function AboutManagementPage() {
                       <img src={resolveImageUrl(item.media_url)} alt={item.alt_text || "About Desi Dawat"} />
                     )}
                     <div className="about-admin-media-footer">
-                      <span>{item.media_type === "video" ? "Video" : "Image"}</span>
+                      <span>{ui(item.media_type === "video" ? "Video" : "Image")}</span>
                       <button type="button" className="text-button danger-text" onClick={() => handleDelete(item)} disabled={removingId === item.media_id}>
-                        {removingId === item.media_id ? "Removing…" : "Remove"}
+                        {ui(removingId === item.media_id ? "Removing…" : "Remove")}
                       </button>
                     </div>
                   </article>
                 ))}
               </div>
             ) : (
-              <p className="about-admin-empty">No photos or videos added yet. Use Upload media to build this section.</p>
+              <p className="about-admin-empty">{ui("No photos or videos added yet. Use Upload media to build this section.")}</p>
             )}
           </section>
         </>

@@ -1,3 +1,7 @@
+import RackManagement from "../components/RackManagement.jsx";
+import InventorySizeInput from "../components/InventorySizeInput.jsx";
+import ModalDialog from "../components/ModalDialog.jsx";
+import { useLanguage } from "../Language.jsx";
 
 import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -22,6 +26,20 @@ import ReportsManagement from "./ReportsManagement.jsx";
 import DocumentsManagement from "./DocumentsManagement.jsx";
 import RewardsManagement from "./RewardsManagement.jsx";
 
+
+function inventoryExpiryKey(item) {
+  const dates = item.expiry_batches?.length
+    ? item.expiry_batches.map(batch => batch.expiry_date).filter(Boolean)
+    : [item.expiry_date].filter(Boolean);
+  return dates.map(date => String(date).slice(0, 10)).sort()[0] || "9999-12-31";
+}
+
+const inventoryStoreOptions = ["Lidl", "S Market / Prisma", "K Market", "Tokmanni", "Sale", "Tuiran Oriental Kauppa Oy", "Mosaiikki Ruoka", "Sham Itämaan Herkku", "Euro Fresh Oulu"];
+const inventoryStoreLabels = {
+  "Tuiran Oriental Kauppa Oy": "Tuiran Oriental Kauppa Oy (Asian and African groceries)",
+  "Mosaiikki Ruoka": "Mosaiikki Ruoka (International groceries, including Asian and African food)",
+  "Sham Itämaan Herkku": "Sham Itämaan Herkku (Middle Eastern groceries)",
+};
 
 const sectionDetails = {
   "/admin/time": {
@@ -59,6 +77,8 @@ const sectionDetails = {
 };
 
 export default function AdminSectionPage() {
+  const { ui } = useLanguage();
+  const { t } = useLanguage();
   const location = useLocation();
   const section = sectionDetails[location.pathname];
 
@@ -75,11 +95,17 @@ const [inventoryMessage, setInventoryMessage] = useState("");
 const [editingInventoryId, setEditingInventoryId] = useState(null);
 const [editingInventory, setEditingInventory] = useState(null);
 const [activeInventoryCategory, setActiveInventoryCategory] = useState("");
+const [inventorySearch, setInventorySearch] = useState("");
+const [showRackManagement, setShowRackManagement] = useState(false);
 
 async function saveInventoryEdit(event) {
   event.preventDefault();
   setInventoryError("");
   setInventoryMessage("");
+  if (editingInventory.expiry_batches.some(batch => !/^[0-9]+$/.test(String(batch.quantity)) || !Number.isSafeInteger(Number(batch.quantity)))) {
+    setInventoryError(t("Määrän on oltava kokonaisluku (0, 1, 2…).", "Quantity must be a whole number (0, 1, 2…)."));
+    return;
+  }
   const savedCategory = editingInventory.item_category || activeInventoryCategory || "packing_material";
   try {
     if (editingInventoryId) {
@@ -99,7 +125,7 @@ async function saveInventoryEdit(event) {
 }
 
 async function removeInventoryItem(item) {
-  if (!window.confirm(`Delete ${item.item_name_en || item.item_name || "this item"} from inventory?`)) return;
+  if (!window.confirm(ui(`Delete ${item.item_name_en || item.item_name || "this item"} from inventory?`))) return;
   setInventoryError("");
   setInventoryMessage("");
   try {
@@ -264,16 +290,20 @@ useEffect(() => {
   }
 
   const inventoryCategoryItems = activeInventoryCategory
-    ? inventoryItems.filter((item) => (item.item_category || "packing_material") === activeInventoryCategory)
+    ? inventoryItems.filter((item) => (item.item_category || "packing_material") === activeInventoryCategory).sort((a, b) => inventoryExpiryKey(a).localeCompare(inventoryExpiryKey(b)) || Number(a.item_id) - Number(b.item_id))
     : [];
+  const inventorySearchQuery = inventorySearch.trim().toLocaleLowerCase();
+  const filteredInventoryItems = inventoryCategoryItems.filter(item =>
+    [item.item_name, item.item_name_en, item.item_name_fi].some(name =>
+      String(name || "").toLocaleLowerCase().includes(inventorySearchQuery)));
+
   const packingMaterialCount = inventoryItems.filter((item) => (item.item_category || "packing_material") === "packing_material").length;
   const foodItemCount = inventoryItems.filter((item) => item.item_category === "food_item").length;
 
   if (!section) {
     return (
-      <div className="notice">
-        Section not found.{" "}
-        <Link to="/admin">Return to dashboard</Link>
+      <div className="notice">{ui("Section not found.")}{ui(" ")}
+        <Link to="/admin">{ui("Return to dashboard")}</Link>
       </div>
     );
   }
@@ -281,21 +311,21 @@ useEffect(() => {
   return (
       <section className={`admin-dashboard${["/admin/reports", "/admin/inventory", "/admin/flyers", "/admin/rewards", "/admin/documents"].includes(location.pathname) ? " admin-dashboard-wide" : ""}${location.pathname === "/admin/inventory" ? " inventory-dashboard" : ""}`}>
       <div className="admin-dashboard-card">
-        <h1>{section.title}</h1>
-        {section.description && <p>{section.description}</p>}
+        <h1>{ui(location.pathname === "/admin/customers" ? t("Asiakashallinta", section.title) : location.pathname === "/admin/menu" ? t("Ruokalistan hallinta", "Menu Management") : location.pathname === "/admin/rewards" ? t("Etujen hallinta", "Rewards Management") : location.pathname === "/admin/reports" ? t("Tilausten hallinta", "Order Management") : location.pathname === "/admin/time" ? t("Aukioloaikojen hallinta", "Time Management") : location.pathname === "/admin/flyers" ? t("Esitteiden hallinta", "Flyer Management") : section.title)}</h1>
+        {section.description && <p>{ui(location.pathname === "/admin/customers" ? t("Hallitse tallennettuja asiakasprofiileja ja ostohistoriaa.", section.description) : location.pathname === "/admin/menu" ? t("Hallitse ruokalistan annoksia, hintoja, kuvia ja saatavuutta.", "Manage menu items, prices, photos and availability.") : location.pathname === "/admin/rewards" ? t("Määritä yllätysetujen kierto, ilmaiset lisäannokset ja kuponkien voimassaolo.", "Configure surprise reward cycles, free add-on choices and coupon validity.") : location.pathname === "/admin/reports" ? t("Hallitse avoimia tilauksia, tilaushistoriaa ja kuitteja.", "Manage live orders, order history and receipts.") : location.pathname === "/admin/time" ? t("Määritä jokaisen päivän aamu- ja ilta-aukioloajat. Merkitse ajanjakso suljetuksi, kun tilauksia ei oteta vastaan.", section.description) : location.pathname === "/admin/flyers" ? t("Luo ja tulosta päiväkohtaisia ruokalistoja ja tervetuloviestejä.", section.description) : section.description)}</p>}
 
         {location.pathname === "/admin/time" ? (
           <div className="time-management">
             {hoursLoading && (
-              <p>Loading opening hours...</p>
+              <p>{ui(t("Ladataan aukioloaikoja...", "Loading opening hours..."))}</p>
             )}
 
             {hoursError && (
-              <p className="form-error">{hoursError}</p>
+              <p className="form-error">{ui(t(({"Could not load opening hours.": "Aukioloaikoja ei voitu ladata.", "Could not save opening hours.": "Aukioloaikoja ei voitu tallentaa.", "Your admin session has expired. Please sign in again.": "Ylläpitoistunto on vanhentunut. Kirjaudu uudelleen sisään.", "Expected four opening-hours entries. Please reload the page.": "Aukioloaikatietoja tulee olla neljä. Lataa sivu uudelleen."})[hoursError] || hoursError, hoursError))}</p>
             )}
 
             {hoursMessage && (
-              <p className="form-success">{hoursMessage}</p>
+              <p className="form-success">{ui(hoursMessage === "Opening hours saved successfully." ? t("Aukioloajat tallennettu.", hoursMessage) : hoursMessage)}</p>
             )}
 
             {!hoursLoading && openingHours.length > 0 && (
@@ -307,21 +337,21 @@ useEffect(() => {
                   >
                     <header className="opening-hours-day-heading">
                       <span aria-hidden="true">◷</span>
-                      <div><strong>{day.day_fi}</strong><small>{day.day_en}</small></div>
+                      <div><strong>{ui(t(day.day_fi, day.day_en))}</strong></div>
                     </header>
                     <div className="opening-hours-periods">
                       <section className="opening-hours-period">
-                        <div className="opening-hours-period-heading"><h3>Morning hours</h3><label className="opening-hours-closed"><input type="checkbox" checked={Boolean(day.morning_closed)} onChange={(event) => updateOpeningHour(day.day_key, "morning_closed", event.target.checked)} />Closed</label></div>
+                        <div className="opening-hours-period-heading"><h3>{ui(t("Aamun aukioloajat", "Morning hours"))}</h3><label className="opening-hours-closed"><input type="checkbox" checked={Boolean(day.morning_closed)} onChange={(event) => updateOpeningHour(day.day_key, "morning_closed", event.target.checked)} />{ui(t("Suljettu", "Closed"))}</label></div>
                         <div className="opening-hours-time-fields">
-                          <label>Opens<input type="time" value={day.morning_open || ""} disabled={Boolean(day.morning_closed)} onChange={(event) => updateOpeningHour(day.day_key, "morning_open", event.target.value)} /></label>
-                          <label>Closes<input type="time" value={day.morning_close || ""} disabled={Boolean(day.morning_closed)} onChange={(event) => updateOpeningHour(day.day_key, "morning_close", event.target.value)} /></label>
+                          <label>{ui(t("Avautuu", "Opens"))}<input type="time" value={day.morning_open || ""} disabled={Boolean(day.morning_closed)} onChange={(event) => updateOpeningHour(day.day_key, "morning_open", event.target.value)} /></label>
+                          <label>{ui(t("Sulkeutuu", "Closes"))}<input type="time" value={day.morning_close || ""} disabled={Boolean(day.morning_closed)} onChange={(event) => updateOpeningHour(day.day_key, "morning_close", event.target.value)} /></label>
                         </div>
                       </section>
                       <section className="opening-hours-period opening-hours-evening">
-                        <div className="opening-hours-period-heading"><h3>Evening hours</h3><label className="opening-hours-closed"><input type="checkbox" checked={Boolean(day.evening_closed)} onChange={(event) => updateOpeningHour(day.day_key, "evening_closed", event.target.checked)} />Closed</label></div>
+                        <div className="opening-hours-period-heading"><h3>{ui(t("Illan aukioloajat", "Evening hours"))}</h3><label className="opening-hours-closed"><input type="checkbox" checked={Boolean(day.evening_closed)} onChange={(event) => updateOpeningHour(day.day_key, "evening_closed", event.target.checked)} />{ui(t("Suljettu", "Closed"))}</label></div>
                         <div className="opening-hours-time-fields">
-                          <label>Opens<input type="time" value={day.evening_open || ""} disabled={Boolean(day.evening_closed)} onChange={(event) => updateOpeningHour(day.day_key, "evening_open", event.target.value)} /></label>
-                          <label>Closes<input type="time" value={day.evening_close || ""} disabled={Boolean(day.evening_closed)} onChange={(event) => updateOpeningHour(day.day_key, "evening_close", event.target.value)} /></label>
+                          <label>{ui(t("Avautuu", "Opens"))}<input type="time" value={day.evening_open || ""} disabled={Boolean(day.evening_closed)} onChange={(event) => updateOpeningHour(day.day_key, "evening_open", event.target.value)} /></label>
+                          <label>{ui(t("Sulkeutuu", "Closes"))}<input type="time" value={day.evening_close || ""} disabled={Boolean(day.evening_closed)} onChange={(event) => updateOpeningHour(day.day_key, "evening_close", event.target.value)} /></label>
                         </div>
                       </section>
                     </div>
@@ -332,9 +362,9 @@ useEffect(() => {
                   type="submit"
                   disabled={hoursSaving}
                 >
-                  {hoursSaving
-                    ? "Saving..."
-                    : "Save Opening Hours"}
+                  {ui(hoursSaving
+                    ? t("Tallennetaan...", "Saving...")
+                    : t("Tallenna aukioloajat", "Save Opening Hours"))}
                 </button>
               </form>
             )}
@@ -343,119 +373,145 @@ useEffect(() => {
               !hoursError &&
               openingHours.length === 0 && (
                 <p>
-                  No opening hours were returned by the server.
+                  {ui(t("Palvelin ei palauttanut aukioloaikoja.", "No opening hours were returned by the server."))}
                 </p>
               )}
           </div>
         ) : (
           <>
             {/* Flyer section: render the standalone flyer manager instead of the empty placeholder. */}
-{location.pathname === "/admin/inventory" ? (
+{ui(location.pathname === "/admin/inventory" ? (
   <div className="time-management">
-    <h2>Inventory Management / Varastonhallinta</h2>
-
-    <div className="inventory-category-picker" role="group" aria-label="Choose inventory category">
-      <button type="button" className={`inventory-category-card${activeInventoryCategory === "packing_material" ? " is-active" : ""}`} aria-pressed={activeInventoryCategory === "packing_material"} onClick={() => { setActiveInventoryCategory("packing_material"); setInventoryMessage(""); setInventoryError(""); }}>
+    <div className="inventory-category-picker inventory-category-picker-with-racks" role="group" aria-label={ui("Choose inventory category")}>
+      <button type="button" className={`inventory-category-card${activeInventoryCategory === "packing_material" ? " is-active" : ""}`} aria-pressed={activeInventoryCategory === "packing_material"} onClick={() => { setShowRackManagement(false); setActiveInventoryCategory("packing_material"); setInventoryMessage(""); setInventoryError(""); }}>
         <span className="inventory-category-icon" aria-hidden="true">▤</span>
-        <span className="inventory-category-copy"><strong>Packing Material</strong><small>Boxes, containers and packaging supplies</small></span>
-        <span className="inventory-category-count">{packingMaterialCount}<small>items</small></span>
+        <span className="inventory-category-copy"><strong>{ui("Packing Material")}</strong><small>{ui("Boxes, containers and packaging supplies")}</small></span>
+        <span className="inventory-category-count">{ui(packingMaterialCount)}<small>{ui("items")}</small></span>
         <span className="inventory-category-arrow" aria-hidden="true">→</span>
       </button>
-      <button type="button" className={`inventory-category-card${activeInventoryCategory === "food_item" ? " is-active" : ""}`} aria-pressed={activeInventoryCategory === "food_item"} onClick={() => { setActiveInventoryCategory("food_item"); setInventoryMessage(""); setInventoryError(""); }}>
+      <button type="button" className={`inventory-category-card${activeInventoryCategory === "food_item" ? " is-active" : ""}`} aria-pressed={activeInventoryCategory === "food_item"} onClick={() => { setShowRackManagement(false); setActiveInventoryCategory("food_item"); setInventoryMessage(""); setInventoryError(""); }}>
         <span className="inventory-category-icon" aria-hidden="true">✦</span>
-        <span className="inventory-category-copy"><strong>Food Items</strong><small>Ingredients, spices and kitchen stock</small></span>
-        <span className="inventory-category-count">{foodItemCount}<small>items</small></span>
+        <span className="inventory-category-copy"><strong>{ui("Food Items")}</strong><small>{ui("Ingredients, spices and kitchen stock")}</small></span>
+        <span className="inventory-category-count">{ui(foodItemCount)}<small>{ui("items")}</small></span>
         <span className="inventory-category-arrow" aria-hidden="true">→</span>
+      </button>
+      <button type="button" className={`inventory-category-card${showRackManagement ? " is-active" : ""}`} aria-pressed={showRackManagement} aria-expanded={showRackManagement} aria-controls="inventory-rack-panel" disabled={inventoryLoading} onClick={() => { setShowRackManagement(true); setActiveInventoryCategory(""); setInventoryMessage(""); setInventoryError(""); }}>
+        <span className="inventory-category-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M12 3v18"/></svg></span>
+        <span className="inventory-category-copy"><strong>{t("Hyllyjen hallinta", "Rack Management")}</strong><small>{t("Valitse tuotteet ja lataa ovikyltit", "Choose items and download door labels")}</small></span>
+        <span className="inventory-category-count">2<small>{t("hyllyä", "racks")}</small></span>
+        <span className="inventory-category-arrow" aria-hidden="true">&#8594;</span>
       </button>
     </div>
     {activeInventoryCategory && <div className="inventory-category-toolbar">
-      <div><span>Selected category</span><strong>{activeInventoryCategory === "food_item" ? "Food Items" : "Packing Material"}</strong></div>
+      <div><span>{ui("Selected category")}</span><strong>{ui(activeInventoryCategory === "food_item" ? "Food Items" : "Packing Material")}</strong></div>
       <div className="inventory-category-actions">
-        <button type="button" onClick={() => window.print()}>Print this list / Tulosta lista</button>
+        <button type="button" onClick={() => window.print()}>{ui("Print this list / Tulosta lista")}</button>
         <button type="button" className="button button-primary inventory-add-trigger" onClick={() => {
           setEditingInventoryId(null);
-          setEditingInventory({ item_category: activeInventoryCategory, item_name: "", item_size: "", quantity: "", unit: "pieces", rack_number: "", expiry_date: "", availability: "available", notes: "" });
-        }}>+ Add {activeInventoryCategory === "food_item" ? "food item" : "packing material"}</button>
+          setEditingInventory({ item_category: activeInventoryCategory, item_name: "", item_size: "", quantity: "", expiry_batches: [{ quantity: "", expiry_date: "" }], store_name: "", rack_number: "", expiry_date: "", availability: "available", notes: "" });
+        }}>{ui("+ Add")}{ui(activeInventoryCategory === "food_item" ? "food item" : "packing material")}</button>
       </div>
     </div>}
     {editingInventory && (
       <div className="inventory-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setEditingInventoryId(null); setEditingInventory(null); } }}>
-      <form className="inventory-inline-edit" onSubmit={saveInventoryEdit}>
-        <h3>{editingInventoryId ? "Edit inventory item" : "Add inventory item"}</h3>
-        {inventoryError && <p className="form-error" role="alert">{inventoryError}</p>}
-        <label>Item name<input required value={editingInventory.item_name} onChange={(event) => setEditingInventory({ ...editingInventory, item_name: event.target.value })} /></label>
-        <label>Size (gm or ml)<input value={editingInventory.item_size} onChange={(event) => setEditingInventory({ ...editingInventory, item_size: event.target.value })} /></label>
-        <label>Quantity<input type="number" min="0" step="any" value={editingInventory.quantity} onChange={(event) => setEditingInventory({ ...editingInventory, quantity: event.target.value })} /></label>
-        <label>Expiry date<input type="date" value={editingInventory.expiry_date} onChange={(event) => setEditingInventory({ ...editingInventory, expiry_date: event.target.value })} /></label>
-        <label>Availability<select value={editingInventory.availability} onChange={(event) => setEditingInventory({ ...editingInventory, availability: event.target.value })}><option>Available</option><option>Low stock</option><option>Unavailable</option></select></label>
-        <label>Notes<textarea value={editingInventory.notes} onChange={(event) => setEditingInventory({ ...editingInventory, notes: event.target.value })} /></label>
-        <button type="submit" className="button button-primary">{editingInventoryId ? "Save changes" : "Add item"}</button>
-        <button type="button" onClick={() => { setEditingInventoryId(null); setEditingInventory(null); }}>Cancel</button>
-      </form>
+      <ModalDialog onClose={() => { setEditingInventoryId(null); setEditingInventory(null); }} as="form" aria-labelledby="inventory-dialog-title" initialFocus="input" className="inventory-inline-edit" onSubmit={saveInventoryEdit}>
+        <h3 id="inventory-dialog-title">{ui(editingInventoryId ? "Edit inventory item" : "Add inventory item")}</h3>
+        {inventoryError && <p className="form-error" role="alert">{ui(inventoryError)}</p>}
+        <label>{ui("Item name")}<input required value={editingInventory.item_name} onChange={(event) => setEditingInventory({ ...editingInventory, item_name: event.target.value })} /></label>
+        <InventorySizeInput value={editingInventory.item_size} onChange={item_size => setEditingInventory({ ...editingInventory, item_size })} />
+        <fieldset className="inventory-batches">
+          <legend>{t("Määrät ja viimeiset käyttöpäivät", "Quantities and expiry dates")}</legend>
+          {editingInventory.expiry_batches.map((batch, index) => <div key={index} className="inventory-batch-row">
+            <label>{ui("Quantity")}<input required aria-label={`${ui("Quantity")} ${index + 1}`} type="number" min="0" step="1" inputMode="numeric" onKeyDown={event => { if ([".", ",", "e", "E", "+", "-"].includes(event.key)) event.preventDefault(); }} value={batch.quantity} onChange={event => { if (!/^[0-9]*$/.test(event.target.value)) return; setEditingInventory({ ...editingInventory, expiry_batches: editingInventory.expiry_batches.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry) }); }} /></label>
+            <label>{ui("Expiry date")}<input aria-label={`${ui("Expiry date")} ${index + 1}`} type="date" value={batch.expiry_date || ""} onChange={event => setEditingInventory({ ...editingInventory, expiry_batches: editingInventory.expiry_batches.map((entry, i) => i === index ? { ...entry, expiry_date: event.target.value } : entry) })} /></label>
+            {editingInventory.expiry_batches.length > 1 && <button type="button" onClick={() => setEditingInventory({ ...editingInventory, expiry_batches: editingInventory.expiry_batches.filter((_, i) => i !== index) })}>{t("Poista erä", "Remove batch")}</button>}
+          </div>)}
+          <button type="button" disabled={editingInventory.expiry_batches.length >= 100} onClick={() => setEditingInventory({ ...editingInventory, expiry_batches: [...editingInventory.expiry_batches, { quantity: "", expiry_date: "" }] })}>{t("Lisää päiväyserä", "Add expiry batch")}</button>
+          <p>{t("Kokonaismäärä", "Total quantity")}: {Math.round(editingInventory.expiry_batches.reduce((total, batch) => total + (Number(batch.quantity) || 0), 0) * 100) / 100}</p>
+        </fieldset>
+        <label>{ui("Availability")}<select value={editingInventory.availability} onChange={(event) => setEditingInventory({ ...editingInventory, availability: event.target.value })}><option value="available">{ui("Available")}</option><option value="low_stock">{ui("Low stock")}</option><option value="out_of_stock">{ui("Unavailable")}</option></select></label>
+        <label>{ui(t("Kaupan nimi (valinnainen)", "Store name (optional)"))}<select value={editingInventory.store_name || ""} onChange={(event) => setEditingInventory({ ...editingInventory, store_name: event.target.value })}>
+          <option value="">{ui(t("Valitse kauppa", "Select a store"))}</option>
+          {inventoryStoreOptions.map(store => <option key={store} value={store}>{ui(inventoryStoreLabels[store] || store)}</option>)}
+          {editingInventory.store_name && !inventoryStoreOptions.includes(editingInventory.store_name) && <option value={editingInventory.store_name}>{ui(editingInventory.store_name)}</option>}
+        </select></label>
+        <label>{ui("Notes")}<textarea value={editingInventory.notes} onChange={(event) => setEditingInventory({ ...editingInventory, notes: event.target.value })} /></label>
+        <button type="submit" className="button button-primary">{ui(editingInventoryId ? "Save changes" : "Add item")}</button>
+        <button type="button" onClick={() => { setEditingInventoryId(null); setEditingInventory(null); }}>{ui("Cancel")}</button>
+      </ModalDialog>
       </div>
     )}
 
-    {inventoryLoading && <p>Loading inventory...</p>}
+    {inventoryLoading && <p>{ui("Loading inventory...")}</p>}
 
     {inventoryError && (
-      <p className="form-error">{inventoryError}</p>
+      <p className="form-error">{ui(inventoryError)}</p>
     )}
 
     {inventoryMessage && (
-      <p className="form-success">{inventoryMessage}</p>
+      <p className="form-success">{ui(inventoryMessage)}</p>
     )}
 
+    {showRackManagement && !inventoryLoading && <div id="inventory-rack-panel"><RackManagement items={inventoryItems} token={token} onUpdated={saved => setInventoryItems(current => current.map(item => saved.find(updated => updated.item_id === item.item_id) || item))} /></div>}
     {!inventoryLoading && !inventoryError && activeInventoryCategory && (
       <>
-        <p className="inventory-category-total">{inventoryCategoryItems.length} {activeInventoryCategory === "food_item" ? "food items" : "packing materials"}</p>
+        <div className="inventory-search-bar">
+          <label className="inventory-search-field">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
+            <input type="search" aria-label={t("Hae varastosta nimellä", "Search inventory by name")} placeholder={t("Hae tuotteen nimellä...", "Search by item name...")} value={inventorySearch} onChange={event => setInventorySearch(event.target.value)} />
+          </label>
+          {inventorySearch && <button type="button" className="button button-outline inventory-search-clear" onClick={() => setInventorySearch("")}>{t("Tyhjennä", "Clear")}</button>}
+          <span className="inventory-search-count" role="status"><strong>{filteredInventoryItems.length} / {inventoryCategoryItems.length}</strong> {t("tuotetta", "items")}</span>
+        </div>
+        <p className="inventory-category-total">{ui(inventoryCategoryItems.length)} {ui(activeInventoryCategory === "food_item" ? "food items" : "packing materials")}</p>
 
         <div className="inventory-report">
           <header className="inventory-report-header">
             <Letterhead />
-            <h3>INVENTORY REPORT / VARASTORAPORTTI</h3>
-            <p>Report date: {new Date().toLocaleDateString("fi-FI")}</p>
+            <h3>{ui("INVENTORY REPORT / VARASTORAPORTTI")}</h3>
+            <p>{ui("Report date:")}{ui(new Date().toLocaleDateString("fi-FI"))}</p>
           </header>
 
           <table>
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Size</th>
-                <th>Quantity</th>
-                <th>Unit</th>
-                <th>Expiry date</th>
-                <th>Availability</th>
-                <th>Actions</th>
+                <th>{ui("Item")}</th>
+                <th>{ui("Size")}</th>
+                <th>{ui("Quantity")}</th>
+                <th>{ui("Expiry date")}</th>
+                <th>{ui("Availability")}</th>
+                <th>{ui("Store name")}</th>
+                <th>{ui("Actions")}</th>
               </tr>
             </thead>
 
             <tbody>
-              {inventoryCategoryItems.map((item) => (
+              {filteredInventoryItems.map((item) => (
                   <tr key={item.item_id}>
                   <td>
-                    {item.item_name_en ||
+                    {ui(item.item_name_en ||
                       item.item_name ||
                       item.item_name_fi ||
-                      "-"}
+                      "-")}
                   </td>
-                  <td>{normalizeInventorySize(item.item_size) || "-"}</td>
+                  <td>{ui(normalizeInventorySize(item.item_size) || "-")}</td>
                   {/* Inventory report quantity: round numeric stock values to whole units and retain a dash for missing values. */}
                   <td>
-                    {item.quantity == null || item.quantity === ""
+                    {ui(item.quantity == null || item.quantity === ""
                       ? "-"
-                      : Math.round(Number(item.quantity))}
+                      : Number(item.quantity))}
                   </td>
-                  <td>{item.unit || "-"}</td>
 <td>
-  {item.expiry_date
-    ? new Date(item.expiry_date).toLocaleDateString("fi-FI", {
-        timeZone: "UTC",
-      })
-    : "-"}
+  {(item.expiry_batches?.length ? [...item.expiry_batches] : [{ quantity: item.quantity, expiry_date: item.expiry_date }]).sort((a, b) => String(a.expiry_date || "9999-12-31").localeCompare(String(b.expiry_date || "9999-12-31"))).map((batch, index) => <div key={index}>
+    {batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString("fi-FI", { timeZone: "UTC" }) : "-"}
+    {item.expiry_batches?.length > 1 && ` (${batch.quantity})`}
+  </div>)}
 </td>
 
-                  <td>{item.availability || "Not specified"}</td>
-                  <td className="inventory-row-actions">
+                  <td>{ui(item.availability || "Not specified")}</td>
+                  <td>{ui(item.store_name || "")}</td>
+                  <td className="inventory-actions-cell">
+                    <div className="inventory-row-actions">
                     <button type="button" onClick={() => {
                       setEditingInventoryId(item.item_id);
                       setEditingInventory({
@@ -463,21 +519,23 @@ useEffect(() => {
                         item_name: item.item_name_en || item.item_name || item.item_name_fi || "",
                         item_size: normalizeInventorySize(item.item_size) || item.item_size || "",
                         quantity: item.quantity ?? "",
-                        unit: item.unit || "pieces",
+                        expiry_batches: (item.expiry_batches?.length ? item.expiry_batches : [{ quantity: item.quantity ?? "", expiry_date: item.expiry_date ? String(item.expiry_date).slice(0, 10) : "" }]).map(batch => ({ ...batch, quantity: batch.quantity == null || batch.quantity === "" ? "" : String(Number(batch.quantity)) })),
+                        store_name: item.store_name || "",
                         rack_number: item.rack_number || "",
                         expiry_date: item.expiry_date ? String(item.expiry_date).slice(0, 10) : "",
                         availability: item.availability || "Available",
                         notes: item.notes || "",
                       });
-                    }}>Edit</button>
-                    <button type="button" onClick={() => removeInventoryItem(item)}>Delete</button>
+                    }}>{ui("Edit")}</button>
+                    <button type="button" onClick={() => removeInventoryItem(item)}>{ui("Delete")}</button>
+                    </div>
                   </td>
                 </tr>
               ))}
 
-              {inventoryCategoryItems.length === 0 && (
+              {filteredInventoryItems.length === 0 && (
                 <tr>
-                  <td colSpan={7}>No inventory items found.</td>
+                  <td colSpan={7}>{inventorySearchQuery ? t("Hakua vastaavia tuotteita ei löytynyt.", "No items match your search.") : ui("No inventory items found.")}</td>
                 </tr>
               )}
             </tbody>
@@ -485,7 +543,6 @@ useEffect(() => {
         </div>
       </>
     )}
-    {!inventoryLoading && !inventoryError && !activeInventoryCategory && <div className="inventory-category-empty"><strong>Choose a category to view its inventory</strong><span>Select Packing Material or Food Items above to open its list.</span></div>}
   </div>
 ) : location.pathname === "/admin/reports" ? (
   <ReportsManagement token={token} />
@@ -500,14 +557,14 @@ useEffect(() => {
 ) : location.pathname === "/admin/documents" ? (
   <DocumentsManagement token={token} />
 ) : (
-  <p>This section is ready for its management features.</p>
-)}
+  <p>{ui("This section is ready for its management features.")}</p>
+))}
           </>
         )}
 
         <p>
           <Link to="/admin">
-            ← Back to Admin Dashboard
+            {ui(t("← Takaisin ylläpidon etusivulle", "← Back to Admin Dashboard"))}
           </Link>
         </p>
       </div>

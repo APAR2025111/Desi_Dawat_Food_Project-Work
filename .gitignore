@@ -35,3 +35,23 @@ backend/uploads/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local runtime storage and private media snapshots.
+runtime-data/
+storage-backups/
+
+# Local preview/deployment scratch copies, downloaded browsers and media archives.
+# Runtime and build scripts must not depend on these local working files.
+/tmp/
+
+# Generated report and receipt exports (not source assets).
+/output/
+
+# Browser test downloads/results regardless of the local test working directory.
+**/.playwright-browsers/
+**/playwright-report/
+**/test-results/
+
+# Windows folder metadata.
+[Dd]esktop.ini
+[Tt]humbs.db

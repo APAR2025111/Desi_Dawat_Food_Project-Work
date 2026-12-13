@@ -1,4 +1,4 @@
-const CUSTOMER_NAME_PATTERN = /^[A-Za-zÀ-ÖØ-öø-ÿ\s'-]+$/;
+const CUSTOMER_NAME_PATTERN = /^(?=.*\p{L})[\p{L}\p{M}\p{Zs}'\u2019\u02BC\u2010\u2011-]+$/u;
 const CUSTOMER_PHONE_PATTERN = /^[+]?[0-9\s()-]{7,30}$/;
 
 export function validateCheckoutDetails({ name, phone, orderType, address }) {

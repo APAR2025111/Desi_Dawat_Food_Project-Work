@@ -1,5 +1,6 @@
+import { useLanguage } from "../Language.jsx";
 import React, { useEffect, useState } from "react";
-import { API_BASE, verifyStripeCheckoutSession } from "../api.js";
+import { API_BASE, verifyStripeCheckoutSession, getOrderConfirmation } from "../api.js";
 import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 
 const euro = new Intl.NumberFormat("fi-FI", { style: "currency", currency: "EUR" });
@@ -19,7 +20,7 @@ function receiptDocument(confirmation, orderNumber, items) {
   const dateText = Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("fi-FI");
   const money = (value) => Number.isFinite(Number(value)) ? euro.format(Number(value)) : "—";
   const deliveryPending = Boolean(confirmation?.deliveryChargePendingManualReview);
-  const deliveryCharge = deliveryPending ? "Vahvistetaan / To be confirmed" : money(confirmation?.deliveryCharge);
+  const deliveryCharge = deliveryPending ? "Maksetaan toimitettaessa / Payable on delivery" : money(confirmation?.deliveryCharge);
   const orderType = confirmation?.orderType === "delivery"
     ? "Kotiinkuljetus / Home delivery"
     : "Nouto / Takeaway";
@@ -52,27 +53,41 @@ function receiptDocument(confirmation, orderNumber, items) {
 <p>Ruokien välisummaa / Food subtotal: <strong>${money(confirmation?.subtotal)}</strong></p>
 ${Number(confirmation?.discountAmount) > 0 ? `<p>Alennus / Discount: <strong>−${money(confirmation.discountAmount)}</strong></p>` : ""}
 <p>Toimitusmaksu / Delivery charge: <strong>${deliveryCharge}</strong></p>
-<div class="total"><span>YHTEENSÄ / TOTAL</span><span>${money(total)}</span></div>
+<div class="total"><span>${deliveryPending ? "FOOD TOTAL (DELIVERY EXTRA)" : "YHTEENSÄ / TOTAL"}</span><span>${money(total)}</span></div>
 <p>Kiitos tilauksestasi! / Thank you for your order!</p></body></html>`;
 }
 
 export default function OrderReceiptConfirmation() {
+  const { ui, language } = useLanguage();
   const params = new URLSearchParams(window.location.search);
   const orderId = params.get("order");
   const stripeSessionId = params.get("session_id");
   const [stripeVerification, setStripeVerification] = useState({ status: "idle", card_brand: null, card_last4: null });
   const [receiptDownloadMessage, setReceiptDownloadMessage] = useState("");
-  let confirmation = null;
-
+  const [confirmation, setConfirmation] = useState(null);
+  const [confirmationError, setConfirmationError] = useState("");
+  const [loadingConfirmation, setLoadingConfirmation] = useState(true);
+  let accessToken = new URLSearchParams(window.location.hash.slice(1)).get("confirmation");
   try {
-    const saved = sessionStorage.getItem("desiDawatOrderConfirmation");
-    confirmation = saved ? JSON.parse(saved) : null;
-  } catch {
-    confirmation = null;
-  }
+    const saved = JSON.parse(sessionStorage.getItem("desiDawatOrderConfirmation") || "null");
+    if (!accessToken && String(saved?.orderId) === orderId) accessToken = saved.confirmationToken;
+    if (!accessToken) accessToken = sessionStorage.getItem("desiDawatCustomerToken");
+  } catch { /* A private confirmation link does not require browser storage. */ }
 
-  const stripeCheckoutReturned = params.has("session_id") && confirmation?.paymentMethod === "stripe";
-  if (stripeCheckoutReturned) sessionStorage.removeItem("desiDawatCart");
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoadingConfirmation(true);
+    setConfirmation(null);
+    setConfirmationError("");
+    getOrderConfirmation(orderId || "", accessToken, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      setConfirmation(result);
+      if (!stripeSessionId) setStripeVerification({ status: result.paymentStatus || "pending", card_brand: result.cardBrand, card_last4: result.cardLast4 });
+    }).catch(error => {
+      if (!controller.signal.aborted) setConfirmationError(error.message);
+    }).finally(() => { if (!controller.signal.aborted) setLoadingConfirmation(false); });
+    return () => controller.abort();
+  }, [orderId, accessToken, stripeSessionId, stripeVerification.status === "paid"]);
 
   useEffect(() => {
     if (!stripeSessionId || !orderId) return undefined;
@@ -93,7 +108,7 @@ export default function OrderReceiptConfirmation() {
   }, [stripeSessionId, orderId]);
 
   const items = Array.isArray(confirmation?.items) ? confirmation.items : [];
-  const isAccepted = (Boolean(confirmation?.accepted) && (confirmation?.paymentMethod !== "stripe" || stripeVerification.status === "paid"))
+  const isAccepted = (Boolean(confirmation?.accepted) && (confirmation?.paymentMethod !== "stripe" || stripeVerification.status === "paid" || confirmation?.paymentStatus === "paid"))
     || confirmation?.orderStatus === "confirmed";
   const isPending = confirmation?.orderStatus === "pending" && !isAccepted;
   const isUnverified = !isAccepted && !isPending;
@@ -107,7 +122,7 @@ export default function OrderReceiptConfirmation() {
     sepa_bank_transfer: "SEPA bank transfer",
   })[confirmation?.stripePaymentMethod] || "online payment";
   const canDownloadReceipt = confirmation?.paymentMethod === "stripe"
-    && stripeVerification.status === "paid"
+    && (stripeVerification.status === "paid" || confirmation?.paymentStatus === "paid")
     && Boolean(confirmation?.receiptToken && orderId);
 
   async function downloadReceipt() {
@@ -133,106 +148,104 @@ export default function OrderReceiptConfirmation() {
       setReceiptDownloadMessage(error.message || "Could not download the receipt. Please contact Desi Dawat.");
     }
   }
+  if (loadingConfirmation) return <p role="status">{ui(language === "fi" ? "Ladataan tilausvahvistusta..." : "Loading order confirmation...")}</p>;
+  if (confirmationError) return <section className="notice" role="alert"><p>{ui(language === "fi" ? "Tilausta ei voitu avata. Kirjaudu sisään tai käytä tilauksesi yksityistä vahvistuslinkkiä. Linkki voi olla vanhentunut." : "Could not open this order. Sign in or use your private confirmation link. The link may have expired.")}</p><a href="/order-now/login">{ui(language === "fi" ? "Kirjaudu sisään" : "Sign in")}</a></section>;
+
   return (
     <main className="order-confirmation-page">
       <section className="order-confirmation-card">
+        <p className="muted">{language === "fi" ? "Voit avata tämän sivun uudelleen yksityisellä linkillä 30 päivän ajan. Pidä linkki salassa, sillä se antaa pääsyn tilauksesi tietoihin." : "You can reopen this page using its private link for 30 days. Keep the link private: it grants access to your order details."}</p>
         <div className="confirmation-success" aria-hidden="true">🎉 😊 ❤️</div>
-        <h1>{isPending ? "Order request received — awaiting confirmation" : isUnverified ? "Order status unavailable" : confirmation?.deliveryChargePendingManualReview ? "Your order is accepted" : "Your order has been placed and accepted"}</h1>
-        <h2>{isPending ? "Tilauspyyntö vastaanotettu — odottaa vahvistusta" : isUnverified ? "Tilauksen tila ei ole saatavilla" : confirmation?.deliveryChargePendingManualReview ? "Tilauksesi on hyväksytty" : "Tilauksesi on tehty ja hyväksytty"}</h2>
+        <h1>{ui(isPending ? "Order request received — awaiting confirmation" : isUnverified ? "Order status unavailable" : confirmation?.deliveryChargePendingManualReview ? "Your order is accepted" : "Your order has been placed and accepted")}</h1>
+
 
         {isPending && (
           <p className="notice" role="status">
-            {confirmation?.confirmationReason || confirmation?.orderMessage || "The restaurant will review your preferred time and confirm your order and share a receipt if feasible. / Ravintola tarkistaa toivomasi ajan ja vahvistaa tilauksen sekä lähettää kuitin, jos se on mahdollista."}
+            {ui(confirmation?.confirmationReason || confirmation?.orderMessage || "The restaurant will review your preferred time and confirm your order and share a receipt if feasible. / Ravintola tarkistaa toivomasi ajan ja vahvistaa tilauksen sekä lähettää kuitin, jos se on mahdollista.")}
           </p>
         )}
         {isUnverified && (
-          <p className="notice" role="status">Vahvistusta ei voitu ladata. Ota yhteyttä ravintolaan ennen kuin oletat tilauksen olevan hyväksytty.<br /><em>We could not load the order confirmation. Please contact the restaurant before assuming the order was accepted.</em></p>
+          <p className="notice" role="status">{language === "fi" && ui("Vahvistusta ei voitu ladata. Ota yhteyttä ravintolaan ennen kuin oletat tilauksen olevan hyväksytty.")}<br /><em hidden={language !== "en"}>{ui("We could not load the order confirmation. Please contact the restaurant before assuming the order was accepted.")}</em></p>
         )}
 
-        {isAccepted && orderId && <p className="confirmation-order-number">Tilausnumero / Order number: <strong>#{orderNumber}</strong></p>}
-        {confirmation?.preferredTime && <p className="confirmation-order-number">{confirmation.orderType === "delivery" ? "Toivottu toimitusaika / Preferred delivery time" : "Toivottu noutoaika / Preferred pickup time"}: <strong>{confirmation.preferredTime}</strong></p>}
+        {isAccepted && orderId && <p className="confirmation-order-number">{ui("Tilausnumero / Order number:")}<strong>#{ui(orderNumber)}</strong></p>}
+        {confirmation?.preferredTime && <p className="confirmation-order-number">{ui(confirmation.orderType === "delivery" ? "Toivottu toimitusaika / Preferred delivery time" : "Toivottu noutoaika / Preferred pickup time")}: <strong>{ui(confirmation.preferredTime)}</strong></p>}
 
         <p className="confirmation-update">
           {isAccepted && confirmation?.orderType === "delivery"
-            ? <>Vahvistettu toimitusaika voi vaihdella tilausjonon mukaan. Jos aika muuttuu, ilmoitamme siitä ennen ruoan valmistamista. Jos uusi aika ei sovi, voit peruuttaa tilauksesi ja saada täyden hyvityksen.<br /><em>The confirmed delivery time may vary depending on the order queue. If it changes, we’ll let you know before preparing your order. If the new time doesn’t suit you, you may cancel your order for a full refund.</em></>
-            : <>Päivitämme sinulle tilauksesi tilanteesta pian ja voimme ottaa sinuun yhteyttä, jos tilauksen tiedot tarvitsevat vahvistusta.<br /><em>We will update you about your order soon and may contact you if any order details need confirmation.</em></>}
+            ? <>{language === "fi" && ui("Vahvistettu toimitusaika voi vaihdella tilausjonon mukaan. Jos aika muuttuu, ilmoitamme siitä ennen ruoan valmistamista. Jos uusi aika ei sovi, voit peruuttaa tilauksesi ja saada täyden hyvityksen.")}<br /><em hidden={language !== "en"}>{ui("The confirmed delivery time may vary depending on the order queue. If it changes, we’ll let you know before preparing your order. If the new time doesn’t suit you, you may cancel your order for a full refund.")}</em></>
+            : <>{language === "fi" && ui("Päivitämme sinulle tilauksesi tilanteesta pian ja voimme ottaa sinuun yhteyttä, jos tilauksen tiedot tarvitsevat vahvistusta.")}<br /><em hidden={language !== "en"}>{ui("We will update you about your order soon and may contact you if any order details need confirmation.")}</em></>}
         </p>
-        <h3>Tilauksesi sisältää / Your order consists of:</h3>
-        <section className="confirmation-items-section" aria-label="Your order items">
+        <h3>{ui("Tilauksesi sisältää / Your order consists of:")}</h3>
+        <section className="confirmation-items-section" aria-label={ui("Your order items")}>
         {items.length ? (
           <ol className="confirmation-items">
             {items.map((item, index) => (
               <li key={`${item.name}-${index}`}>
-                <span>{item.name}{item.displayCode ? ` (${item.displayCode})` : ""} × {item.quantity}</span>
-                {Number.isFinite(Number(item.lineTotal)) && <strong>{euro.format(Number(item.lineTotal))}</strong>}
+                <span>{ui(item.name)}{ui(item.displayCode ? ` (${item.displayCode})` : "")}{ui("×")}{ui(item.quantity)}</span>
+                {Number.isFinite(Number(item.lineTotal)) && <strong>{ui(euro.format(Number(item.lineTotal)))}</strong>}
               </li>
             ))}
           </ol>
         ) : (
-          <p>Tilauksesi tietoja ei ole saatavilla tässä selainistunnossa.<br /><em>Your order details are not available in this browser session.</em></p>
+          <p>{language === "fi" && ui("Tilauksesi tietoja ei ole saatavilla tässä selainistunnossa.")}<br /><em hidden={language !== "en"}>{ui("Your order details are not available in this browser session.")}</em></p>
         )}
 
         </section>
 
         {hasSubtotal && (
           <div className="confirmation-receipt-summary">
-            <p><span>Ruokien välisummaa / Food subtotal</span><strong>{euro.format(Number(confirmation.subtotal))}</strong></p>
+            <p><span>{ui("Ruokien välisummaa / Food subtotal")}</span><strong>{ui(euro.format(Number(confirmation.subtotal)))}</strong></p>
             {Number(confirmation.discountAmount) > 0 && (
-              <p><span>Alennus / Discount</span><strong>−{euro.format(confirmation.discountAmount)}</strong></p>
+              <p><span>{ui("Alennus / Discount")}</span><strong>−{ui(euro.format(confirmation.discountAmount))}</strong></p>
             )}
-            <p><span>Toimitusmaksu / Delivery charge</span><strong>{confirmation.deliveryChargePendingManualReview ? "Soveltuvan mukaan / As applicable" : euro.format(Number(confirmation.deliveryCharge || 0))}</strong></p>
-            <p className="confirmation-total"><span>Yhteensä / Total</span><strong>{euro.format(Number(total))}</strong></p>
+            <p><span>{ui("Toimitusmaksu / Delivery charge")}</span><strong>{ui(confirmation.deliveryChargePendingManualReview ? "Maksetaan toimitettaessa / Payable on delivery" : euro.format(Number(confirmation.deliveryCharge || 0)))}</strong></p>
+            <p className="confirmation-total"><span>{ui(confirmation.deliveryChargePendingManualReview ? "Ruoka yhteensä (toimitusmaksu lisätään) / Food total (delivery extra)" : "Yhteensä / Total")}</span><strong>{ui(euro.format(Number(total)))}</strong></p>
           </div>
         )}
 
         <div className="confirmation-message">
-          <h3>Maksaminen / Payment</h3>
+          <h3>{ui("Maksaminen / Payment")}</h3>
           {confirmation?.paymentMethod === "stripe" || stripeSessionId ? (
             <>
-              {stripeVerification.status === "paid" ? (
+              {ui(stripeVerification.status === "paid" ? (
                 <div className="confirmation-payment-copy">
-                  <p>Verkkomaksu onnistui: {stripeVerification.card_brand || paymentMethodName}{stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : ""}.</p>
-                  <p><em>Payment successful via {stripeVerification.card_brand || paymentMethodName}{stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : ""}.</em></p>
+                  <p hidden={language !== "fi"}>{ui("Verkkomaksu onnistui:")}{ui(stripeVerification.card_brand || paymentMethodName)}{ui(stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : "")}.</p>
+                  <p><em hidden={language !== "en"}>{ui("Payment successful via")}{ui(stripeVerification.card_brand || paymentMethodName)}{ui(stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : "")}.</em></p>
                 </div>
               ) : stripeVerification.status === "checking" ? (
-                <p role="status">Checking your Stripe payment status…</p>
+                <p role="status">{ui("Checking your Stripe payment status…")}</p>
               ) : stripeVerification.status === "unverified" ? (
-                <p role="status">We couldn’t verify the Stripe payment yet. Check again in a moment before retrying payment.</p>
+                <p role="status">{ui("We couldn’t verify the Stripe payment yet. Check again in a moment before retrying payment.")}</p>
               ) : (
-                <p role="status">{confirmation?.stripePaymentMethod === "sepa_bank_transfer"
+                <p role="status">{ui(confirmation?.stripePaymentMethod === "sepa_bank_transfer"
                   ? "Your bank transfer is being processed. Your order will be marked paid after Stripe confirms the funds have arrived."
-                  : `Stripe has not confirmed your ${paymentMethodName} payment yet. Your order status will update when payment is completed.`}</p>
-              )}
+                  : `Stripe has not confirmed your ${paymentMethodName} payment yet. Your order status will update when payment is completed.`)}</p>
+              ))}
             </>
           ) : (
             <>
-              <p>Jaamme kuitin ja maksutiedot, kun ruoka on toimitettu.<br />Voit maksaa MobilePaylla, tilisiirrolla tai käteisellä — miten sinulle parhaiten sopii.</p>
-              <p><em>We’ll share your receipt and payment details after your food is delivered.<br />You can pay by MobilePay, bank transfer, or cash — whichever suits you.</em></p>
+              <p>{language === "fi" && ui("Jaamme kuitin ja maksutiedot, kun ruoka on toimitettu.")}<br />{language === "fi" && ui("Voit maksaa MobilePaylla, tilisiirrolla tai käteisellä — miten sinulle parhaiten sopii.")}</p>
+              <p><em hidden={language !== "en"}>{ui("We’ll share your receipt and payment details after your food is delivered.")}<br />{ui("You can pay by MobilePay, bank transfer, or cash — whichever suits you.")}</em></p>
             </>
           )}
         </div>
 
         <div className="confirmation-actions">
           {canDownloadReceipt && (
-            <button type="button" className="confirmation-receipt-download" onClick={downloadReceipt}>
-              Download receipt / Lataa kuitti
-            </button>
+            <button type="button" className="confirmation-receipt-download" onClick={downloadReceipt}>{ui("Download receipt / Lataa kuitti")}</button>
           )}
           <button type="button" className="add-to-cart-btn" onClick={() => {
-            sessionStorage.removeItem("desiDawatOrderConfirmation");
+            try { sessionStorage.removeItem("desiDawatOrderConfirmation"); } catch { /* Storage is optional. */ }
             window.location.href = "/";
-          }}>
-            Return to Menu / Palaa ruokalistaan
-          </button>
+          }}>{ui("Return to Menu / Palaa ruokalistaan")}</button>
         </div>
-        <p className="confirmation-thanks">Kiitos tilauksestasi! / Thank you for choosing Desi Dawat! ❤️</p>
-        {receiptDownloadMessage && <p className="confirmation-receipt-download-message" role="status">{receiptDownloadMessage}</p>}
-        <p className="confirmation-whatsapp-contact">
-          Kysyttävää? Lähetä meille viesti WhatsAppissa.
+        <p className="confirmation-thanks">{ui("Kiitos tilauksestasi! / Thank you for choosing Desi Dawat! ❤️")}</p>
+        {receiptDownloadMessage && <p className="confirmation-receipt-download-message" role="status">{ui(receiptDownloadMessage)}</p>}
+        <p className="confirmation-whatsapp-contact">{language === "fi" && ui("Kysyttävää? Lähetä meille viesti WhatsAppissa.")}<br />
+          <em hidden={language !== "en"}>{ui("Have a question? Message us on WhatsApp.")}</em>
           <br />
-          <em>Have a question? Message us on WhatsApp.</em>
-          <br />
-          <a className="confirmation-whatsapp-link" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">WhatsApp: +358 44 980 3211</a>
+          <a className="confirmation-whatsapp-link" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">{ui("WhatsApp: +358 44 980 3211")}</a>
         </p>
       </section>
     </main>

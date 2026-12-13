@@ -1,3 +1,4 @@
+import { useLanguage } from "../Language.jsx";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   deleteBusinessDocument,
@@ -34,6 +35,7 @@ const STANDARD_DOCUMENT_TYPES = [
 ];
 
 function DocumentTypeField({ value, onChange, placeholder = "Choose a document type" }) {
+  const { ui } = useLanguage();
   const [customMode, setCustomMode] = useState(Boolean(value) && !STANDARD_DOCUMENT_TYPES.includes(value));
 
   function handleSelect(event) {
@@ -50,9 +52,9 @@ function DocumentTypeField({ value, onChange, placeholder = "Choose a document t
   return (
     <>
       <select required value={customMode ? "__custom__" : value} onChange={handleSelect}>
-        <option value="" disabled>{placeholder}</option>
-        {STANDARD_DOCUMENT_TYPES.map((type) => <option value={type} key={type}>{type}</option>)}
-        <option value="__custom__">Other — enter a custom type</option>
+        <option value="" disabled>{ui(placeholder)}</option>
+        {STANDARD_DOCUMENT_TYPES.map((type) => <option value={type} key={type}>{ui(type)}</option>)}
+        <option value="__custom__">{ui("Other — enter a custom type")}</option>
       </select>
       {customMode && (
         <input
@@ -60,8 +62,8 @@ function DocumentTypeField({ value, onChange, placeholder = "Choose a document t
           maxLength={100}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Type your document type"
-          aria-label="Custom document type"
+          placeholder={ui("Type your document type")}
+          aria-label={ui("Custom document type")}
         />
       )}
     </>
@@ -75,6 +77,7 @@ function localDate(value) {
 }
 
 export default function DocumentsManagement({ token }) {
+  const { ui } = useLanguage();
   const [documents, setDocuments] = useState([]);
   const [editingDocument, setEditingDocument] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -263,7 +266,7 @@ export default function DocumentsManagement({ token }) {
   }
 
   async function handleDelete(document) {
-    if (!window.confirm(`Permanently remove “${document.title}” and its stored file?`)) return;
+    if (!window.confirm(ui(`Permanently remove “${document.title}” and its stored file?`))) return;
     setBusy(`delete-${document.document_id}`);
     setError("");
     setMessage("");
@@ -304,90 +307,90 @@ export default function DocumentsManagement({ token }) {
 
   return (
     <div className="documents-management">
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {message && <p className="form-success" role="status">{message}</p>}
+      {error && <p className="form-error" role="alert">{ui(error)}</p>}
+      {message && <p className="form-success" role="status">{ui(message)}</p>}
 
-      <div className="panel-heading admin-list-heading documents-section-list-heading"><h3>Document sections <span className="count-pill">{documents.length}</span></h3></div>
-      <div className="documents-section-cards" role="group" aria-label="Document management sections">
+      <div className="panel-heading admin-list-heading documents-section-list-heading"><h3>{ui("Document sections")}<span className="count-pill">{ui(documents.length)}</span></h3></div>
+      <div className="documents-section-cards" role="group" aria-label={ui("Document management sections")}>
         <button type="button" className={`documents-section-card${activeDocumentSection === "upload" ? " is-active" : ""}`} aria-pressed={activeDocumentSection === "upload"} onClick={() => setActiveDocumentSection((current) => current === "upload" ? "" : "upload")}>
-          <span className="documents-section-icon" aria-hidden="true">⇧</span><span className="documents-section-copy"><strong>Upload Documents</strong><small>Store private business files / Tallenna yritysasiakirjoja</small></span><span className="documents-section-count">＋</span><span className="documents-section-arrow" aria-hidden="true">→</span>
+          <span className="documents-section-icon" aria-hidden="true">⇧</span><span className="documents-section-copy"><strong>{ui("Upload Documents")}</strong><small>{ui("Store private business files / Tallenna yritysasiakirjoja")}</small></span><span className="documents-section-count">＋</span><span className="documents-section-arrow" aria-hidden="true">→</span>
         </button>
         <button type="button" className={`documents-section-card${activeDocumentSection === "create" ? " is-active" : ""}`} aria-pressed={activeDocumentSection === "create"} onClick={() => setActiveDocumentSection((current) => current === "create" ? "" : "create")}>
-          <span className="documents-section-icon" aria-hidden="true">✧</span><span className="documents-section-copy"><strong>Create AI Documents</strong><small>Draft documents with local AI / Luo luonnoksia paikallisella tekoälyllä</small></span><span className="documents-section-count">✧</span><span className="documents-section-arrow" aria-hidden="true">→</span>
+          <span className="documents-section-icon" aria-hidden="true">✧</span><span className="documents-section-copy"><strong>{ui("Create AI Documents")}</strong><small>{ui("Draft documents with local AI / Luo luonnoksia paikallisella tekoälyllä")}</small></span><span className="documents-section-count">✧</span><span className="documents-section-arrow" aria-hidden="true">→</span>
         </button>
         <button type="button" className={`documents-section-card${activeDocumentSection === "saved" ? " is-active" : ""}`} aria-pressed={activeDocumentSection === "saved"} onClick={() => setActiveDocumentSection((current) => current === "saved" ? "" : "saved")}>
-          <span className="documents-section-icon" aria-hidden="true">▤</span><span className="documents-section-copy"><strong>Saved Documents</strong><small>Browse and manage saved files / Selaa ja hallitse tallennettuja</small></span><span className="documents-section-count">{documents.length}</span><span className="documents-section-arrow" aria-hidden="true">→</span>
+          <span className="documents-section-icon" aria-hidden="true">▤</span><span className="documents-section-copy"><strong>{ui("Saved Documents")}</strong><small>{ui("Browse and manage saved files / Selaa ja hallitse tallennettuja")}</small></span><span className="documents-section-count">{ui(documents.length)}</span><span className="documents-section-arrow" aria-hidden="true">→</span>
         </button>
       </div>
 
       {activeDocumentSection === "upload" && <section className="panel documents-panel">
         <div className="panel-heading">
-          <div><h2>Store a business document</h2><p className="muted">PDF, Word, OpenDocument, or plain text · up to 25 MB</p><p className="muted documents-privacy-note">Stored privately and visible only to signed-in admins.</p></div>
+          <div><h2>{ui("Store a business document")}</h2><p className="muted">{ui("PDF, Word, OpenDocument, or plain text · up to 25 MB")}</p><p className="muted documents-privacy-note">{ui("Stored privately and visible only to signed-in admins.")}</p></div>
         </div>
         <form className="documents-form" onSubmit={handleUpload}>
-          <label>Document name<input required maxLength={200} value={upload.title} onChange={(event) => setUpload({ ...upload, title: event.target.value })} placeholder="e.g. Kitchen self-monitoring plan" /></label>
-          <label>Document type<DocumentTypeField key={uploadTypeReset} value={upload.document_type} onChange={(document_type) => setUpload((current) => ({ ...current, document_type }))} /></label>
-          <label className="documents-wide-field">Description or notes<textarea rows={2} maxLength={2000} value={upload.notes} onChange={(event) => setUpload({ ...upload, notes: event.target.value })} placeholder="Optional details to help you find this document later" /></label>
-          <label className="documents-wide-field">Choose file<input required type="file" accept=".pdf,.doc,.docx,.odt,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} /></label>
-          <button className="button button-primary" type="submit" disabled={busy !== ""}>{busy === "upload" ? "Uploading…" : "Upload and save"}</button>
+          <label>{ui("Document name")}<input required maxLength={200} value={upload.title} onChange={(event) => setUpload({ ...upload, title: event.target.value })} placeholder={ui("e.g. Kitchen self-monitoring plan")} /></label>
+          <label>{ui("Document type")}<DocumentTypeField key={uploadTypeReset} value={upload.document_type} onChange={(document_type) => setUpload((current) => ({ ...current, document_type }))} /></label>
+          <label className="documents-wide-field">{ui("Description or notes")}<textarea rows={2} maxLength={2000} value={upload.notes} onChange={(event) => setUpload({ ...upload, notes: event.target.value })} placeholder={ui("Optional details to help you find this document later")} /></label>
+          <label className="documents-wide-field">{ui("Choose file")}<input required type="file" accept=".pdf,.doc,.docx,.odt,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} /></label>
+          <button className="button button-primary" type="submit" disabled={busy !== ""}>{ui(busy === "upload" ? "Uploading…" : "Upload and save")}</button>
         </form>
       </section>}
 
       {activeDocumentSection === "create" && <section className="panel documents-panel">
         <div className="panel-heading">
-          <div><h2>Create a document draft with local AI</h2><p className="muted">Draft text stays on this computer. Local AI uses only the title and instructions you enter; uploaded files are not sent to it.</p></div>
-          <div className="documents-ai-controls"><span className={`documents-ai-status ${models.length ? "is-ready" : ""}`} role="status">{aiStatus}</span><button className="button button-outline" type="button" disabled={busy !== ""} onClick={handleCheckLocalAi}>Check local AI</button></div>
+          <div><h2>{ui("Create a document draft with local AI")}</h2><p className="muted">{ui("Draft text stays on this computer. Local AI uses only the title and instructions you enter; uploaded files are not sent to it.")}</p></div>
+          <div className="documents-ai-controls"><span className={`documents-ai-status ${models.length ? "is-ready" : ""}`} role="status">{ui(aiStatus)}</span><button className="button button-outline" type="button" disabled={busy !== ""} onClick={handleCheckLocalAi}>{ui("Check local AI")}</button></div>
         </div>
         <form className="documents-form" onSubmit={handleGenerate}>
-          <label>Document title<input required maxLength={200} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder="e.g. Kitchen self-monitoring plan" /></label>
-          <label>Document type<DocumentTypeField key={draftTypeReset} value={draft.document_type} onChange={(document_type) => setDraft((current) => ({ ...current, document_type }))} /></label>
-          <label>Local model<select required value={draft.model} onChange={(event) => setDraft({ ...draft, model: event.target.value })} disabled={!models.length}>
-            <option value="">{models.length ? "Choose an installed model" : "No local models available"}</option>
-            {models.map((model) => <option value={model.name} key={model.name}>{model.name}</option>)}
+          <label>{ui("Document title")}<input required maxLength={200} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} placeholder={ui("e.g. Kitchen self-monitoring plan")} /></label>
+          <label>{ui("Document type")}<DocumentTypeField key={draftTypeReset} value={draft.document_type} onChange={(document_type) => setDraft((current) => ({ ...current, document_type }))} /></label>
+          <label>{ui("Local model")}<select required value={draft.model} onChange={(event) => setDraft({ ...draft, model: event.target.value })} disabled={!models.length}>
+            <option value="">{ui(models.length ? "Choose an installed model" : "No local models available")}</option>
+            {models.map((model) => <option value={model.name} key={model.name}>{ui(model.name)}</option>)}
           </select></label>
-          <label className="documents-wide-field">What should the document contain?<textarea required rows={4} maxLength={10000} value={draft.instructions} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} placeholder="Describe the document you need and the sections, checks, or format you want." /></label>
-          <button className="button button-primary" type="submit" disabled={!models.length || busy !== ""}>{busy === "generate" ? "Generating locally…" : "Generate editable draft"}</button>
+          <label className="documents-wide-field">{ui("What should the document contain?")}<textarea required rows={4} maxLength={10000} value={draft.instructions} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} placeholder={ui("Describe the document you need and the sections, checks, or format you want.")} /></label>
+          <button className="button button-primary" type="submit" disabled={!models.length || busy !== ""}>{ui(busy === "generate" ? "Generating locally…" : "Generate editable draft")}</button>
         </form>
         {draftText && (
           <div className="documents-draft-editor">
-            <label>Review and edit the draft<textarea rows={18} value={draftText} onChange={(event) => setDraftText(event.target.value)} /></label>
-            <p className="muted">Draft from {draftModel || "local model"}. Verify operational and regulatory details before relying on it.</p>
-            <button className="button button-outline" type="button" disabled={busy !== ""} onClick={handleDownloadDraftPdf}>{busy === "pdf-draft" ? "Creating PDF…" : "Download PDF report"}</button>
-            <button className="button button-primary" type="button" disabled={busy !== ""} onClick={handleSaveDraft}>{busy === "save-draft" ? "Saving…" : "Save draft to documents"}</button>
+            <label>{ui("Review and edit the draft")}<textarea rows={18} value={draftText} onChange={(event) => setDraftText(event.target.value)} /></label>
+            <p className="muted">{ui("Draft from")}{ui(draftModel || "local model")}{ui(". Verify operational and regulatory details before relying on it.")}</p>
+            <button className="button button-outline" type="button" disabled={busy !== ""} onClick={handleDownloadDraftPdf}>{ui(busy === "pdf-draft" ? "Creating PDF…" : "Download PDF report")}</button>
+            <button className="button button-primary" type="button" disabled={busy !== ""} onClick={handleSaveDraft}>{ui(busy === "save-draft" ? "Saving…" : "Save draft to documents")}</button>
           </div>
         )}
       </section>}
 
       {activeDocumentSection === "saved" && <section className="panel documents-panel">
-        <div className="panel-heading"><div><h2>Stored business documents</h2><p className="muted">Private files and saved AI drafts · grouped by document type</p></div><span className="documents-count">{documents.length}</span></div>
-        {loading ? <p>Loading documents…</p> : documents.length ? (
+        <div className="panel-heading"><div><h2>{ui("Stored business documents")}</h2><p className="muted">{ui("Private files and saved AI drafts · grouped by document type")}</p></div><span className="documents-count">{ui(documents.length)}</span></div>
+        {ui(loading ? <p>{ui("Loading documents…")}</p> : documents.length ? (
           <div className="documents-categories">
             {documentGroups.map(({ category, documents: groupedDocuments }) => (
               <details className="documents-category" key={category}>
                 <summary className="documents-category-summary">
-                  <span className="documents-category-title">{category}</span>
-                  <span className="documents-category-count">{groupedDocuments.length} {groupedDocuments.length === 1 ? "document" : "documents"}</span>
+                  <span className="documents-category-title">{ui(category)}</span>
+                  <span className="documents-category-count">{ui(groupedDocuments.length)} {ui(groupedDocuments.length === 1 ? "document" : "documents")}</span>
                 </summary>
                 <div className="documents-list">
                   {groupedDocuments.map((document) => (
                     <article className="documents-list-item" key={document.document_id}>
                       <div className="documents-list-content">
-                        <div><h3>{document.title}</h3><p>{document.document_type} · {document.source === "ai_draft" ? `AI draft${document.ai_model ? ` · ${document.ai_model}` : ""}` : "Uploaded file"}</p><small>{document.original_filename} · Added {localDate(document.created_at)}</small>{document.notes && <p className="documents-list-notes">{document.notes}</p>}</div>
+                        <div><h3>{ui(document.title)}</h3><p>{ui(document.document_type)} · {ui(document.source === "ai_draft" ? `AI draft${document.ai_model ? ` · ${document.ai_model}` : ""}` : "Uploaded file")}</p><small>{ui(document.original_filename)}{ui("· Added")}{ui(localDate(document.created_at))}</small>{document.notes && <p className="documents-list-notes">{document.notes}</p>}</div>
                         <div className="documents-actions">
-                          <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => setEditingDocument({ document_id: document.document_id, title: document.title, document_type: document.document_type, notes: document.notes || "", file: null })}>Edit</button>
-                          {document.source === "ai_draft" ? <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => handleDownloadSavedDraftPdf(document)}>{busy === `pdf-${document.document_id}` ? "Creating PDF…" : "Download PDF"}</button> : <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => handleDownload(document)}>{busy === `download-${document.document_id}` ? "Preparing…" : "Download"}</button>}
-                          <button className="text-button danger-text" type="button" disabled={busy !== ""} onClick={() => handleDelete(document)}>{busy === `delete-${document.document_id}` ? "Removing…" : "Remove"}</button>
+                          <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => setEditingDocument({ document_id: document.document_id, title: document.title, document_type: document.document_type, notes: document.notes || "", file: null })}>{ui("Edit")}</button>
+                          {document.source === "ai_draft" ? <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => handleDownloadSavedDraftPdf(document)}>{ui(busy === `pdf-${document.document_id}` ? "Creating PDF…" : "Download PDF")}</button> : <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => handleDownload(document)}>{ui(busy === `download-${document.document_id}` ? "Preparing…" : "Download")}</button>}
+                          <button className="text-button danger-text" type="button" disabled={busy !== ""} onClick={() => handleDelete(document)}>{ui(busy === `delete-${document.document_id}` ? "Removing…" : "Remove")}</button>
                         </div>
                       </div>
                       {editingDocument?.document_id === document.document_id && (
                         <form className="documents-edit-form" onSubmit={handleSaveDocumentEdit}>
-                          <label>Document name<input required maxLength={200} value={editingDocument.title} onChange={(event) => setEditingDocument((current) => ({ ...current, title: event.target.value }))} /></label>
-                          <label>Document type<DocumentTypeField key={document.document_id} value={editingDocument.document_type} onChange={(document_type) => setEditingDocument((current) => ({ ...current, document_type }))} /></label>
-                          <label className="documents-wide-field">Description or notes<textarea rows={2} maxLength={2000} value={editingDocument.notes} onChange={(event) => setEditingDocument((current) => ({ ...current, notes: event.target.value }))} /></label>
-                          <label className="documents-wide-field">Replace file (optional)<input type="file" accept=".pdf,.doc,.docx,.odt,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain" onChange={(event) => setEditingDocument((current) => ({ ...current, file: event.target.files?.[0] || null }))} /><small>Leave this empty to keep the current file. Maximum file size: 25 MB.</small></label>
+                          <label>{ui("Document name")}<input required maxLength={200} value={editingDocument.title} onChange={(event) => setEditingDocument((current) => ({ ...current, title: event.target.value }))} /></label>
+                          <label>{ui("Document type")}<DocumentTypeField key={document.document_id} value={editingDocument.document_type} onChange={(document_type) => setEditingDocument((current) => ({ ...current, document_type }))} /></label>
+                          <label className="documents-wide-field">{ui("Description or notes")}<textarea rows={2} maxLength={2000} value={editingDocument.notes} onChange={(event) => setEditingDocument((current) => ({ ...current, notes: event.target.value }))} /></label>
+                          <label className="documents-wide-field">{ui("Replace file (optional)")}<input type="file" accept=".pdf,.doc,.docx,.odt,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,text/plain" onChange={(event) => setEditingDocument((current) => ({ ...current, file: event.target.files?.[0] || null }))} /><small>{ui("Leave this empty to keep the current file. Maximum file size: 25 MB.")}</small></label>
                           <div className="documents-edit-actions">
-                            <button className="button button-primary" type="submit" disabled={busy !== ""}>{busy === `edit-${document.document_id}` ? "Saving…" : "Save changes"}</button>
-                            <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => setEditingDocument(null)}>Cancel</button>
+                            <button className="button button-primary" type="submit" disabled={busy !== ""}>{ui(busy === `edit-${document.document_id}` ? "Saving…" : "Save changes")}</button>
+                            <button className="button button-outline" type="button" disabled={busy !== ""} onClick={() => setEditingDocument(null)}>{ui("Cancel")}</button>
                           </div>
                         </form>
                       )}
@@ -397,7 +400,7 @@ export default function DocumentsManagement({ token }) {
               </details>
             ))}
           </div>
-        ) : <p>No business documents saved yet.</p>}
+        ) : <p>{ui("No business documents saved yet.")}</p>)}
       </section>}
     </div>
   );

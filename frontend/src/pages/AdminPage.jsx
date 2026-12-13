@@ -1,3 +1,6 @@
+import InventorySizeInput from "../components/InventorySizeInput.jsx";
+import ModalDialog from "../components/ModalDialog.jsx";
+import { useLanguage } from "../Language.jsx";
 import React from "react";
 import { useCallback, useEffect, useState } from "react";
 // Admin console navigation: send sign-out and rejected sessions back to the public sign-in page.
@@ -11,7 +14,6 @@ import { formatBilingualMenuText, getBilingualMenuLines } from "../utils/bilingu
 
 import {
   deleteMenuItem,
-  deleteOrder,
   getAdminMenu,
   loginAdmin,
   saveMenuItem,
@@ -36,6 +38,7 @@ const blank = {
 };
 
 export default function AdminPage() {
+  const { ui } = useLanguage();
   // Admin console navigation: keep the protected console route aligned with session state.
   const navigate = useNavigate();
   const [token, setToken] = useState(() => sessionStorage.getItem("desiDawatAdminToken") || "");
@@ -703,7 +706,7 @@ useEffect(() => {
 
 async function handleDeleteOrder(order) {
   const confirmed = window.confirm(
-    `Are you sure you want to permanently delete order #${order.order_id} for ${order.customer_name}? This action cannot be undone.`
+    ui(`Cancel order #${order.order_id} for ${order.customer_name}? Its history and number will be kept. This does not refund a payment.`)
   );
 
   if (!confirmed) return;
@@ -712,13 +715,13 @@ async function handleDeleteOrder(order) {
   setMessage("");
 
   try {
-    await deleteOrder(token, order.order_id);
+    await updateOrderStatus(token, order.order_id, "cancelled");
 
     setOrders((previous) =>
-      previous.filter((item) => item.order_id !== order.order_id)
+      previous.map((item) => item.order_id === order.order_id ? {...item,order_status:"cancelled"} : item)
     );
 
-    setMessage(`Order #${order.order_id} deleted successfully.`);
+    setMessage(`Order #${order.order_id} cancelled. Its number and history are preserved.`);
   } catch (err) {
     setError(err.message);
   }
@@ -751,7 +754,7 @@ async function handleSaveInventory(event) {
   try {
   // Inventory size validation: reject container/count labels in Size; keep those in Unit.
   if (!isValidInventorySize(inventoryForm.item_size)) {
-    setInventoryError("Size must be a number followed by gm or ml only (for example, 230 gm or 500 ml). Put can/pieces in Unit.");
+    setInventoryError("Size must be a number with gm, ml, kg or l.");
     return;
   }
   const quantity = Number(inventoryForm.quantity);
@@ -798,7 +801,7 @@ function handleEditInventory(item) {
 
 async function handleDeleteInventory(item) {
   const confirmed = window.confirm(
-    `Delete "${item.item_name}" from inventory? This cannot be undone.`
+    ui(`Delete "${item.item_name}" from inventory? This cannot be undone.`)
   );
 
   if (!confirmed) return;
@@ -923,7 +926,7 @@ Delivery Charge saved for order #${order.order_id}.`);
   }
 
   async function removeItem(item) {
-    if (!window.confirm(`Permanently delete "${item.item_name}" from the database? Hiding is safer if you may need it later.`)) return;
+    if (!window.confirm(ui(`Permanently delete "${item.item_name}" from the database? Hiding is safer if you may need it later.`))) return;
     setError(""); setMessage("");
     try {
       await deleteMenuItem(token, item.item_id);
@@ -992,47 +995,45 @@ Delivery Charge saved for order #${order.order_id}.`);
 
   if (!token) return (
     <section className="admin-page narrow">
-      <span className="eyebrow">PRIVATE AREA</span><h1>Menu administration</h1>
-      <p className="muted">Sign in to manage Desi Dawat menu items and prices.</p>
+      <span className="eyebrow">{ui("PRIVATE AREA")}</span><h1>{ui("Menu administration")}</h1>
+      <p className="muted">{ui("Sign in to manage Desi Dawat menu items and prices.")}</p>
       <form className="panel login-form" onSubmit={handleLogin}>
-        <label>Username<input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
-        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-        {error && <p className="form-error">{error}</p>}
-        <button className="button button-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <label>{ui("Username")}<input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
+        <label>{ui("Password")}<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+        {error && <p className="form-error">{ui(error)}</p>}
+        <button className="button button-primary" disabled={busy}>{ui(busy ? "Signing in…" : "Sign in")}</button>
       </form>
-      <p className="hint">Set your admin username and password in <code>backend/.env</code>.</p>
+      <p className="hint">{ui("Set your admin username and password in")}<code>{ui("backend/.env")}</code>.</p>
     </section>
   );
 
   return (
     <section className="admin-page">
       <div className="admin-heading">
-        <div><span className="eyebrow">PRIVATE AREA</span><h1>Menu administration</h1><p className="muted">Changes are saved to your MySQL database.</p></div>
-        <button className="button button-outline" onClick={logout}>Sign out</button>
+        <div><span className="eyebrow">{ui("PRIVATE AREA")}</span><h1>{ui("Menu administration")}</h1><p className="muted">{ui("Changes are saved to your MySQL database.")}</p></div>
+        <button className="button button-outline" onClick={logout}>{ui("Sign out")}</button>
       </div>
 
       <form className="panel editor-form" onSubmit={handleSave}>
-        <div className="panel-heading"><h2>{editingId ? `Edit item #${editingId}` : "Add a menu item"}</h2>{editingId && <button type="button" className="text-button" onClick={resetForm}>Cancel edit</button>}</div>
+        <div className="panel-heading"><h2>{ui(editingId ? `Edit item #${editingId}` : "Add a menu item")}</h2>{editingId && <button type="button" className="text-button" onClick={resetForm}>{ui("Cancel edit")}</button>}</div>
         <div className="form-grid">
-          <label>Dish name *<input value={form.item_name} onChange={(e) => setForm({ ...form, item_name: e.target.value })} required maxLength="200" /></label>
-          <label>Menu item number<input value={form.display_code || ""} onChange={(e) => setForm({ ...form, display_code: e.target.value.replace(/\D/g, "") })} maxLength="9" pattern="[0-9]{1,9}" placeholder="Auto-assigned from 24 onward" /></label>
-          <label>Main category *<input value={form.main_category} onChange={(e) => setForm({ ...form, main_category: e.target.value })} required maxLength="100" placeholder="e.g. Curries" /></label>
-          <label>Subcategory<input value={form.subcategory} onChange={(e) => setForm({ ...form, subcategory: e.target.value })} maxLength="100" /></label>
-          <label>Serving size<input value={form.quantity_serving} onChange={(e) => setForm({ ...form, quantity_serving: e.target.value })} maxLength="100" /></label>
-          <label>Price (€) *<input type="number" min="0" step="0.01" value={form.price_eur} onChange={(e) => setForm({ ...form, price_eur: e.target.value })} required /></label>
-          <label className="check-label"><input type="checkbox" checked={form.is_available} onChange={(e) => setForm({ ...form, is_available: e.target.checked })} /> Display on customer menu</label>
-          <label className="full-field">Description<textarea rows="3" value={form.short_information} onChange={(e) => setForm({ ...form, short_information: e.target.value })} /></label>
+          <label>{ui("Dish name *")}<input value={form.item_name} onChange={(e) => setForm({ ...form, item_name: e.target.value })} required maxLength="200" /></label>
+          <label>{ui("Menu item number")}<input value={form.display_code || ""} onChange={(e) => setForm({ ...form, display_code: e.target.value.replace(/\D/g, "") })} maxLength="9" pattern="[0-9]{1,9}" placeholder={ui("Auto-assigned from 24 onward")} /></label>
+          <label>{ui("Main category *")}<input value={form.main_category} onChange={(e) => setForm({ ...form, main_category: e.target.value })} required maxLength="100" placeholder={ui("e.g. Curries")} /></label>
+          <label>{ui("Subcategory")}<input value={form.subcategory} onChange={(e) => setForm({ ...form, subcategory: e.target.value })} maxLength="100" /></label>
+          <label>{ui("Serving size")}<input value={form.quantity_serving} onChange={(e) => setForm({ ...form, quantity_serving: e.target.value })} maxLength="100" /></label>
+          <label>{ui("Price (€) *")}<input type="number" min="0" step="0.01" value={form.price_eur} onChange={(e) => setForm({ ...form, price_eur: e.target.value })} required /></label>
+          <label className="check-label"><input type="checkbox" checked={form.is_available} onChange={(e) => setForm({ ...form, is_available: e.target.checked })} />{ui("Display on customer menu")}</label>
+          <label className="full-field">{ui("Description")}<textarea rows="3" value={form.short_information} onChange={(e) => setForm({ ...form, short_information: e.target.value })} /></label>
           
 
-<label className="full-field">
-  Food picture URL
-  <input
+<label className="full-field">{ui("Food picture URL")}<input
     type="url"
     value={form.image_url || ""}
     onChange={(e) =>
       setForm({ ...form, image_url: e.target.value })
     }
-    placeholder="Paste the food picture URL here"
+    placeholder={ui("Paste the food picture URL here")}
   />
   <input
     type="file"
@@ -1077,57 +1078,49 @@ Delivery Charge saved for order #${order.order_id}.`);
 </label>
 
         </div>
-        {error && <p className="form-error">{error}</p>}
-        {message && <p className="form-success">{message}</p>}
-        <div className="form-actions"><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : editingId ? "Save changes" : "Add item"}</button><button type="button" className="button button-outline" onClick={resetForm}>Clear form</button></div>
+        {error && <p className="form-error">{ui(error)}</p>}
+        {message && <p className="form-success">{ui(message)}</p>}
+        <div className="form-actions"><button className="button button-primary" disabled={busy}>{ui(busy ? "Saving…" : editingId ? "Save changes" : "Add item")}</button><button type="button" className="button button-outline" onClick={resetForm}>{ui("Clear form")}</button></div>
       </form>
 
 
 
 <section className="panel flyer-generator">
   <div className="panel-heading">
-    <h2>Flyer Generator / Esitteen luonti</h2>
-    <p className="muted">
-      Generate a bilingual flyer using your website's menu and images.
-    </p>
+    <h2>{ui("Flyer Generator / Esitteen luonti")}</h2>
+    <p className="muted">{ui("Generate a bilingual flyer using your website's menu and images.")}</p>
   </div>
 
   <div className="form-grid">
-    <label>
-      Select day / Valitse päivä
-      <select
+    <label>{ui("Select day / Valitse päivä")}<select
         value={flyerDay}
         onChange={(e) => setFlyerDay(e.target.value)}
       >
-        <option value="mon">Monday / Maanantai</option>
-        <option value="tue">Tuesday / Tiistai</option>
-        <option value="wed">Wednesday / Keskiviikko</option>
-        <option value="thu">Thursday / Torstai</option>
-        <option value="fri">Friday / Perjantai</option>
-        <option value="sat">Saturday / Lauantai</option>
-        <option value="sun">Sunday / Sunnuntai</option>
-        <option value="all-menu">Desi-Dawat_Menu / Koko ruokalista</option>
+        <option value="mon">{ui("Monday / Maanantai")}</option>
+        <option value="tue">{ui("Tuesday / Tiistai")}</option>
+        <option value="wed">{ui("Wednesday / Keskiviikko")}</option>
+        <option value="thu">{ui("Thursday / Torstai")}</option>
+        <option value="fri">{ui("Friday / Perjantai")}</option>
+        <option value="sat">{ui("Saturday / Lauantai")}</option>
+        <option value="sun">{ui("Sunday / Sunnuntai")}</option>
+        <option value="all-menu">{ui("Desi-Dawat_Menu / Koko ruokalista")}</option>
       </select>
     </label>
 
-    <label>
-      Flyer format / Esitteen muoto
-      <select
+    <label>{ui("Flyer format / Esitteen muoto")}<select
         value={flyerFormat}
         onChange={(e) => setFlyerFormat(e.target.value)}
       >
-        <option value="one-page">One-page menu / Yhden sivun menu</option>
-        <option value="two-page">Two-page flyer / Kahden sivun esite</option>
-        <option value="welcome-message">Welcome_message</option>
+        <option value="one-page">{ui("One-page menu / Yhden sivun menu")}</option>
+        <option value="two-page">{ui("Two-page flyer / Kahden sivun esite")}</option>
+        <option value="welcome-message">{ui("Welcome_message")}</option>
       </select>
     </label>
   </div>
 
 <div className="flyer-item-selection">
-  <h3>Select dishes / Valitse annokset</h3>
-  <p className="muted">
-    Select the dishes to include in your flyer.
-  </p>
+  <h3>{ui("Select dishes / Valitse annokset")}</h3>
+  <p className="muted">{ui("Select the dishes to include in your flyer.")}</p>
   <div className="flyer-selection-actions">
   <button
     type="button"
@@ -1143,17 +1136,13 @@ Delivery Charge saved for order #${order.order_id}.`);
     setSelectedFlyerItems(availableIds);
   }
 }}
-  >
-    Select All / Valitse kaikki
-  </button>
+  >{ui("Select All / Valitse kaikki")}</button>
 
   <button
     type="button"
     className="secondary-button"
     onClick={() => setSelectedFlyerItems([])}
-  >
-    Deselect All / Poista valinnat
-  </button>
+  >{ui("Deselect All / Poista valinnat")}</button>
 </div>
 
   {[...new Set(
@@ -1162,7 +1151,7 @@ Delivery Charge saved for order #${order.order_id}.`);
       .map((item) => item.main_category || "Other")
   )].map((category) => (
     <div className="flyer-category" key={category}>
-      <h4>{category}</h4>
+      <h4>{ui(category)}</h4>
 
       {items
         .filter(
@@ -1199,8 +1188,8 @@ onChange={(e) => {
   });
 }}
             />
-            {item.item_name}{item.display_code ? ` (${item.display_code})` : ""} — €
-            {Number(item.price_eur).toFixed(2)}
+            {ui(item.item_name)}{ui(item.display_code ? ` (${item.display_code})` : "")} — €
+            {ui(Number(item.price_eur).toFixed(2))}
           </label>
         ))}
     </div>
@@ -1213,41 +1202,35 @@ onChange={(e) => {
       className="button button-primary"
      onClick={handleGenerateFlyer}
 disabled={flyerGenerating}
-    >
-      Generate Flyer / Luo esite
-      {flyerGenerating
+    >{ui("Generate Flyer / Luo esite")}{ui(flyerGenerating
   ? "Generating..."
-  : "Generate Flyer / Luo esite"}
+  : "Generate Flyer / Luo esite")}
     </button>
   </div>
 </section>
 
 <section className="panel opening-hours-admin">
   <div className="panel-heading">
-    <h2>Opening Hours / Aukioloajat</h2>
-    <p className="muted">
-      Update the hours displayed on the customer menu.
-    </p>
+    <h2>{ui("Opening Hours / Aukioloajat")}</h2>
+    <p className="muted">{ui("Update the hours displayed on the customer menu.")}</p>
   </div>
 
-  {hoursLoading && <p>Loading opening hours...</p>}
-  {hoursError && <p className="form-error">{hoursError}</p>}
-  {hoursMessage && <p className="form-success">{hoursMessage}</p>}
+  {hoursLoading && <p>{ui("Loading opening hours...")}</p>}
+  {hoursError && <p className="form-error">{ui(hoursError)}</p>}
+  {hoursMessage && <p className="form-success">{ui(hoursMessage)}</p>}
 
   {!hoursLoading && openingHours.length > 0 && (
     <form onSubmit={handleSaveOpeningHours}>
       {openingHours.map((day) => (
   <div className="field-row" key={day.day_key}>
     <div>
-      <strong>{day.day_fi}</strong>
-      <p className="muted">{day.day_en}</p>
+      <strong>{ui(day.day_fi)}</strong>
+      <p className="muted">{ui(day.day_en)}</p>
     </div>
 
     <div>
-      <strong>Morning / Aamu</strong>
-      <label>
-        Opens
-        <input
+      <strong>{ui("Morning / Aamu")}</strong>
+      <label>{ui("Opens")}<input
           type="time"
           value={String(day.morning_open ?? "").slice(0, 5)}
           disabled={Boolean(day.morning_closed)}
@@ -1257,9 +1240,7 @@ disabled={flyerGenerating}
           required={!day.morning_closed}
         />
       </label>
-      <label>
-        Closes
-        <input
+      <label>{ui("Closes")}<input
           type="time"
           value={String(day.morning_close ?? "").slice(0, 5)}
           disabled={Boolean(day.morning_closed)}
@@ -1276,16 +1257,12 @@ disabled={flyerGenerating}
           onChange={(e) =>
             updateOpeningHour(day.day_key, "morning_closed", e.target.checked)
           }
-        />
-        Closed / Suljettu
-      </label>
+        />{ui("Closed / Suljettu")}</label>
     </div>
 
     <div>
-      <strong>Evening / Ilta</strong>
-      <label>
-        Opens
-        <input
+      <strong>{ui("Evening / Ilta")}</strong>
+      <label>{ui("Opens")}<input
           type="time"
           value={String(day.evening_open ?? "").slice(0, 5)}
           disabled={Boolean(day.evening_closed)}
@@ -1295,9 +1272,7 @@ disabled={flyerGenerating}
           required={!day.evening_closed}
         />
       </label>
-      <label>
-        Closes
-        <input
+      <label>{ui("Closes")}<input
           type="time"
           value={String(day.evening_close ?? "").slice(0, 5)}
           disabled={Boolean(day.evening_closed)}
@@ -1314,9 +1289,7 @@ disabled={flyerGenerating}
           onChange={(e) =>
             updateOpeningHour(day.day_key, "evening_closed", e.target.checked)
           }
-        />
-        Closed / Suljettu
-      </label>
+        />{ui("Closed / Suljettu")}</label>
     </div>
   </div>
 ))}
@@ -1327,14 +1300,14 @@ disabled={flyerGenerating}
           className="button button-primary"
           disabled={hoursSaving || openingHours.length !== 4}
         >
-          {hoursSaving ? "Saving..." : "Save Opening Hours"}
+          {ui(hoursSaving ? "Saving..." : "Save Opening Hours")}
         </button>
       </div>
     </form>
   )}
 
   {!hoursLoading && !hoursError && openingHours.length === 0 && (
-    <p>No opening hours found in the database.</p>
+    <p>{ui("No opening hours found in the database.")}</p>
   )}
 </section>
 
@@ -1344,37 +1317,31 @@ disabled={flyerGenerating}
   <Letterhead />
 
   <hr />
-  <h2>INVENTORY REPORT / VARASTORAPORTTI</h2>
+  <h2>{ui("INVENTORY REPORT / VARASTORAPORTTI")}</h2>
 </div>
 
 
   <div className="panel-heading">
-    <h2>Inventory / Varasto</h2>
-    <p className="muted">
-      Manage packing materials and food items.
-    </p>
+    <h2>{ui("Inventory / Varasto")}</h2>
+    <p className="muted">{ui("Manage packing materials and food items.")}</p>
   </div>
 <div className="inventory-report-actions">
   <button
     type="button"
     className="secondary-button"
     onClick={() => window.print()}
-  >
-    Print Inventory Report / Tulosta varastoraportti
-  </button>
+  >{ui("Print Inventory Report / Tulosta varastoraportti")}</button>
 </div>
   {inventoryError && (
-    <p className="form-error">{inventoryError}</p>
+    <p className="form-error">{ui(inventoryError)}</p>
   )}
 
   {inventoryMessage && (
-    <p className="form-success">{inventoryMessage}</p>
+    <p className="form-success">{ui(inventoryMessage)}</p>
   )}
 
   <div className="field-row">
-    <label>
-      Inventory Category
-      <select
+    <label>{ui("Inventory Category")}<select
         value={inventoryCategory}
         onChange={(event) => {
           const category = event.target.value;
@@ -1397,17 +1364,15 @@ disabled={flyerGenerating}
           }));
         }}
       >
-        <option value="packing_material">Packing Materials</option>
-        <option value="food_item">Food Items</option>
+        <option value="packing_material">{ui("Packing Materials")}</option>
+        <option value="food_item">{ui("Food Items")}</option>
       </select>
     </label>
   </div>
 
   <form onSubmit={handleSaveInventory}>
     <div className="field-row">
-      <label>
-        Item Name *
-        <input
+      <label>{ui("Item Name *")}<input
           required
           value={inventoryForm.item_name}
           onChange={(event) =>
@@ -1419,28 +1384,11 @@ disabled={flyerGenerating}
         />
       </label>
 
-      <label>
-        Size (gm or ml only)
-        <input
-          value={inventoryForm.item_size}
-          pattern="[0-9]+([.][0-9]+)?[ ]*(gm|ml)"
-          title="Enter a measurement such as 230 gm or 500 ml. Put can or pieces in Unit."
-          placeholder="e.g. 230 gm or 500 ml"
-          onChange={(event) =>
-            setInventoryForm((previous) => ({
-              ...previous,
-              item_size: event.target.value,
-            }))
-          }
-        />
-        <small className="muted">Use gm or ml here. Record cans, pieces, packs, etc. in the Unit field.</small>
-      </label>
+      <InventorySizeInput value={inventoryForm.item_size} onChange={item_size => setInventoryForm(previous => ({ ...previous, item_size }))} />
     </div>
 
     <div className="field-row">
-      <label>
-        Quantity
-        <input
+      <label>{ui("Quantity")}<input
           type="number"
           min="0"
           step="1"
@@ -1454,11 +1402,9 @@ disabled={flyerGenerating}
         />
       </label>
 
-      <label>
-        Unit
-        <input
+      <label>{ui("Unit")}<input
           value={inventoryForm.unit}
-          placeholder="pieces, kg, litres"
+          placeholder={ui("pieces, kg, litres")}
           onChange={(event) =>
             setInventoryForm((previous) => ({
               ...previous,
@@ -1471,9 +1417,7 @@ disabled={flyerGenerating}
 
     {inventoryCategory === "food_item" && (
       <div className="field-row">
-        <label>
-          Expiry Date
-          <input
+        <label>{ui("Expiry Date")}<input
             type="date"
             value={inventoryForm.expiry_date}
             onChange={(event) =>
@@ -1485,11 +1429,9 @@ disabled={flyerGenerating}
           />
         </label>
 
-        <label>
-          Expiry Note
-          <input
+        <label>{ui("Expiry Note")}<input
             value={inventoryForm.expiry_note}
-            placeholder="e.g. Use first"
+            placeholder={ui("e.g. Use first")}
             onChange={(event) =>
               setInventoryForm((previous) => ({
                 ...previous,
@@ -1502,9 +1444,7 @@ disabled={flyerGenerating}
     )}
 
     <div className="field-row">
-      <label>
-        Rack Number
-        <input
+      <label>{ui("Rack Number")}<input
           value={inventoryForm.rack_number}
           onChange={(event) =>
             setInventoryForm((previous) => ({
@@ -1515,9 +1455,7 @@ disabled={flyerGenerating}
         />
       </label>
 
-      <label>
-        Availability
-        <select
+      <label>{ui("Availability")}<select
           value={inventoryForm.availability}
           onChange={(event) =>
             setInventoryForm((previous) => ({
@@ -1526,17 +1464,15 @@ disabled={flyerGenerating}
             }))
           }
         >
-          <option value="available">Available</option>
-          <option value="low_stock">Low Stock</option>
-          <option value="out_of_stock">Out of Stock</option>
-          <option value="not_confirmed">Not Confirmed</option>
+          <option value="available">{ui("Available")}</option>
+          <option value="low_stock">{ui("Low Stock")}</option>
+          <option value="out_of_stock">{ui("Out of Stock")}</option>
+          <option value="not_confirmed">{ui("Not Confirmed")}</option>
         </select>
       </label>
     </div>
 
-    <label>
-      Notes
-      <textarea
+    <label>{ui("Notes")}<textarea
         value={inventoryForm.notes}
         onChange={(event) =>
           setInventoryForm((previous) => ({
@@ -1549,36 +1485,34 @@ disabled={flyerGenerating}
 
     <div className="form-actions">
       <button className="button button-primary" type="submit">
-        {inventoryForm.item_id ? "Update Item" : "Add Item"}
+        {ui(inventoryForm.item_id ? "Update Item" : "Add Item")}
       </button>
 
       <button
         className="button button-outline"
         type="button"
         onClick={resetInventoryForm}
-      >
-        Clear Form
-      </button>
+      >{ui("Clear Form")}</button>
     </div>
   </form>
 
   <hr />
 
-  <h3>Current Inventory</h3>
+  <h3>{ui("Current Inventory")}</h3>
 
-  {inventoryLoading && <p>Loading inventory...</p>}
+  {inventoryLoading && <p>{ui("Loading inventory...")}</p>}
 
   {!inventoryLoading && (
     <div className="admin-table-wrap">
       <table className="admin-table">
         <thead>
           <tr>
-            <th>Item</th>
-            <th>Size</th>
-            <th>Quantity</th>
-            <th>Expiry</th>
-            <th>Availability</th>
-            <th>Actions</th>
+            <th>{ui("Item")}</th>
+            <th>{ui("Size")}</th>
+            <th>{ui("Quantity")}</th>
+            <th>{ui("Expiry")}</th>
+            <th>{ui("Availability")}</th>
+            <th>{ui("Actions")}</th>
           </tr>
         </thead>
         <tbody>
@@ -1588,42 +1522,38 @@ disabled={flyerGenerating}
             )
             .map((item) => (
               <tr key={item.item_id}>
-                <td>{item.item_name}</td>
-                <td>{normalizeInventorySize(item.item_size) || "—"}</td>
+                <td>{ui(item.item_name)}</td>
+                <td>{ui(normalizeInventorySize(item.item_size) || "—")}</td>
                 <td>
-  {item.quantity == null || item.quantity === ""
+  {ui(item.quantity == null || item.quantity === ""
     ? "—"
     : Number(item.quantity).toLocaleString("en-US", {
         maximumFractionDigits: 0,
-      })}{" "}
-  {item.unit}
+      }))}{ui(" ")}
+  {ui(item.unit)}
 </td>
                 <td>
-  {item.expiry_date
+  {ui(item.expiry_date
     ? (() => {
         const date = String(item.expiry_date).slice(0, 10);
         const [year, month, day] = date.split("-");
         return `${day}-${month}-${year}`;
       })()
-    : "—"}
+    : "—")}
 </td>
-                <td>{item.availability.replaceAll("_", " ")}</td>
+                <td>{ui(item.availability.replaceAll("_", " "))}</td>
                 <td>
                   <button
                     type="button"
                     className="button button-outline"
                     onClick={() => handleEditInventory(item)}
-                  >
-                    Edit
-                  </button>
-                  {" "}
+                  >{ui("Edit")}</button>
+                  {ui(" ")}
                   <button
                     type="button"
                     className="button button-outline"
                     onClick={() => handleDeleteInventory(item)}
-                  >
-                    Delete
-                  </button>
+                  >{ui("Delete")}</button>
                 </td>
               </tr>
             ))}
@@ -1632,7 +1562,7 @@ disabled={flyerGenerating}
             (item) => item.item_category === inventoryCategory
           ).length === 0 && (
             <tr>
-              <td colSpan="6">No inventory items in this category yet.</td>
+              <td colSpan="6">{ui("No inventory items in this category yet.")}</td>
             </tr>
           )}
         </tbody>
@@ -1642,75 +1572,73 @@ disabled={flyerGenerating}
 </section>
 
 <div className="admin-list-heading">
-  <h2>
-    Customer Orders{" "}
-    <span className="count-pill">{orders.length}</span>
+  <h2>{ui("Customer Orders")}{ui(" ")}
+    <span className="count-pill">{ui(orders.length)}</span>
   </h2>
   <button
     className="button button-outline"
     onClick={() => loadOrders(token)}
     disabled={ordersLoading}
   >
-    {ordersLoading ? "Loading…" : "Refresh orders"}
+    {ui(ordersLoading ? "Loading…" : "Refresh orders")}
   </button>
 </div>
 
-{error && <p className="form-error">{error}</p>}
+{error && <p className="form-error">{ui(error)}</p>}
 
-{ordersLoading ? (
-  <p className="notice">Loading customer orders…</p>
+{ui(ordersLoading ? (
+  <p className="notice">{ui("Loading customer orders…")}</p>
 ) : orders.length === 0 ? (
-  <div className="notice">No customer orders found.</div>
+  <div className="notice">{ui("No customer orders found.")}</div>
 ) : (
   <div className="table-wrap">
     <table className="admin-table">
       <thead>
         <tr>
-          <th>Order</th>
-          <th>Customer</th>
-          <th>Items</th>
-          <th>Delivery Charge</th>
-          <th>Total</th>
-          <th>Status</th>
-          <th>Action</th>
+          <th>{ui("Order")}</th>
+          <th>{ui("Customer")}</th>
+          <th>{ui("Items")}</th>
+          <th>{ui("Delivery Charge")}</th>
+          <th>{ui("Total")}</th>
+          <th>{ui("Status")}</th>
+          <th>{ui("Action")}</th>
         </tr>
       </thead>
       <tbody>
         {orders.map((order) => (
           <tr key={order.order_id}>
             <td>
-              <strong>Receipt #{order.receipt_number}</strong>
+              <strong>{ui("Receipt #")}{ui(order.receipt_number)}</strong>
               <small>
-                {order.created_at
+                {ui(order.created_at
                   ? new Date(order.created_at).toLocaleString()
-                  : ""}
+                  : "")}
               </small>
             </td>
             <td>
               <strong>{order.customer_name}</strong>
               <small>{order.customer_phone}</small>
               <small>
-                {order.order_type === "delivery" ? "Home delivery" : "Takeaway"}
+                {ui(order.order_type === "delivery" ? "Home delivery" : "Takeaway")}
               </small>
               {order.delivery_address && (
                 <small>{order.delivery_address}</small>
               )}
               {order.preferred_time && (
-                <small>Preferred {order.order_type === "delivery" ? "delivery" : "pickup"} time: {String(order.preferred_time).slice(0, 5)}</small>
+                <small>{ui("Preferred")}{ui(order.order_type === "delivery" ? "delivery" : "pickup")}{ui("time:")}{ui(String(order.preferred_time).slice(0, 5))}</small>
               )}
               {getCustomerNoteForOrderPanel(order.customer_notes) && (
-                <small>Note: {getCustomerNoteForOrderPanel(order.customer_notes)}</small>
+                <small>{ui("Note:")}{ui(getCustomerNoteForOrderPanel(order.customer_notes))}</small>
               )}
             </td>
             <td>
               
 {(order.items || []).map((dish, index) => (
   <small key={`${dish.item_id}-${index}`}>
-    <strong>{dish.item_name}</strong>
-    <br />
-    Quantity: {dish.quantity}
-    {" · "}Unit price: €{Number(dish.unit_price).toFixed(2)}
-    {" · "}Item total: €{Number(dish.line_total).toFixed(2)}
+    <strong>{ui(dish.item_name)}</strong>
+    <br />{ui("Quantity:")}{ui(dish.quantity)}
+    {ui(" · ")}{ui("Unit price: €")}{ui(Number(dish.unit_price).toFixed(2))}
+    {ui(" · ")}{ui("Item total: €")}{ui(Number(dish.line_total).toFixed(2))}
   </small>
 ))}
 
@@ -1719,10 +1647,7 @@ disabled={flyerGenerating}
 <td>
   {order.order_type === "delivery" ? (
     <div>
-      <label>
-        Kuljetusmaksu
-Delivery Charge (€)
-        <input
+      <label>{ui("Kuljetusmaksu Delivery Charge (€)")}<input
           id={`delivery-charge-${order.order_id}`}
           type="number"
           min="0"
@@ -1738,23 +1663,22 @@ Delivery Charge (€)
         disabled={Boolean(savingCharge[order.order_id])}
         onClick={() => handleSaveDeliveryCharge(order)}
       >
-        {savingCharge[order.order_id] ? "Saving…" : "Save charge"}
+        {ui(savingCharge[order.order_id] ? "Saving…" : "Save charge")}
       </button>
     </div>
   ) : (
-    <span>€0.00 — Takeaway</span>
+    <span>{ui("€0.00 — Takeaway")}</span>
   )}
 </td>
 
             
 <td>
   {/* Existing order totals: reflect any discount saved from the dashboard order manager. */}
-  <small>Food subtotal: €{(Number(order.total_amount) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0)).toFixed(2)}</small>
+  <small>{ui("Food subtotal: €")}{ui((Number(order.total_amount) - Number(order.delivery_charge || 0) + Number(order.discount_amount || 0)).toFixed(2))}</small>
   <br />
-  <small>Discount ({Number(order.discount_percent || 0).toFixed(2)}%): −€{Number(order.discount_amount || 0).toFixed(2)}</small>
+  <small>{ui("Discount (")}{ui(Number(order.discount_percent || 0).toFixed(2))}%): −€{ui(Number(order.discount_amount || 0).toFixed(2))}</small>
   <br />
-  <strong>
-    Grand total: €{Number(order.total_amount).toFixed(2)}
+  <strong>{ui("Grand total: €")}{ui(Number(order.total_amount).toFixed(2))}
   </strong>
 </td>
 
@@ -1779,12 +1703,12 @@ Delivery Charge (€)
                   }
                 }}
               >
-                <option value="pending">Pending</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="preparing">Preparing</option>
-                <option value="ready">Ready</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
+                <option value="pending">{ui("Pending")}</option>
+                <option value="confirmed">{ui("Confirmed")}</option>
+                <option value="preparing">{ui("Preparing")}</option>
+                <option value="ready">{ui("Ready")}</option>
+                <option value="completed">{ui("Completed")}</option>
+                <option value="cancelled">{ui("Cancelled")}</option>
               </select>
             </td>
           
@@ -1794,17 +1718,13 @@ Delivery Charge (€)
       type="button"
       className="button"
       onClick={() => setReceiptOrder(order)}
-    >
-      Print Receipt
-    </button>
+    >{ui("Print Receipt")}</button>
 
     <button
       type="button"
       className="button button-outline"
-      onClick={() => handleDeleteOrder(order)}
-    >
-      Delete order
-    </button>
+      disabled={order.order_status === "cancelled"} onClick={() => handleDeleteOrder(order)}
+    >{ui("Cancel order")}</button>
   </div>
 </td>
 
@@ -1813,31 +1733,31 @@ Delivery Charge (€)
       </tbody>
     </table>
   </div>
-)}
+))}
 
-      <div className="admin-list-heading"><h2>All menu items <span className="count-pill">{items.length}</span></h2><button className="button button-outline" onClick={() => loadItems(token)}>Refresh</button></div>
-      {error && <p className="form-error">{error}</p>}
+      <div className="admin-list-heading"><h2>{ui("All menu items")}<span className="count-pill">{ui(items.length)}</span></h2><button className="button button-outline" onClick={() => loadItems(token)}>{ui("Refresh")}</button></div>
+      {error && <p className="form-error">{ui(error)}</p>}
       <div className="table-wrap">
         <table className="admin-table">
-          <thead><tr><th>Dish</th><th>Category</th><th>Price</th><th>Visibility</th><th>Actions</th></tr></thead>
+          <thead><tr><th>{ui("Dish")}</th><th>{ui("Category")}</th><th>{ui("Price")}</th><th>{ui("Visibility")}</th><th>{ui("Actions")}</th></tr></thead>
           <tbody>{items.map((item) => {
             const visible = Boolean(Number(item.is_available));
             return <tr key={item.item_id}>
-              <td><strong>{getBilingualMenuLines(item.item_name).map((line, index) => <span key={index} style={{ display: "block" }}>{line}</span>)}</strong><small>Code {item.display_code || "—"} · Row #{item.item_id} · {item.quantity_serving || "Serving not set"}</small></td>
-              <td>{item.main_category}<small>{item.subcategory || ""}</small></td>
-              <td>€{Number(item.price_eur).toFixed(2)}</td>
-              <td><span className={`status ${visible ? "status-on" : "status-off"}`}>{visible ? "Visible" : "Hidden"}</span><button className="text-button" onClick={() => toggleVisibility(item)}>{visible ? "Hide" : "Show"}</button></td>
-              <td><div className="row-actions"><button className="text-button" onClick={() => beginEdit(item)}>Edit</button><button className="text-button danger-text" onClick={() => removeItem(item)}>Delete</button></div></td>
+              <td><strong>{getBilingualMenuLines(item.item_name).map((line, index) => <span key={index} style={{ display: "block" }}>{ui(line)}</span>)}</strong><small>{ui("Code")}{ui(item.display_code || "—")}{ui("· Row #")}{ui(item.item_id)} · {ui(item.quantity_serving || "Serving not set")}</small></td>
+              <td>{ui(item.main_category)}<small>{ui(item.subcategory || "")}</small></td>
+              <td>€{ui(Number(item.price_eur).toFixed(2))}</td>
+              <td><span className={`status ${visible ? "status-on" : "status-off"}`}>{ui(visible ? "Visible" : "Hidden")}</span><button className="text-button" onClick={() => toggleVisibility(item)}>{ui(visible ? "Hide" : "Show")}</button></td>
+              <td><div className="row-actions"><button className="text-button" onClick={() => beginEdit(item)}>{ui("Edit")}</button><button className="text-button danger-text" onClick={() => removeItem(item)}>{ui("Delete")}</button></div></td>
             </tr>;
           })}</tbody>
         </table>
       </div>
     
-      {items.length === 0 && <div className="notice">No items returned. Check the database connection and table.</div>}
+      {items.length === 0 && <div className="notice">{ui("No items returned. Check the database connection and table.")}</div>}
 
       {receiptOrder && (
         <div className="receipt-overlay print-receipt-only">
-          <div className="receipt-card">
+          <ModalDialog as="div" onClose={() => setReceiptOrder(null)} aria-label={ui("Order receipt")} className="receipt-card">
             <div className="receipt-actions no-print">
               <button
                 type="button"
@@ -2004,9 +1924,7 @@ Delivery Charge (€)
     printWindow.print();
   };
 }}
-              >
-                Print / Save as PDF
-              </button>
+              >{ui("Print / Save as PDF")}</button>
               <button
                 type="button"
                 className="button button-outline"
@@ -2018,16 +1936,12 @@ Delivery Charge (€)
                     alert(error.message || "Could not download the receipt image.");
                   }
                 }}
-              >
-                Download first-page image
-              </button>
+              >{ui("Download first-page image")}</button>
               <button
                 type="button"
                 className="button button-outline"
                 onClick={() => setReceiptOrder(null)}
-              >
-                Close
-              </button>
+              >{ui("Close")}</button>
             </div>
 
             <div className="receipt-paper">
@@ -2035,82 +1949,79 @@ Delivery Charge (€)
 
               <hr />
 
-              <h2>TILAUSKUITTI
-Order Receipt</h2>
+              <h2>{ui("TILAUSKUITTI Order Receipt")}</h2>
 <div className="receipt-details-grid">
               <p>
-  <strong>Kuitti nro</strong>
-  <span className="receipt-english">Receipt No.</span>
-  <span>#{receiptOrder.receipt_number}</span>
+  <strong>{ui("Kuitti nro")}</strong>
+  <span className="receipt-english">{ui("Receipt No.")}</span>
+  <span>#{ui(receiptOrder.receipt_number)}</span>
 </p>
               <p>
-  <strong>Päivämäärä</strong>
-  <span className="receipt-english">Date</span>
-  {receiptOrder.created_at
+  <strong>{ui("Päivämäärä")}</strong>
+  <span className="receipt-english">{ui("Date")}</span>
+  {ui(receiptOrder.created_at
     ? new Date(receiptOrder.created_at).toLocaleString()
-    : "—"}
+    : "—")}
 </p>
               <p>
-  <strong>Asiakas</strong>
-  <span className="receipt-english">Customer</span>
+  <strong>{ui("Asiakas")}</strong>
+  <span className="receipt-english">{ui("Customer")}</span>
   {receiptOrder.customer_name}
 </p>
               <p>
-  <strong>Puhelin</strong>
-  <span className="receipt-english">Phone</span>
+  <strong>{ui("Puhelin")}</strong>
+  <span className="receipt-english">{ui("Phone")}</span>
   {receiptOrder.customer_phone}
 </p>
               <p>
-  <strong>Tilaustyyppi</strong>
-  <span className="receipt-english">Order Type</span>
-  {receiptOrder.order_type === "delivery"
+  <strong>{ui("Tilaustyyppi")}</strong>
+  <span className="receipt-english">{ui("Order Type")}</span>
+  {ui(receiptOrder.order_type === "delivery"
     ? "Kotiinkuljetus / Home Delivery"
-    : "Nouto / Takeaway"}
+    : "Nouto / Takeaway")}
 </p>
 
               {receiptOrder.delivery_address && (
   <p>
-    <strong>Toimitusosoite</strong>
-    <span className="receipt-english">Delivery Address</span>
+    <strong>{ui("Toimitusosoite")}</strong>
+    <span className="receipt-english">{ui("Delivery Address")}</span>
     {receiptOrder.delivery_address}
   </p>
 )}
   <p>
-    <strong>Toivottu {receiptOrder.order_type === "delivery" ? "toimitusaika" : "noutoaika"}</strong>
-    <span className="receipt-english">Preferred {receiptOrder.order_type === "delivery" ? "delivery" : "pickup"} time</span>
-    {String(receiptOrder.preferred_time || "—").slice(0, 5)}
+    <strong>{ui("Toivottu")}{ui(receiptOrder.order_type === "delivery" ? "toimitusaika" : "noutoaika")}</strong>
+    <span className="receipt-english">{ui("Preferred")}{ui(receiptOrder.order_type === "delivery" ? "delivery" : "pickup")}{ui("time")}</span>
+    {ui(String(receiptOrder.preferred_time || "—").slice(0, 5))}
   </p>
               {getCustomerNoteForReceipt(receiptOrder.notes) && (
   <p style={{ gridColumn: "1 / -1" }}>
-    <strong>Lisätiedot</strong>
-    <span className="receipt-english">Additional instructions</span>
-    <span style={{ whiteSpace: "pre-wrap" }}>{getCustomerNoteForReceipt(receiptOrder.notes)}</span>
+    <strong>{ui("Lisätiedot")}</strong>
+    <span className="receipt-english">{ui("Additional instructions")}</span>
+    <span style={{ whiteSpace: "pre-wrap" }}>{ui(getCustomerNoteForReceipt(receiptOrder.notes))}</span>
   </p>
 )}
 
 </div>
               <hr />
 
-              <h3>
-  Tuotteet
-  <span className="receipt-english">Items</span>
+              <h3>{ui("Tuotteet")}<span className="receipt-english">{ui("Items")}</span>
 </h3>
               <table className="receipt-items">
                 <thead>
                   <tr>
-                    <th>Item</th>
-                    <th>Qty</th>
-                    <th>Price</th>
-                    <th>Total</th>
+                    <th>{ui("Item")}</th>
+                    <th>{ui("Qty")}</th>
+                    <th>{ui("Price")}</th>
+                    <th>{ui("Total")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(receiptOrder.items || []).map((dish, index) => (
                     <tr key={`${dish.item_id}-${index}`}>
-                      <td>{dish.item_name}</td>
-                      <td>{dish.quantity}</td>
-                      <td>€{Number(dish.unit_price).toFixed(2)}</td>
-                      <td>€{Number(dish.line_total).toFixed(2)}</td>
+                      <td>{ui(dish.item_name)}</td>
+                      <td>{ui(dish.quantity)}</td>
+                      <td>€{ui(Number(dish.unit_price).toFixed(2))}</td>
+                      <td>€{ui(Number(dish.line_total).toFixed(2))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -2118,85 +2029,66 @@ Order Receipt</h2>
 
               <hr />
 
-              <p>
-                Ruokien välisummaa
-Food Subtotal: €
-                {(Number(receiptOrder.total_amount) - Number(receiptOrder.delivery_charge || 0) + Number(receiptOrder.discount_amount || 0)).toFixed(2)}
+              <p>{ui("Ruokien välisummaa Food Subtotal: €")}{ui((Number(receiptOrder.total_amount) - Number(receiptOrder.delivery_charge || 0) + Number(receiptOrder.discount_amount || 0)).toFixed(2))}
               </p>
               {/* Receipt display: show a discount row only when a discount percentage is greater than zero. */}
               {Number(receiptOrder.discount_percent || 0) > 0 && (
-                <p>Discount ({Number(receiptOrder.discount_percent || 0).toFixed(2)}%): −€{Number(receiptOrder.discount_amount || 0).toFixed(2)}</p>
+                <p>{ui("Discount (")}{ui(Number(receiptOrder.discount_percent || 0).toFixed(2))}%): −€{ui(Number(receiptOrder.discount_amount || 0).toFixed(2))}</p>
               )}
-              <p>Kuljetusmaksu
-Delivery Charge: €
-                {Number(receiptOrder.delivery_charge || 0).toFixed(2)}
+              <p>{ui("Kuljetusmaksu Delivery Charge: €")}{ui(Number(receiptOrder.delivery_charge || 0).toFixed(2))}
               </p>
-              <h2 className="receipt-total">
-                YHTEENSÄ
-TOTAL: €{Number(receiptOrder.total_amount).toFixed(2)}
+              <h2 className="receipt-total">{ui("YHTEENSÄ TOTAL: €")}{ui(Number(receiptOrder.total_amount).toFixed(2))}
               </h2>
               <p>
-  <strong>Tilauksen tila</strong>
-  <span className="receipt-english">Order Status</span>
-  {receiptOrder.order_status}
+  <strong>{ui("Tilauksen tila")}</strong>
+  <span className="receipt-english">{ui("Order Status")}</span>
+  {ui(receiptOrder.order_status)}
 </p>
               
 <p className="receipt-payment-note">
-  <strong>Tilauksesi on vahvistettu! 😊</strong>
-  <span className="receipt-english">
-    Your order is confirmed! 😊
-  </span>
-  Maksu voi näkyä tilillämme viiveellä – pankit eivät aina ole yhtä nopeita kuin keittiömme! Hyvää ruokahalua!
-  <span className="receipt-english">
-    Payment may take time to reach our account — banks aren't always as fast as our kitchen! Enjoy your meal!
-  </span>
+  <strong>{ui("Tilauksesi on vahvistettu! 😊")}</strong>
+  <span className="receipt-english">{ui("Your order is confirmed! 😊")}</span>{ui("Maksu voi näkyä tilillämme viiveellä – pankit eivät aina ole yhtä nopeita kuin keittiömme! Hyvää ruokahalua!")}<span className="receipt-english">{ui("Payment may take time to reach our account — banks aren't always as fast as our kitchen! Enjoy your meal!")}</span>
 </p>
 
               <hr />
-              <p className="receipt-thanks">
-  Kiitos, kun tilasit Desi Dawatista! ❤️
-  <span className="receipt-english">
-    Thank you for ordering from Desi Dawat!
-  </span>
-  <span className="receipt-english">
-    Hyvää ruokahalua! / Enjoy your meal!
-  </span>
+              <p className="receipt-thanks">{ui("Kiitos, kun tilasit Desi Dawatista! ❤️")}<span className="receipt-english">{ui("Thank you for ordering from Desi Dawat!")}</span>
+  <span className="receipt-english">{ui("Hyvää ruokahalua! / Enjoy your meal!")}</span>
 </p>
               {/* Receipt payment request: keep the chosen method on a dedicated second print page. */}
               <div className="receipt-payment-page">
                 <header className="payment-page-brand">
-                  <h1>DESI DAWAT</h1>
-                  <p>Perinteinen intialainen perhekeittiö</p>
-                  <p className="receipt-english">Traditional Indian Family Kitchen</p>
-                  <p>Payment Options / Maksutavat</p>
-                  <p>Receipt #{receiptOrder.receipt_number} · Amount due: €{Number(receiptOrder.total_amount || 0).toFixed(2)}</p>
+                  <h1>{ui("DESI DAWAT")}</h1>
+                  <p>{ui("Perinteinen intialainen perhekeittiö")}</p>
+                  <p className="receipt-english">{ui("Traditional Indian Family Kitchen")}</p>
+                  <p>{ui("Payment Options / Maksutavat")}</p>
+                  <p>{ui("Receipt #")}{ui(receiptOrder.receipt_number)}{ui("· Amount due: €")}{ui(Number(receiptOrder.total_amount || 0).toFixed(2))}</p>
                 </header>
 
               <section className="receipt-payment-details">
                   {/* Receipt payment options: list each accepted way to pay, separated for quick scanning. */}
                   <div className="payment-method-option">
-                    <h2>1. Pay on delivery or pickup</h2>
-                    <p>Please pay €{Number(receiptOrder.total_amount || 0).toFixed(2)} when your order is {receiptOrder.order_type === "delivery" ? "delivered" : "collected"}.</p>
+                    <h2>{ui("1. Pay on delivery or pickup")}</h2>
+                    <p>{ui("Please pay €")}{ui(Number(receiptOrder.total_amount || 0).toFixed(2))}{ui("when your order is")}{ui(receiptOrder.order_type === "delivery" ? "delivered" : "collected")}.</p>
                   </div>
                   <div className="payment-method-option">
-                    <h2>2. Bank transfer / IBAN</h2>
-                    <p>Account holder: Ruchi Srivastava · Bank: OP Bank, Finland</p>
-                    <p>IBAN: FI6157445020094271</p>
-                    <p>BIC/SWIFT: OKOYFIHH</p>
-                    <p>Please transfer €{Number(receiptOrder.total_amount || 0).toFixed(2)}.</p>
-                    <p>Please show payment confirmation during delivery or pickup.</p>
+                    <h2>{ui("2. Bank transfer / IBAN")}</h2>
+                    <p>{ui("Account holder: Ruchi Srivastava · Bank: OP Bank, Finland")}</p>
+                    <p>{ui("IBAN: FI6157445020094271")}</p>
+                    <p>{ui("BIC/SWIFT: OKOYFIHH")}</p>
+                    <p>{ui("Please transfer €")}{ui(Number(receiptOrder.total_amount || 0).toFixed(2))}.</p>
+                    <p>{ui("Please show payment confirmation during delivery or pickup.")}</p>
                   </div>
                   <div className="payment-method-option">
-                    <h2>3. MobilePay QR</h2>
+                    <h2>{ui("3. MobilePay QR")}</h2>
                     <div className="receipt-mobile-payment">
-                      <img src="/images/Mobile_Pay_QR.jpeg" alt="MobilePay QR code" />
-                      <p>Scan to pay €{Number(receiptOrder.total_amount || 0).toFixed(2)}. Please show payment confirmation during delivery or pickup.</p>
+                      <img src="/images/Mobile_Pay_QR.jpeg" alt={ui("MobilePay QR code")} />
+                      <p>{ui("Scan to pay €")}{ui(Number(receiptOrder.total_amount || 0).toFixed(2))}{ui(". Please show payment confirmation during delivery or pickup.")}</p>
                     </div>
                   </div>
                 </section>
               </div>
           </div>
-        </div>
+        </ModalDialog>
         </div>
       )}
 
