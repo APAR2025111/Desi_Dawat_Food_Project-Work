@@ -1,8 +1,10 @@
+import { useLanguage } from "../Language.jsx";
 import React, { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { loginAdmin } from "../api.js";
 
 export default function AdminLoginPage() {
+  const { ui } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [username, setUsername] = useState("admin");
@@ -35,22 +37,18 @@ export default function AdminLoginPage() {
 
   return (
     <section className="admin-page narrow">
-      <span className="eyebrow">PRIVATE AREA</span>
-      <h1>Admin sign in</h1>
-      <p className="muted">Sign in to manage Desi Dawat.</p>
+      <span className="eyebrow">{ui("PRIVATE AREA")}</span>
+      <h1>{ui("Admin sign in")}</h1>
+      <p className="muted">{ui("Sign in to manage Desi Dawat.")}</p>
       <form className="panel login-form" onSubmit={handleLogin}>
-        <label>
-          Username
-          <input
+        <label>{ui("Username")}<input
             autoComplete="username"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
             required
           />
         </label>
-        <label>
-          Password
-          <input
+        <label>{ui("Password")}<input
             type="password"
             autoComplete="current-password"
             value={password}
@@ -58,12 +56,12 @@ export default function AdminLoginPage() {
             required
           />
         </label>
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <p className="form-error" role="alert">{ui(error)}</p>}
         <button className="button button-primary" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
+          {ui(busy ? "Signing in…" : "Sign in")}
         </button>
       </form>
-      <p className="hint">Use the admin credentials configured for the backend.</p>
+      <p className="hint">{ui("Use the admin credentials configured for the backend.")}</p>
     </section>
   );
 }

@@ -1,3 +1,6 @@
+import { Link } from "react-router-dom";
+import ModalDialog from "../components/ModalDialog.jsx";
+import { useLanguage } from "../Language.jsx";
 import React, { useMemo, useState } from "react";
 
 const MENU_GROUPS = [
@@ -96,6 +99,7 @@ function getDefaultOrderTime(orderDate = new Date()) {
 }
 
 export default function WhatsAppOrderFormPage() {
+  const { ui, language } = useLanguage();
   const [quantities, setQuantities] = useState({});
   const [choices, setChoices] = useState({});
   const [fulfilment, setFulfilment] = useState("pickup");
@@ -204,18 +208,18 @@ export default function WhatsAppOrderFormPage() {
     <section className="whatsapp-order-page" aria-labelledby="whatsapp-order-title">
       <div className="whatsapp-order-hero">
         <div className="whatsapp-order-hero-copy">
-          <p className="eyebrow">DESI DAWAT · OULU</p>
-          <h1 id="whatsapp-order-title"><span lang="fi">Tilaa ruokalistalta</span><span lang="en">Order from our menu</span></h1>
-          <p className="whatsapp-order-hero-fi" lang="fi">Valitse annokset ja määrät. Lähetä tilaus meille WhatsAppissa.</p>
-          <p className="whatsapp-order-hero-en" lang="en">Choose your dishes and quantities, then send your order to us on WhatsApp.</p>
+          <p className="eyebrow">{ui("DESI DAWAT · OULU")}</p>
+          <h1 id="whatsapp-order-title"><span lang="fi" hidden={language !== "fi"}>{ui("Tilaa ruokalistalta")}</span><span lang="en" hidden={language !== "en"}>{ui("Order from our menu")}</span></h1>
+          <p className="whatsapp-order-hero-fi" lang="fi" hidden={language !== "fi"}>{ui("Valitse annokset ja määrät. Lähetä tilaus meille WhatsAppissa.")}</p>
+          <p className="whatsapp-order-hero-en" lang="en" hidden={language !== "en"}>{ui("Choose your dishes and quantities, then send your order to us on WhatsApp.")}</p>
         </div>
-        <img className="whatsapp-order-hero-logo" src="/images/LOGO.jpeg" alt="Desi Dawat" />
+        <img className="whatsapp-order-hero-logo" src="/images/LOGO.jpeg" alt={ui("Desi Dawat")} />
       </div>
 
       <div className="whatsapp-order-info">
-        <div className="whatsapp-info-tabs" role="group" aria-label="Order information">
+        <div className="whatsapp-info-tabs" role="group" aria-label={ui("Order information")}>
           <button id="whatsapp-info-button-delivery" className={`whatsapp-info-tab${openInfoPanel === "delivery" ? " is-active" : ""}`} type="button" aria-expanded={openInfoPanel === "delivery"} aria-controls="whatsapp-info-panel-delivery" onClick={() => setOpenInfoPanel((current) => current === "delivery" ? null : "delivery")}>
-            <span className="whatsapp-info-tab-label"><span lang="fi">Toimitusmaksut</span><span lang="en">Delivery charges</span></span><span className="whatsapp-info-tab-icon" aria-hidden="true">{openInfoPanel === "delivery" ? "⌃" : "⌄"}</span>
+            <span className="whatsapp-info-tab-label"><span lang="fi" hidden={language !== "fi"}>{ui("Toimitusmaksut")}</span><span lang="en" hidden={language !== "en"}>{ui("Delivery charges")}</span></span><span className="whatsapp-info-tab-icon" aria-hidden="true">{ui(openInfoPanel === "delivery" ? "⌃" : "⌄")}</span>
           </button>
         </div>
 
@@ -223,19 +227,19 @@ export default function WhatsAppOrderFormPage() {
           <div className="whatsapp-delivery-guide">
             <div className="whatsapp-info-panel-heading">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3zM14 10h4l3 4v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="18" cy="18" r="1.8"/></svg>
-              <div><span lang="fi">Toimitusmaksut</span><span lang="en">Delivery charges</span></div>
+              <div><span lang="fi" hidden={language !== "fi"}>{ui("Toimitusmaksut")}</span><span lang="en" hidden={language !== "en"}>{ui("Delivery charges")}</span></div>
             </div>
             <p className="whatsapp-delivery-reference">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></svg>
-              <span>Lähtöpaikka: Lidl Pateniemen myymälä / Distance reference: Lidl Store, Pateniemi</span>
+              <span>{ui("Lähtöpaikka: Lidl Pateniemen myymälä / Distance reference: Lidl Store, Pateniemi")}</span>
             </p>
             <div className="whatsapp-delivery-rates">
-              <div><strong>Enintään 3 km / Up to 3 km</strong><span>2 € alle 15 € tilauksille, muuten maksuton / €2 under €15, otherwise free</span></div>
-              <div><strong>Yli 3–7 km / Over 3–7 km</strong><span>3,50 € / €3.50 toimitusmaksu / delivery fee</span></div>
-              <div><strong>Yli 7–15 km / Over 7–15 km</strong><span>6 € toimitusmaksu / €6 delivery fee</span></div>
-              <div><strong>Yli 75 € tilaukset / Orders over €75</strong><span>Maksuton toimitus / Free delivery</span></div>
+              <div><strong>{ui("Enintään 3 km / Up to 3 km")}</strong><span>{ui("2 € alle 15 € tilauksille, muuten maksuton / €2 under €15, otherwise free")}</span></div>
+              <div><strong>{ui("Yli 3–7 km / Over 3–7 km")}</strong><span>{ui("3,50 € / €3.50 toimitusmaksu / delivery fee")}</span></div>
+              <div><strong>{ui("Yli 7–15 km / Over 7–15 km")}</strong><span>{ui("6 € toimitusmaksu / €6 delivery fee")}</span></div>
+              <div><strong>{ui("Yli 75 € tilaukset / Orders over €75")}</strong><span>{ui("Maksuton toimitus / Free delivery")}</span></div>
             </div>
-            <p className="whatsapp-delivery-confirmation">Vahvistamme toimitusmaksun WhatsAppissa. / We will confirm the delivery fee on WhatsApp.</p>
+            <p className="whatsapp-delivery-confirmation">{ui("Vahvistamme toimitusmaksun WhatsAppissa. / We will confirm the delivery fee on WhatsApp.")}</p>
           </div>
         </section>
 
@@ -253,11 +257,11 @@ export default function WhatsAppOrderFormPage() {
                 onClick={() => setExpandedMenuGroup((current) => current === group.title ? null : group.title)}
               >
                 <span className="whatsapp-menu-group-title">
-                  <span id={`whatsapp-group-${group.title}`} className="whatsapp-menu-group-title-fi" lang="fi" role="heading" aria-level="2">{group.titleFi}</span>
-                  <span className="whatsapp-menu-group-title-en" lang="en">{group.title}</span>
+                  <span id={`whatsapp-group-${group.title}`} className="whatsapp-menu-group-title-fi" lang="fi" hidden={language !== "fi"} role="heading" aria-level="2">{ui(group.titleFi)}</span>
+                  <span className="whatsapp-menu-group-title-en" lang="en" hidden={language !== "en"}>{ui(group.title)}</span>
                 </span>
-                <span className="whatsapp-menu-group-count">{group.items.length} tuotetta / items</span>
-                <span className="whatsapp-menu-group-chevron" aria-hidden="true">{expandedMenuGroup === group.title ? "−" : "+"}</span>
+                <span className="whatsapp-menu-group-count">{ui(group.items.length)}{ui("tuotetta / items")}</span>
+                <span className="whatsapp-menu-group-chevron" aria-hidden="true">{ui(expandedMenuGroup === group.title ? "−" : "+")}</span>
               </button>
               <div id={`whatsapp-items-${group.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`} className={`whatsapp-menu-grid${expandedMenuGroup === group.title ? " is-expanded" : ""}`} aria-hidden={expandedMenuGroup !== group.title}>
                 {group.items.map((item) => (
@@ -265,35 +269,35 @@ export default function WhatsAppOrderFormPage() {
                     {item.image ? (
                       <img className="whatsapp-menu-item-image" src={item.image} alt={item.name} loading="lazy" />
                     ) : (
-                      <span className="whatsapp-menu-item-placeholder" aria-hidden="true">{item.name.slice(0, 1)}</span>
+                      <span className="whatsapp-menu-item-placeholder" aria-hidden="true">{ui(item.name.slice(0, 1))}</span>
                     )}
                     <div className="whatsapp-menu-item-content">
                       <div className="whatsapp-menu-item-meta-row">
                         <span className={`whatsapp-allergen-badges${item.allergenCodes?.length ? "" : " is-empty"}`} aria-label={item.allergenCodes?.length ? `Allergens: ${item.allergenCodes.join(", ")}` : undefined}>
-                          {item.allergenCodes?.map((code) => <button key={code} type="button" className="dish-allergen-code-link" title="View allergen information" aria-label={`Show allergen details for ${code}`} onClick={() => setSelectedAllergenCode(code)}>{code}</button>)}
+                          {ui(item.allergenCodes?.map((code) => <button key={code} type="button" className="dish-allergen-code-link" title={ui("View allergen information")} aria-label={`Show allergen details for ${code}`} onClick={() => setSelectedAllergenCode(code)}>{ui(code)}</button>))}
                         </span>
-                        <strong className="whatsapp-menu-item-price">{formatEuro(item.price)}</strong>
+                        <strong className="whatsapp-menu-item-price">{ui(formatEuro(item.price))}</strong>
                       </div>
                       <div className="whatsapp-menu-item-name">
                         <div className="whatsapp-menu-item-names">
-                          <h3 lang="fi">{item.nameFi}</h3>
-                          <span className="whatsapp-menu-item-english" lang="en">{item.name}</span>
+                          <h3 lang="fi" hidden={language !== "fi"}>{ui(item.nameFi)}</h3>
+                          <span className="whatsapp-menu-item-english" lang="en" hidden={language !== "en"}>{ui(item.name)}</span>
                         </div>
                       </div>
                       <div className="whatsapp-menu-item-descriptions">
-                        <p lang="fi">{item.descriptionFi}</p>
-                        <p lang="en">{item.description}</p>
+                        <p lang="fi" hidden={language !== "fi"}>{ui(item.descriptionFi)}</p>
+                        <p lang="en" hidden={language !== "en"}>{ui(item.description)}</p>
                       </div>
                       {item.choices && Number(quantities[item.id]) > 0 && (
                         <label className="whatsapp-combo-choice" htmlFor={`combo-choice-${item.id}`}>
-                          <span lang="fi">{item.choiceLabelFi || "Valitse curry"}</span><span lang="en">{item.choiceLabelEn || "Choose a curry"}</span>
+                          <span lang="fi" hidden={language !== "fi"}>{ui(item.choiceLabelFi || "Valitse curry")}</span><span lang="en" hidden={language !== "en"}>{ui(item.choiceLabelEn || "Choose a curry")}</span>
                           <select
                             id={`combo-choice-${item.id}`}
                             value={choices[item.id] || ""}
                             onChange={(event) => setChoices((current) => ({ ...current, [item.id]: event.target.value }))}
                           >
-                            <option value="">{item.choiceLabelFi || "Valitse"} / {item.choiceLabelEn || "Choose"}</option>
-                            {item.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+                            <option value="">{ui(language === "fi" ? item.choiceLabelFi || "Valitse" : item.choiceLabelEn || "Choose")}</option>
+                            {item.choices.map((choice) => <option key={choice} value={choice}>{ui(choice)}</option>)}
                           </select>
                         </label>
                       )}
@@ -321,83 +325,83 @@ export default function WhatsAppOrderFormPage() {
         <form className="whatsapp-order-checkout" onSubmit={submitToWhatsApp}>
           <div className="whatsapp-cart-summary">
             <div className="whatsapp-cart-heading">
-              <strong className="whatsapp-cart-title">Tilaus / Your order</strong>
-              <span>{selectedItems.reduce((sum, item) => sum + Number(quantities[item.id]), 0)} tuotetta / items</span>
+              <strong className="whatsapp-cart-title">{ui("Tilaus / Your order")}</strong>
+              <span>{ui(selectedItems.reduce((sum, item) => sum + Number(quantities[item.id]), 0))}{ui("tuotetta / items")}</span>
             </div>
-            {selectedItems.length ? (
+            {ui(selectedItems.length ? (
               <ul className="whatsapp-cart-list">
                 {selectedItems.map((item) => (
                   <li key={item.id}>
-                    <span>{quantities[item.id]} × {MENU_NUMBERS[item.id]} - {item.nameFi} / {item.name}{choices[item.id] ? ` (${choices[item.id]})` : ""}</span>
-                    <strong>{formatEuro(item.price * Number(quantities[item.id]))}</strong>
+                    <span>{ui(quantities[item.id])}{ui("×")}{ui(MENU_NUMBERS[item.id])} - {ui(language === "fi" ? item.nameFi : item.name)}{ui(choices[item.id] ? ` (${choices[item.id]})` : "")}</span>
+                    <strong>{ui(formatEuro(item.price * Number(quantities[item.id])))}</strong>
                   </li>
                 ))}
               </ul>
-            ) : null}
-            <div className="whatsapp-cart-total"><span>Yhteensä / Total</span><strong>{formatEuro(subtotal)}</strong></div>
+            ) : null)}
+            <div className="whatsapp-cart-total"><span>{ui("Yhteensä / Total")}</span><strong>{ui(formatEuro(subtotal))}</strong></div>
           </div>
 
           <div className="whatsapp-checkout-fields">
-            <h2><span lang="fi">Yhteystietosi</span><span lang="en">Your details</span></h2>
+            <h2><span lang="fi" hidden={language !== "fi"}>{ui("Yhteystietosi")}</span><span lang="en" hidden={language !== "en"}>{ui("Your details")}</span></h2>
             <label>
-              <span className="whatsapp-label-fi">WhatsApp-numero <i aria-hidden="true">*</i></span><span className="whatsapp-label-en">WhatsApp number</span>
+              <span className="whatsapp-label-fi" hidden={language !== "fi"}>{ui("WhatsApp-numero")}<i aria-hidden="true">*</i></span><span className="whatsapp-label-en" hidden={language !== "en"}>{ui("WhatsApp number")}</span>
               <input name="customer_phone" type="tel" autoComplete="tel" maxLength="30" required />
             </label>
 
             <fieldset className="whatsapp-fulfilment">
-              <legend><span lang="fi">Nouto vai kotiinkuljetus</span> / <span lang="en">Pickup or delivery</span> <span aria-hidden="true">*</span></legend>
-              <label><input type="radio" name="fulfilment" checked={fulfilment === "pickup"} onChange={() => setFulfilment("pickup")} /><span>Nouto / Pickup</span></label>
-              <label><input type="radio" name="fulfilment" checked={fulfilment === "delivery"} onChange={() => setFulfilment("delivery")} /><span>Kotiinkuljetus / Home delivery</span></label>
+              <legend><span lang="fi" hidden={language !== "fi"}>{ui("Nouto vai kotiinkuljetus")}</span><span lang="en" hidden={language !== "en"}>{ui("Pickup or delivery")}</span> <span aria-hidden="true">*</span></legend>
+              <label><input type="radio" name="fulfilment" checked={fulfilment === "pickup"} onChange={() => setFulfilment("pickup")} /><span>{ui("Nouto / Pickup")}</span></label>
+              <label><input type="radio" name="fulfilment" checked={fulfilment === "delivery"} onChange={() => setFulfilment("delivery")} /><span>{ui("Kotiinkuljetus / Home delivery")}</span></label>
             </fieldset>
 
             {fulfilment === "delivery" && (
               <label>
-                <span className="whatsapp-label-fi">Toimitusosoite <i aria-hidden="true">*</i></span><span className="whatsapp-label-en">Delivery address</span>
+                <span className="whatsapp-label-fi" hidden={language !== "fi"}>{ui("Toimitusosoite")}<i aria-hidden="true">*</i></span><span className="whatsapp-label-en" hidden={language !== "en"}>{ui("Delivery address")}</span>
                 <textarea name="delivery_address" autoComplete="street-address" rows="2" maxLength="300" required />
-                <small>Toimitus enintään 15 km:n päähän Lidl Pateniemen myymälästä. Vahvistamme maksun. / Delivery is available within 15 km of Lidl Store, Pateniemi. We will confirm the fee.</small>
+                <small>{ui("Toimitus enintään 15 km:n päähän Lidl Pateniemen myymälästä. Vahvistamme maksun. / Delivery is available within 15 km of Lidl Store, Pateniemi. We will confirm the fee.")}</small>
               </label>
             )}
 
             <label>
-              <span className="whatsapp-label-fi">Toivottu aika <i aria-hidden="true">*</i></span><span className="whatsapp-label-en">Preferred time</span>
+              <span className="whatsapp-label-fi" hidden={language !== "fi"}>{ui("Toivottu aika")}<i aria-hidden="true">*</i></span><span className="whatsapp-label-en" hidden={language !== "en"}>{ui("Preferred time")}</span>
               <input name="order_time" type="time" min="16:00" max="20:59" value={orderTime} onChange={(event) => setOrderTime(event.target.value)} required />
             </label>
 
             <label>
-              <span className="whatsapp-label-fi">Ruoka-allergiat <i className="whatsapp-optional">(vapaaehtoinen)</i></span><span className="whatsapp-label-en">Food allergies <i className="whatsapp-optional">(optional)</i></span>
+              <span className="whatsapp-label-fi" hidden={language !== "fi"}>{ui("Ruoka-allergiat")}<i className="whatsapp-optional">{ui("(vapaaehtoinen)")}</i></span><span className="whatsapp-label-en" hidden={language !== "en"}>{ui("Food allergies")}<i className="whatsapp-optional">{ui("(optional)")}</i></span>
               <input name="allergies" type="text" maxLength="200" />
             </label>
           </div>
 
-          {error && <p className="whatsapp-order-error" role="alert">{error}</p>}
+          {error && <p className="whatsapp-order-error" role="alert">{ui(error)}</p>}
           <button className="button whatsapp-submit-button" type="submit" disabled={!selectedItems.length}>
             <svg className="whatsapp-submit-icon" viewBox="0 0 32 32" aria-hidden="true">
               <path d="M16 3.1a12.7 12.7 0 0 0-10.9 19.2L3.4 29l6.9-1.8A12.7 12.7 0 1 0 16 3.1Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
               <path d="M11.2 9.9c-.3-.7-.7-.7-1-.7h-.8c-.3 0-.8.1-1.2.6-.4.4-1.5 1.5-1.5 3.6s1.5 4.1 1.7 4.4c.2.3 2.9 4.6 7.1 6.2 3.5 1.4 4.2 1.1 5 .9.8-.1 2.5-1 2.9-2.1.4-1 .4-1.9.3-2.1-.1-.2-.4-.3-.9-.6-.5-.2-2.5-1.2-2.9-1.3-.4-.2-.7-.2-.9.2-.3.5-1.1 1.3-1.4 1.6-.3.3-.5.3-1 .1-.5-.2-1.9-.7-3.7-2.3-1.4-1.2-2.3-2.7-2.6-3.2-.3-.5 0-.7.2-.9.2-.2.5-.6.7-.8.2-.3.3-.5.5-.8.2-.3.1-.6 0-.8-.1-.2-.9-2.2-1.2-3Z" fill="currentColor" transform="translate(3 0) scale(.78)" />
             </svg>
-            <span className="whatsapp-submit-label"><span lang="fi">Jatka WhatsAppiin</span><span lang="en">Continue to WhatsApp</span></span>
+            <span className="whatsapp-submit-label"><span lang="fi" hidden={language !== "fi"}>{ui("Jatka WhatsAppiin")}</span><span lang="en" hidden={language !== "en"}>{ui("Continue to WhatsApp")}</span></span>
           </button>
-        </form>
+        <p className="privacy-inline-link"><Link to="/privacy-ordering" target="_blank" rel="noopener noreferrer">{ui("Privacy & Ordering")}</Link></p></form>
       </div>
 
       {selectedAllergenCode && ALLERGEN_INFO[selectedAllergenCode] && (
         <div className="allergen-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedAllergenCode(null); }}>
-          <section className="allergen-dialog" role="dialog" aria-modal="true" aria-labelledby="whatsapp-allergen-dialog-title" onKeyDown={(event) => { if (event.key === "Escape") setSelectedAllergenCode(null); }}>
-            <button type="button" className="allergen-dialog-close" aria-label="Close allergen information" autoFocus onClick={() => setSelectedAllergenCode(null)}>×</button>
-            <span className="allergen-dialog-eyebrow">DESI DAWAT · FOOD INFORMATION</span>
-            <h2 id="whatsapp-allergen-dialog-title">Allergen guide / Allergeeniopas</h2>
-            <p className="allergen-dialog-intro">This dish contains the allergen shown below. / Tämä annos sisältää alla mainitun allergeenin.</p>
+          <ModalDialog onClose={() => setSelectedAllergenCode(null)} className="allergen-dialog"   aria-labelledby="whatsapp-allergen-dialog-title" >
+            <button type="button" className="allergen-dialog-close" aria-label={ui("Close allergen information")} autoFocus onClick={() => setSelectedAllergenCode(null)}>{ui("×")}</button>
+            <span className="allergen-dialog-eyebrow">{ui("DESI DAWAT · FOOD INFORMATION")}</span>
+            <h2 id="whatsapp-allergen-dialog-title">{ui("Allergen guide / Allergeeniopas")}</h2>
+            <p className="allergen-dialog-intro">{ui("This dish contains the allergen shown below. / Tämä annos sisältää alla mainitun allergeenin.")}</p>
             <div className="allergen-dialog-list is-detail">
               <article className="allergen-dialog-item">
-                <img src={ALLERGEN_INFO[selectedAllergenCode].icon} alt="" aria-hidden="true" />
+                <img src={ALLERGEN_INFO[selectedAllergenCode].icon} alt={ui("")} aria-hidden="true" />
                 <div>
-                  <strong>{selectedAllergenCode}</strong>
-                  <p><span lang="fi">{ALLERGEN_INFO[selectedAllergenCode].nameFi}</span><span className="allergen-dialog-english" lang="en">{ALLERGEN_INFO[selectedAllergenCode].nameEn}</span></p>
+                  <strong>{ui(selectedAllergenCode)}</strong>
+                  <p><span lang="fi" hidden={language !== "fi"}>{ui(ALLERGEN_INFO[selectedAllergenCode].nameFi)}</span><span className="allergen-dialog-english" lang="en" hidden={language !== "en"}>{ui(ALLERGEN_INFO[selectedAllergenCode].nameEn)}</span></p>
                 </div>
               </article>
             </div>
-            <p className="allergen-dialog-note">Ilmoitathan ruoka-allergiasta ennen tilaamista. / Please contact us before ordering if you have a food allergy.</p>
-          </section>
+            <p className="allergen-dialog-note">{ui("Ilmoitathan ruoka-allergiasta ennen tilaamista. / Please contact us before ordering if you have a food allergy.")}</p>
+          </ModalDialog>
         </div>
       )}
     </section>

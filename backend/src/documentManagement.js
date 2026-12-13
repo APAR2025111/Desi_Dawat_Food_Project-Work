@@ -140,6 +140,40 @@ export function createDocumentRouter({ pool, requireAdmin, storageDir }) {
     }
   });
 
+  router.post("/ai/write-menu-description", requireAdmin, async (req, res) => {
+    const name = cleanText(req.body?.name, 200);
+    const category = cleanText(req.body?.category, 100);
+    const subcategory = cleanText(req.body?.subcategory, 100);
+    const knownDetails = cleanText(req.body?.known_details, 1000);
+    const model = cleanText(req.body?.model, 200);
+    if (!name || !model) return res.status(400).json({ error: "Provide a dish name and an installed local model." });
+    const prompt = `Write one concise, appealing English menu description for this restaurant dish. Use only the dish name and details supplied below. Do not invent ingredients, allergens, spice level, cooking method, or dietary claims. If details are limited, write a modest description without unsupported specifics. Return only the description, maximum 240 characters.\nDish name: ${name}\nCategory: ${category || "Not provided"}\nSubcategory: ${subcategory || "Not provided"}\nKnown ingredients or details: ${knownDetails || "None provided"}`;
+    try {
+      const response = await fetch(`${ollamaUrl()}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(90_000),
+        body: JSON.stringify({ model, stream: false, think: false, keep_alive: "5m", messages: [{ role: "user", content: prompt }], options: { temperature: 0.3, num_ctx: 2048, num_predict: 180 } }),
+      });
+      if (!response.ok) {
+        const failure = await response.json().catch(() => ({}));
+        const details = cleanText(failure.error, 500);
+        return res.status(502).json({ error: details ? `Ollama could not write the description: ${details}` : `Ollama returned HTTP ${response.status}.` });
+      }
+      const result = await response.json();
+      const description = cleanText(result.message?.content, 240);
+      if (!description) return res.status(502).json({ error: "Ollama returned an empty description." });
+      return res.json({ description, model: result.model || model });
+    } catch (error) {
+      const message = error.name === "TimeoutError"
+        ? "Description writing took too long. Wait for the local model to finish loading, then try again."
+        : error.cause?.code === "ECONNREFUSED" || error.name === "TypeError"
+          ? "Ollama is not running. Start it locally to write menu descriptions."
+          : error.message || "Could not write the menu description.";
+      return res.status(503).json({ error: message });
+    }
+  });
+
   router.post("/ai/generate", requireAdmin, async (req, res) => {
     const title = cleanText(req.body?.title, 200);
     const documentType = cleanText(req.body?.document_type, 100);

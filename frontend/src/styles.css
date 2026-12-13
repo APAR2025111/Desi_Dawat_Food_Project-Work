@@ -2860,7 +2860,8 @@ body .admin-dashboard.inventory-dashboard .inventory-category-card .inventory-ca
 .time-management .inventory-report > table th { padding: 13px 16px; background: #f7eee5; color: #655244; text-align: left; font-size: .82rem; letter-spacing: .05em; text-transform: uppercase; }
 .time-management .inventory-report > table td { padding: 13px 16px; border-bottom: 1px solid #eadfd3; color: #f8eee8; vertical-align: middle; }
 .time-management .inventory-report > table tbody tr:hover { background: #ffffff0a; }
-.time-management .inventory-row-actions { display: flex; gap: 8px; }
+.time-management .inventory-actions-cell { white-space: nowrap; }
+.time-management .inventory-row-actions { display: flex; align-items: center; gap: 8px; }
 .time-management .inventory-row-actions button { min-width: 78px; padding: 8px 13px; border: 1px solid #c9a66d; border-radius: 8px; background: #fffaf2; color: #6f2930; font-weight: 700; cursor: pointer; }
 .time-management .inventory-row-actions button:hover { background: #f2dfbd; }
 .inventory-dashboard > .admin-dashboard-card { padding: clamp(24px, 3vw, 48px); }
@@ -6286,6 +6287,42 @@ body .admin-dashboard .flyer-management .flyer-daywise-content { display: grid; 
 body .admin-dashboard .flyer-management .flyer-daywise-content > .form-grid label { font-size: 1.08rem; line-height: 1.5; }
 body .admin-dashboard .flyer-management .flyer-daywise-content > .form-grid select { min-height: 52px; font-size: 1.08rem; }
 body .admin-dashboard .flyer-management .flyer-daywise-content > .form-actions { margin-top: 0; }
+body .admin-dashboard .flyer-management .flyer-daywise-choice-row { display: grid; grid-template-columns: minmax(260px, 640px) auto; align-items: end; gap: 12px; }
+body .admin-dashboard .flyer-management .flyer-daywise-content > .flyer-daywise-choice-row { grid-template-columns: minmax(260px, 640px) auto; }
+body .admin-dashboard .flyer-management .flyer-daywise-sub-buttons { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+body .admin-dashboard .flyer-management .flyer-daywise-sub-button { min-height: 48px; padding: 10px 18px; border: 1px solid #d6b56f; border-radius: 10px; font-weight: 800; }
+body .admin-dashboard .flyer-management .flyer-daywise-select-button { background: linear-gradient(145deg, #812b36, #5c1f2b); color: #fff8e9; }
+body .admin-dashboard .flyer-management .flyer-daywise-select-button.is-active { background: #4d1822; box-shadow: inset 0 0 0 2px #e6c576; }
+body .admin-dashboard .flyer-management .flyer-daywise-add-button { background: linear-gradient(145deg, #f3d996, #d5ac55); color: #4e2820; }
+body .admin-dashboard .flyer-management .flyer-daywise-add-button.is-active { background: #c49334; box-shadow: inset 0 0 0 2px #fff0c2; }
+body .admin-dashboard .flyer-management .flyer-saved-menu-panel { padding: 16px; border: 1px solid #755445; border-radius: 12px; background: #302019; }
+body .admin-dashboard .flyer-management .flyer-saved-menu-heading { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+body .admin-dashboard .flyer-management .flyer-saved-menu-heading h3 { margin: 0; color: #fff4df; }
+body .admin-dashboard .flyer-management .flyer-saved-menu-heading small { color: #ead7c3; }
+@media (max-width: 760px) { body .admin-dashboard .flyer-management .flyer-daywise-choice-row { grid-template-columns: 1fr; } }
+body .admin-dashboard .flyer-management .flyer-custom-specials { padding: 18px; border: 1px solid #d6b56f; border-radius: 12px; background: #fffaf0; color: #30150e; }
+body .admin-dashboard .flyer-management .flyer-custom-specials h3 { margin: 0 0 5px; color: #791d2a; font-size: 1.2rem; }
+body .admin-dashboard .flyer-management .flyer-custom-specials > p { margin: 0 0 12px; color: #755d44; }
+body .admin-dashboard .flyer-management .flyer-custom-special-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; }
+body .admin-dashboard .flyer-management .flyer-custom-special-form label { display: grid; gap: 5px; color: #571c26; font-weight: 700; }
+body .admin-dashboard .flyer-management .flyer-custom-special-form input:not([type="checkbox"]), body .admin-dashboard .flyer-management .flyer-custom-special-form textarea { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #c9b997; border-radius: 8px; background: #fff; color: #30150e; font: inherit; }
+body .admin-dashboard .flyer-management .flyer-custom-special-description { grid-column: span 2; }
+body .admin-dashboard .flyer-management .flyer-custom-special-allergens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; max-height: 190px; overflow: auto; padding: 10px; border: 1px solid #c9b997; border-radius: 8px; }
+body .admin-dashboard .flyer-management .flyer-custom-special-allergens legend { padding: 0 6px; color: #571c26; font-weight: 700; }
+body .admin-dashboard .flyer-management .flyer-custom-special-allergens label, body .admin-dashboard .flyer-management .flyer-custom-special-available { display: flex; align-items: center; gap: 7px; font-size: .9rem; }
+body .admin-dashboard .flyer-management .flyer-custom-special-preview { display: flex; align-items: center; gap: 10px; }
+body .admin-dashboard .flyer-management .flyer-custom-special-preview img, body .admin-dashboard .flyer-management .flyer-custom-special-list li > img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+body .admin-dashboard .flyer-management .flyer-custom-special-error { grid-column: 1 / -1; color: #a11b2d; }
+body .admin-dashboard .flyer-management .flyer-ai-action { justify-self: start; min-height: 34px; padding: 5px 10px; font-size: .88rem; }
+body .admin-dashboard .flyer-management .flyer-ai-action:disabled { opacity: .58; cursor: not-allowed; }
+body .admin-dashboard .flyer-management .flyer-custom-ai-status { grid-column: 1 / -1; margin: 0; color: #755d44; font-size: .92rem; }
+body .admin-dashboard .flyer-management .flyer-hidden-item-badge { display: inline-block; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: #f3e5e3; color: #8b3030; font-size: .78rem; font-weight: 700; }
+body .admin-dashboard .flyer-management .flyer-ai-action { justify-self: start; min-height: 34px; padding: 5px 10px; font-size: .88rem; }
+body .admin-dashboard .flyer-management .flyer-ai-action:disabled { opacity: .58; cursor: not-allowed; }
+body .admin-dashboard .flyer-management .flyer-custom-ai-status { grid-column: 1 / -1; margin: 0; color: #755d44; font-size: .92rem; }
+body .admin-dashboard .flyer-management .flyer-custom-special-list { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+body .admin-dashboard .flyer-management .flyer-custom-special-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #ead9b7; border-radius: 8px; background: #fff; }
+@media (max-width: 760px) { body .admin-dashboard .flyer-management .flyer-custom-special-form { grid-template-columns: 1fr; } body .admin-dashboard .flyer-management .flyer-custom-special-description { grid-column: auto; } body .admin-dashboard .flyer-management .flyer-custom-special-allergens { grid-template-columns: 1fr; } }
 body .admin-dashboard .flyer-management .flyer-today-special-download { margin: 0; }
 body .admin-dashboard .flyer-management .flyer-item-selection > h3 { font-size: 1.55rem; }
 body .admin-dashboard .flyer-management .flyer-item-selection > p { font-size: 1.04rem; }
@@ -10402,3 +10439,367 @@ body .site-header nav > .customer-header-logout:hover {
   text-align: center;
 }
 /* COMMUNITY FLYER END */
+
+/* Shared language preference, introduced with customer login. */
+.language-selector { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; }
+.language-selector select { padding: .55rem .7rem; border: 1px solid #c9a968; border-radius: 1.2rem; background: #fffaf1; color: #761e2b; font: inherit; cursor: pointer; }
+.language-selector select:focus-visible { outline: 2px solid #761e2b; outline-offset: 3px; }
+
+.rewards-management .reward-settings-panel { color: #38291f; }
+.rewards-management .reward-settings-panel label,
+.rewards-management .reward-settings-panel legend,
+.rewards-management .reward-dish-list span { color: #38291f; }
+.rewards-management .reward-category-picker { margin-top: 1rem; border: 1px solid #d6bd99; border-radius: .75rem; padding: 1rem; }
+.rewards-management .category-list { margin-top: 1rem; flex-wrap: wrap; gap: .5rem; }
+
+.reward-picker-box { margin-top: .75rem; padding: 1rem; border: 1px solid #d6bd99; border-radius: .25rem; background: #fffaf3; box-shadow: 0 6px 18px #38291f14; }
+.reward-picker-box .category-list { margin-top: 0; }
+
+/* High-contrast Day-wise Menu sub-buttons, kept above the generic admin button skin. */
+body .admin-dashboard .flyer-management .flyer-daywise-sub-buttons > .flyer-daywise-select-button { background: #792632 !important; color: #fffaf0 !important; border: 2px solid #d8b15d !important; font-size: 1.05rem !important; font-weight: 800 !important; opacity: 1 !important; text-shadow: none !important; }
+body .admin-dashboard .flyer-management .flyer-daywise-sub-buttons > .flyer-daywise-select-button.is-active { background: #4c1721 !important; color: #ffffff !important; box-shadow: inset 0 0 0 2px #f1d38b !important; }
+body .admin-dashboard .flyer-management .flyer-daywise-sub-buttons > .flyer-daywise-add-button { background: #e4bd5b !important; color: #38200f !important; border: 2px solid #fff0c2 !important; font-size: 1.05rem !important; font-weight: 800 !important; opacity: 1 !important; text-shadow: none !important; }
+body .admin-dashboard .flyer-management .flyer-daywise-sub-buttons > .flyer-daywise-add-button.is-active { background: #bd862a !important; color: #ffffff !important; box-shadow: inset 0 0 0 2px #fff0c2 !important; }
+body .admin-dashboard .flyer-management .flyer-daywise-sub-buttons > .flyer-daywise-sub-button:focus-visible { outline: 3px solid #ffffff !important; outline-offset: 3px !important; }
+
+/* Keep every inventory column inside the A4 printable area, including at narrow screen widths. */
+@media print {
+  .inventory-dashboard,
+  .inventory-dashboard .time-management {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+  }
+  .inventory-dashboard .time-management .inventory-report {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .inventory-dashboard .time-management .inventory-report > table {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    font-size: 8.5pt !important;
+    line-height: 1.25 !important;
+  }
+  .inventory-dashboard .time-management .inventory-report > table th,
+  .inventory-dashboard .time-management .inventory-report > table td {
+    padding: 4px !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    box-sizing: border-box !important;
+  }
+  .inventory-dashboard .inventory-report th:nth-child(1) { width: 32%; }
+  .inventory-dashboard .inventory-report th:nth-child(2) { width: 12%; }
+  .inventory-dashboard .inventory-report th:nth-child(3) { width: 10%; }
+  .inventory-dashboard .inventory-report th:nth-child(4) { width: 11%; }
+  .inventory-dashboard .inventory-report th:nth-child(5) { width: 17%; }
+  .inventory-dashboard .inventory-report th:nth-child(6) { width: 18%; }
+  .inventory-dashboard .inventory-report thead { display: table-header-group; }
+  .inventory-dashboard .inventory-report tr { break-inside: avoid; }
+  .inventory-dashboard .inventory-report-header { break-inside: avoid; }
+}
+
+/* Inventory uses the same two-column letterhead as the standard printed menu. */
+@media print {
+  .inventory-report-header > .desi-letterhead {
+    display: grid !important;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr) !important;
+    align-items: stretch !important;
+    gap: 14px !important;
+    padding: 10px 12px !important;
+    margin-bottom: 14px !important;
+    border: 2px solid #c79b35 !important;
+    background: #fffdf8 !important;
+    text-align: left !important;
+  }
+  .inventory-report-header .desi-letterhead-hours {
+    padding: 9px 12px !important;
+    background: #fff1cf !important;
+  }
+  .inventory-report-header .desi-letterhead-hours h2 {
+    margin: 0 0 3px !important;
+    font: 700 16px Georgia, serif !important;
+    color: #791d2a !important;
+  }
+  .inventory-report-header .desi-letterhead-hours p {
+    margin: 0 !important;
+    font: 600 11px/1.35 Arial, sans-serif !important;
+  }
+  .inventory-report-header .desi-letterhead-brand {
+    display: grid !important;
+    grid-template-columns: 64px minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+  }
+  .inventory-report-header .desi-letterhead-brand img {
+    width: 64px !important;
+    height: 64px !important;
+    margin: 0 !important;
+  }
+  .inventory-report-header .desi-letterhead h1 {
+    margin: 0 0 4px !important;
+    font: 700 24px Georgia, serif !important;
+    color: #791d2a !important;
+  }
+  .inventory-report-header .desi-letterhead-details p {
+    margin: 2px 0 !important;
+    font: 600 10px/1.3 Arial, sans-serif !important;
+  }
+}
+
+/* Other Flyers: compact navigation with one tool panel below the cards. */
+.flyer-management .other-flyer-card-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+body .admin-dashboard .flyer-management .other-flyer-tool-card { display:flex; align-items:center; gap:14px; width:100%; min-width:0; padding:18px; text-align:left; color:#f1ce83; background:#38231d; border:1px solid #755445; border-radius:12px; cursor:pointer; }
+body .admin-dashboard .flyer-management .other-flyer-tool-card:hover,
+body .admin-dashboard .flyer-management .other-flyer-tool-card.is-active { border-color:#e0ba68; background:#493021; }
+.flyer-management .other-flyer-tool-card:focus-visible { outline:3px solid #e0ba68; outline-offset:3px; }
+.flyer-management .other-flyer-tool-icon { display:grid; place-items:center; flex:0 0 42px; height:42px; border-radius:10px; background:#f7e7c2; color:#791d2a; font-size:24px; }
+.flyer-management .other-flyer-tool-copy { display:grid; gap:5px; min-width:0; }
+.flyer-management .other-flyer-tool-copy strong { font-size:1.08rem; }
+.flyer-management .other-flyer-tool-copy small { color:#ead7c3; font-weight:400; line-height:1.4; }
+.flyer-management .other-flyer-tool-toggle { margin-left:auto; font-size:22px; }
+.flyer-management .other-flyer-quick-actions { display:flex; gap:10px; margin:12px 0 16px; }
+.flyer-management .other-flyer-quick-actions button { padding:9px 14px; border-radius:9px; }
+.flyer-management .flyer-tool-panel[hidden] { display:none!important; }
+.flyer-management .flyer-tool-panel { margin-top:0!important; }
+.flyer-management .flyer-qr-codes .flyer-qr-code-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.flyer-management .flyer-qr-codes .flyer-qr-code-panel { padding:0; border:0; margin:0; }
+.flyer-management .flyer-qr-codes .flyer-qr-code-image img { max-width:100%; height:auto; }
+@media(max-width:600px) {
+ .flyer-management .other-flyer-card-grid,.flyer-management .flyer-qr-codes .flyer-qr-code-grid { grid-template-columns:minmax(0,1fr); }
+ body .admin-dashboard .flyer-management .other-flyer-tool-card { padding:14px; }
+ .flyer-management .other-flyer-quick-actions > button { flex:1; min-width:0; }
+}
+
+/* Keep flyer navigation legible above the shared admin button theme. */
+.flyer-management button.other-flyer-tool-card {
+ background:#38231d!important; background-image:none!important;
+ color:#ffe3a0!important; border:2px solid #cda45c!important;
+ opacity:1!important; text-shadow:none!important; min-height:88px;
+ box-shadow:0 3px 10px rgba(0,0,0,.18);
+}
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-copy strong,
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-toggle {
+ color:#ffe3a0!important; opacity:1!important;
+}
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-copy strong { font-size:1.15rem; font-weight:800; }
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-copy small { color:#fff4e3!important; font-size:.95rem; }
+.flyer-management button.other-flyer-tool-card:hover,
+.flyer-management button.other-flyer-tool-card.is-active { background:#513326!important; border-color:#ffe3a0!important; }
+.flyer-management .other-flyer-quick-actions button {
+ background:#f6dfa6!important; background-image:none!important; color:#542027!important;
+ border:2px solid #d5aa57!important; font-weight:800; font-size:1rem;
+ min-height:44px; opacity:1!important; text-shadow:none!important;
+}
+.flyer-management .other-flyer-quick-actions button:hover { background:#ffeac0!important; }
+.flyer-management .other-flyer-quick-actions button:focus-visible { outline:3px solid #ffe3a0; outline-offset:3px; }
+
+/* Gold-accented interactive flyer cards. */
+.flyer-management .other-flyer-card-grid { gap:16px; }
+.flyer-management button.other-flyer-tool-card {
+ position:relative; flex-direction:column; align-items:flex-start!important; gap:16px!important;
+ min-height:190px; padding:22px!important;
+ background:linear-gradient(135deg,#402a20,#2d1d18)!important;
+ border:1px solid #b78b43!important; border-radius:16px!important;
+ box-shadow:inset 0 1px 0 #f4d18c26,0 6px 18px #130a0633;
+ transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-icon {
+ flex:0 0 auto; width:44px; height:44px; color:#f6cb65!important;
+ background:#e8bc5c14; border:1px solid #dbb05c66; border-radius:12px; font-size:26px;
+}
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-copy { gap:9px; }
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-copy strong { color:#fff0c7!important; font-size:1.2rem; line-height:1.3; }
+.flyer-management button.other-flyer-tool-card .other-flyer-tool-copy small { color:#eadbc6!important; font-size:.96rem; line-height:1.5; }
+.flyer-management .other-flyer-tool-badge { justify-self:start; width:fit-content; padding:4px 10px; border-radius:999px; background:#e4b95820; color:#ffdd91!important; border:1px solid #d5aa574d; font-size:.78rem; font-weight:700; }
+.flyer-management .other-flyer-tool-toggle { position:absolute; top:22px; right:22px; }
+.flyer-management button.other-flyer-tool-card:hover,
+.flyer-management button.other-flyer-tool-card.is-active { background:linear-gradient(135deg,#5b3b22,#39231b)!important; border-color:#f8d17d!important; box-shadow:inset 0 1px 0 #ffe2a34d,0 8px 22px #130a064d; }
+.flyer-management button.other-flyer-tool-card:hover { transform:translateY(-2px); }
+.flyer-management .other-flyer-quick-actions { padding-top:16px; border-top:1px solid #c9a1584d; margin-top:20px; }
+.flyer-management .other-flyer-quick-actions button { background:linear-gradient(135deg,#fff0c5,#dfba6d)!important; padding:11px 20px; box-shadow:inset 0 1px 0 #fff8e6,0 3px 8px #170c0833; }
+@media(max-width:600px) { .flyer-management button.other-flyer-tool-card { min-height:165px; padding:18px!important; } }
+@media(prefers-reduced-motion:reduce) { .flyer-management button.other-flyer-tool-card { transition:none; } .flyer-management button.other-flyer-tool-card:hover { transform:none; } }
+
+@media print {
+ .inventory-dashboard .inventory-report th:nth-child(1) { width:28%; }
+ .inventory-dashboard .inventory-report th:nth-child(2) { width:12%; }
+ .inventory-dashboard .inventory-report th:nth-child(3) { width:10%; }
+ .inventory-dashboard .inventory-report th:nth-child(4) { width:16%; }
+ .inventory-dashboard .inventory-report th:nth-child(5) { width:14%; }
+ .inventory-dashboard .inventory-report th:nth-child(6) { width:20%; }
+}
+
+/* Keep customer menu category labels inside their buttons on narrow screens. */
+@media (max-width: 600px) {
+  body:has(.promo-banner) .menu-section .category-tiles {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+  }
+  body:has(.promo-banner) .menu-section .category-tile {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 12px 18px;
+    white-space: normal;
+  }
+  body:has(.promo-banner) .menu-section .category-tile span {
+    flex: 1 1 160px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: left;
+  }
+  body:has(.promo-banner) .menu-section .category-tile small {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Day Special Menu: allow nested controls to shrink and wrap on phones. */
+@media (max-width: 760px) {
+  #other-flyer-day-special,
+  #other-flyer-day-special .flyer-daywise-content,
+  #other-flyer-day-special .flyer-daywise-content > *,
+  #other-flyer-day-special label,
+  #other-flyer-day-special fieldset {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+  #other-flyer-day-special .flyer-daywise-content > .flyer-daywise-choice-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #other-flyer-day-special .flyer-daywise-sub-buttons,
+  #other-flyer-day-special .form-actions,
+  #other-flyer-day-special .flyer-selection-actions,
+  #other-flyer-day-special .flyer-category-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  #other-flyer-day-special button,
+  #other-flyer-day-special input:not([type="checkbox"]),
+  #other-flyer-day-special select,
+  #other-flyer-day-special textarea {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  #other-flyer-day-special button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+    min-height: 44px;
+  }
+}
+
+.inventory-batches { min-width: 0; border: 1px solid #c9ab72; border-radius: 8px; padding: 12px; }
+.inventory-batch-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
+.inventory-batch-row label { flex: 1 1 130px; min-width: 0; }
+.inventory-batch-row input { width: 100%; box-sizing: border-box; }
+
+.order-history-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:12px 0; }
+
+.inventory-size-input { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 110px); gap: 10px; align-items: end; }
+.inventory-size-input label { min-width: 0; }
+.inventory-size-input input, .inventory-size-input select { width: 100%; box-sizing: border-box; }
+
+/* Inventory search follows the brown and gold admin palette. */
+.inventory-search-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 20px 0 14px; padding: 14px 16px; border: 1px solid #806044; border-radius: 14px; background: linear-gradient(120deg, #3e2b23, #30201a); box-shadow: 0 5px 16px #160c0826; color: #f5dc9f; }
+.inventory-search-bar .inventory-search-field { display: flex; flex-direction: row; align-items: center; gap: 12px; flex: 1 1 240px; max-width: 600px; min-width: 0; margin: 0; padding: 0 16px; border: 1px solid #c9a66d; border-radius: 11px; background: linear-gradient(110deg, #fff9eb, #f3e4c4); color: #791d2a; box-shadow: inset 0 1px 0 #ffffffa6; transition: border-color .18s, box-shadow .18s; }
+.inventory-search-field svg { width: 21px; height: 21px; flex-shrink: 0; color: #8d6427; }
+.inventory-search-bar .inventory-search-field input { width: 100%; min-width: 0; min-height: 48px; margin: 0; border: 0; border-radius: 0; padding: 12px 0; background: transparent; color: #38251d; font: inherit; font-weight: 500; box-shadow: none; outline: none; }
+.inventory-search-field input::placeholder { color: #79634f; opacity: 1; }
+.inventory-search-bar .inventory-search-field:focus-within { border-color: #f1ce7b; outline: 2px solid #e4b75b; outline-offset: 3px; box-shadow: 0 0 0 5px #d6ae5c18; }
+.inventory-search-bar > .inventory-search-clear { min-height: 44px; padding: 10px 18px; border: 1px solid #c9a66d; border-radius: 10px; background: #f5e5c4; color: #6d2029; font-weight: 700; box-shadow: none; }
+.inventory-search-bar > .inventory-search-clear:hover { background: #ffecc3; }
+.inventory-search-count { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 9px 14px; border: 1px solid #ad894b70; border-radius: 999px; background: #d6ae5c16; color: #f5dc9f; font-size: .88rem; white-space: nowrap; }
+.inventory-search-count strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 540px) { .inventory-search-bar { padding: 12px; gap: 10px; } .inventory-search-bar .inventory-search-field { flex-basis: 100%; } .inventory-search-count { padding: 7px 11px; } }
+@media print { .inventory-search-bar { display: none !important; } }
+
+.inventory-rack-toolbar { margin: 16px 0; }
+.rack-management { padding: clamp(16px,3vw,26px); margin: 16px 0 24px; border: 1px solid #b18b50; border-radius: 16px; background: #38261f; color: #fff3dd; }
+.rack-summary-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin: 18px 0; }
+.rack-summary-card { padding: 20px; border: 1px solid #c9a66d; border-radius: 13px; background: linear-gradient(120deg,#fff7e4,#ecd5a3); color: #53252a; }
+.rack-summary-card h4 { margin: 0; font: bold 1.6rem Georgia,serif; }
+.rack-summary-card p { color: #624b36 !important; }
+.rack-search-label { display: flex; flex-direction: column; gap: 6px; max-width: 500px; }
+.rack-search-label input, .rack-item-row select { padding: 10px 12px; border: 1px solid #c9a66d; border-radius: 8px; background: #fff9ee; color: #35231d; font: inherit; }
+.rack-item-list { max-height: 440px; overflow-y: auto; margin: 16px 0; }
+.rack-item-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid #a68a6540; }
+.rack-item-row label { min-width: 0; overflow-wrap: anywhere; }
+.rack-item-row small { display: block; color: #d7bc91; margin-top: 5px; }
+.rack-item-row select { flex: 0 0 140px; }
+.rack-label-preview { display: block; width: min(100%,420px); margin-top: 20px; border: 1px solid #c9a66d; border-radius: 8px; }
+@media (max-width: 540px) { .rack-summary-grid { grid-template-columns: 1fr; } .rack-item-row select { flex-basis: 110px; max-width: 45%; } }
+@media print { .inventory-rack-toolbar, #inventory-rack-panel { display: none !important; } }
+
+.inventory-category-picker-with-racks { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.inventory-category-picker-with-racks .inventory-category-card { grid-template-columns: 44px minmax(0,1fr) auto 16px; padding: 18px; gap: 12px; }
+@media (max-width: 1050px) { .inventory-category-picker-with-racks { grid-template-columns: 1fr; } }
+
+/* Customer login and password recovery share the restaurant's warm palette. */
+body .order-entry-page.customer-access-card { display: block; width: min(640px, calc(100% - 32px)); max-width: 640px; box-sizing: border-box; margin: 40px auto; padding: clamp(24px, 5vw, 42px); border: 1px solid #d6b77e; border-top: 4px solid #c69a42; border-radius: 20px; background: linear-gradient(145deg,#fffdf8,#faf1e3); box-shadow: 0 16px 42px #51321b12; color: #38251f; }
+body .customer-access-card h1 { margin: 10px 0 12px; color: #791d2a; font-family: Georgia,serif; font-size: clamp(1.9rem, 5vw, 2.5rem); line-height: 1.15; }
+body .customer-access-card > p { line-height: 1.65; color: #705b4b; }
+body .customer-access-card .eyebrow { color: #966c2f; font-size: .73rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+body .customer-access-card .customer-auth-form { display: flex; flex-direction: column; width: 100%; max-width: none; gap: 20px; margin: 24px 0 0; padding: 0; background: transparent; border: 0; box-shadow: none; }
+body .customer-access-card .customer-auth-form label { display: flex; flex-direction: column; gap: 8px; color: #642730; font-size: .92rem; font-weight: 600; }
+body .customer-access-card .customer-auth-form input { width: 100%; box-sizing: border-box; min-height: 48px; padding: 12px 14px; border: 1px solid #d8c3a2; border-radius: 10px; background: #fffefa; color: #38251f; font: inherit; transition: border-color .15s, box-shadow .15s; }
+body .customer-access-card .customer-auth-form input:focus { outline: 2px solid #c99d4b; outline-offset: 2px; border-color: #b78a38; box-shadow: 0 0 0 4px #d6b77e16; }
+body .customer-access-card .customer-auth-form .order-entry-form-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; }
+body .customer-access-card .customer-auth-form .button { min-height: 46px; border: 1px solid #791d2a; border-radius: 10px; padding: 12px 20px; background: #791d2a; color: #fff9eb; font-weight: 700; }
+body .customer-access-card .customer-auth-form .button:hover:not(:disabled) { background: #611822; }
+body .customer-access-card .customer-auth-form .button-secondary { background: #f5e8d2; border-color: #d3b47a; color: #742832; }
+body .customer-access-card .customer-auth-form .button:disabled { opacity: .6; cursor: not-allowed; }
+body .customer-access-card .customer-access-footer { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 26px 0 0; padding-top: 22px; border-top: 1px solid #ddc69b; text-align: center; }
+body .customer-access-card .customer-access-footer p { display: block; width: 100%; margin: 0; padding: 0; font-size: .9rem; color: #705b4b; }
+body .customer-access-card .customer-access-footer a { color: #791d2a; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+body .customer-access-card .customer-access-footer a:hover { color: #9c6c24; }
+body .customer-access-card .customer-access-footer a:focus-visible { outline: 2px solid #bd8c36; outline-offset: 4px; border-radius: 3px; }
+body .customer-access-card .customer-recovery-success { padding: 18px; border: 1px solid #d2b579; border-radius: 12px; background: #f6ecd4; color: #4a3b2c; }
+@media (max-width: 480px) { body .order-entry-page.customer-access-card { margin: 24px auto; border-radius: 14px; } body .customer-access-card .order-entry-form-actions > .button { flex: 1; text-align: center; } }
+
+
+/* Public privacy/order information: compact cream, maroon and gold. */
+.privacy-ordering-page{max-width:900px;margin:32px auto;padding:clamp(20px,4vw,42px);background:#fffaf2;color:#35231d;border:1px solid #dfc79c;border-radius:20px;box-shadow:0 12px 32px #35231d0d;overflow-wrap:anywhere;line-height:1.65}
+.privacy-ordering-page h1,.privacy-ordering-page h2{color:#791d2a}
+.privacy-ordering-page h1{font-size:clamp(28px,5vw,40px);margin:8px 0}
+.privacy-ordering-page h2{font-size:18px;margin:0 0 6px}
+.privacy-ordering-page p{margin:6px 0 12px}
+.privacy-ordering-header{border-bottom:2px solid #c79b35;padding-bottom:18px;margin-bottom:20px}
+.privacy-ordering-header small{color:#6d5b4b}
+.privacy-business-contact{padding:16px;background:#f8edda;border-radius:12px;margin-bottom:24px}
+.privacy-summary-list{list-style:none;padding:0;margin:0}
+.privacy-summary-list>li{padding:16px 0;border-bottom:1px solid #e9dbc6}
+.privacy-details{margin-top:24px;border:1px solid #d5b35a;border-radius:12px;padding:14px 18px;background:#fff7e7}
+.privacy-details summary{cursor:pointer;font-weight:700;color:#791d2a}
+.privacy-details section{margin-top:20px}
+.privacy-ordering-page a,.privacy-inline-link a{color:#791d2a;text-decoration:underline;text-underline-offset:3px}
+.privacy-ordering-page a:focus-visible,.privacy-details summary:focus-visible,.privacy-inline-link a:focus-visible{outline:3px solid #c79b35;outline-offset:4px}
+.privacy-inline-link{font-size:.9rem;margin:14px 0}
+.privacy-provider-links{font-size:.9rem}.privacy-back{margin-top:24px!important}
+@media(max-width:600px){.privacy-ordering-page{margin:16px 10px;border-radius:14px}}

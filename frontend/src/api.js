@@ -1,3 +1,4 @@
+import { createOrderAttempts } from "./utils/orderAttempts.js";
 export const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
   (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
@@ -62,23 +63,10 @@ async function request(path, options = {}) {
 
 export const getMenu = () => request("/menu");
 export const getAllergens = () => request("/allergens");
-const STRIPE_ORDER_KEY_STORAGE = "desiDawatStripeOrderAttempt";
-
-function stripeOrderAttemptKey(order, customerToken) {
-  const fingerprint = JSON.stringify({ order, customer: customerToken ? "signed-in" : "guest" });
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(STRIPE_ORDER_KEY_STORAGE) || "null");
-    if (saved?.fingerprint === fingerprint && saved.key) return saved.key;
-    const key = crypto.randomUUID();
-    sessionStorage.setItem(STRIPE_ORDER_KEY_STORAGE, JSON.stringify({ fingerprint, key }));
-    return key;
-  } catch {
-    return crypto.randomUUID();
-  }
-}
+const orderAttempts = createOrderAttempts(() => sessionStorage, () => crypto.randomUUID());
 
 export const submitOrder = async (order, customerToken) => {
-  const idempotencyKey = order.payment_method === "stripe" ? stripeOrderAttemptKey(order, customerToken) : null;
+  const idempotencyKey = orderAttempts.key(order, customerToken ? "signed-in" : "guest");
   const result = await request("/orders", {
     method: "POST",
     headers: {
@@ -87,12 +75,7 @@ export const submitOrder = async (order, customerToken) => {
     },
     body: JSON.stringify(order),
   });
-  if (idempotencyKey) {
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(STRIPE_ORDER_KEY_STORAGE) || "null");
-      if (saved?.key === idempotencyKey) sessionStorage.removeItem(STRIPE_ORDER_KEY_STORAGE);
-    } catch { /* Session storage can be unavailable in privacy-restricted browsers. */ }
-  }
+  orderAttempts.complete(idempotencyKey);
   return result;
 };
 export const verifyStripeCheckoutSession = (sessionId, orderId) =>
@@ -209,8 +192,8 @@ export const deleteMenuItem = (token, id) =>
     headers: { Authorization: `Bearer ${token}` },
   });
 
-export const getAdminOrders = (token) =>
-  request("/admin/orders", {
+export const getAdminOrders = (token, filters = {}) =>
+  request(`/admin/orders?${new URLSearchParams(filters)}`, {
     cache: "no-store",
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -388,6 +371,13 @@ export const translateMenuText = (token, details) =>
     body: JSON.stringify(details),
   });
 
+export const writeMenuItemDescription = (token, details) =>
+  request("/admin/documents/ai/write-menu-description", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(details),
+  });
+
 export const saveBusinessDocumentDraft = (token, document) =>
   request("/admin/documents", {
     method: "POST",
@@ -471,3 +461,11 @@ export const deleteBusinessDocument = (token, documentId) =>
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
+
+export const getOrderConfirmation = (orderId, token, signal) => request(`/orders/${encodeURIComponent(orderId)}/confirmation`, {
+  headers: token ? { Authorization: `Bearer ${token}` } : {}, signal,
+});
+
+// Password recovery: email delivery and token handling stay on the backend.
+export const requestPasswordReset = email => request("/customer-auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+export const resetCustomerPassword = (token, password) => request("/customer-auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) });

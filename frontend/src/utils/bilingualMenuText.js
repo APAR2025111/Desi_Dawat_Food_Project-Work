@@ -1,4 +1,4 @@
-const finnishClues = /[äöå]|\b(?:ja|sekä|kpl|päivän|pähkin|kuivattujen|hedelmien|valmistettu|valmistetaan|herkku|perinteinen|intialainen|kastike|mauste|tarjoillaan|keitetty|annos|ruoka|papu|mungpapu)\w*\b/i;
+const finnishClues = /[äöå]|\b(?:varasto|asiakirja|kuukausi|tunnus|nimi|toimitus|tilaus|nouto|ruokalista|valitse|tulosta|lataa|kaikki|aukiolo|kikherne|kidneypapu|pinaatti|juusto|tomaatti|peruna|kasvis|riisi|linssi|sokeriton|sokerittomat|leipi|leipä|ateria|yhdelle|kahdelle|curryateria|ja|sekä|kpl|päivän|pähkin|kuivattujen|hedelmien|valmistettu|valmistetaan|herkku|perinteinen|intialainen|kastike|mauste|tarjoillaan|keitetty|annos|ruoka|papu|mungpapu)\w*\b/i;
 
 const isFinnishText = (text) => finnishClues.test(text);
 
@@ -11,14 +11,15 @@ export function getBilingualMenuLines(value) {
   const text = String(value || "").trim();
   if (!text) return [];
 
-  const parts = text.split(/\s*[|/]\s*/).map((part) => part.trim()).filter(Boolean);
+  const parts = text.split(/\s*\|\s*|\s+\/\s+|\s*\n\s*/).map((part) => part.trim()).filter(Boolean);
   if (parts.length === 2) {
     const firstIsFinnish = isFinnishText(parts[0]);
     const secondIsFinnish = isFinnishText(parts[1]);
     if (firstIsFinnish !== secondIsFinnish) {
       return firstIsFinnish ? [parts[0], parts[1]] : [parts[1], parts[0]];
     }
-    // If the language detector is inconclusive, preserve the saved order.
+    // Saved menu pairs use English first when language clues are inconclusive.
+    return [parts[1], parts[0]];
   }
 
   const sentences = text.match(/[^.!?]+[.!?]*/g)?.map((part) => part.trim()).filter(Boolean) || [];
@@ -33,4 +34,10 @@ export function getBilingualMenuLines(value) {
 
 export function formatBilingualMenuText(value) {
   return getBilingualMenuLines(value).join("\n");
+}
+
+/** Select a saved translation without splitting slashes inside dish names. */
+export function getLocalizedMenuLines(value, language) {
+  const lines = getBilingualMenuLines(value);
+  return lines.length === 2 ? [lines[language === "fi" ? 0 : 1]] : lines;
 }

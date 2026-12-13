@@ -1,3 +1,5 @@
+import { pool } from "./db.js";
+import { isCustomerSessionCurrent } from "./reminders/sessionSecurity.js";
 import jwt from "jsonwebtoken";
 
 export function requireAdmin(req, res, next) {
@@ -19,7 +21,7 @@ export function requireAdmin(req, res, next) {
   }
 }
 
-export function requireCustomer(req, res, next) {
+export async function requireCustomer(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!token) {
@@ -31,6 +33,7 @@ export function requireCustomer(req, res, next) {
     if (payload.role !== "customer" || !Number.isInteger(Number(payload.customer_id))) {
       return res.status(403).json({ error: "Customer account access is required." });
     }
+    if (!(await isCustomerSessionCurrent(pool, payload))) return res.status(401).json({ error: "Your password was changed. Please log in again." });
     req.customer = payload;
     next();
   } catch {
