@@ -948,9 +948,12 @@ app.post("/api/customer-auth/login", async (req, res) => {
     return res.status(429).json({ error: "Too many sign-in attempts. Please try again later." });
   }
 
-  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  // Admin sign-in from the customer login form: the identifier may be the admin username instead of an email.
+  const identifier = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+  const email = identifier.toLowerCase();
   const password = typeof req.body?.password === "string" ? req.body.password : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !password || password.length > 128) {
+  const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!identifier || identifier.length > 254 || (!looksLikeEmail && identifier.length > 120) || !password || password.length > 128) {
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
   const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
@@ -984,17 +987,37 @@ app.post("/api/customer-auth/login", async (req, res) => {
   }
 
   try {
-    const [rows] = await pool.execute(
-      `SELECT customer_id, customer_name, login_email, password_hash, is_registered
-       FROM customers WHERE login_email = ? AND is_registered = TRUE LIMIT 1`,
-      [email]
-    );
-    const account = rows[0];
+    let account;
+    if (looksLikeEmail) {
+      const [rows] = await pool.execute(
+        `SELECT customer_id, customer_name, login_email, password_hash, is_registered
+         FROM customers WHERE login_email = ? AND is_registered = TRUE LIMIT 1`,
+        [email]
+      );
+      account = rows[0];
+    }
     const passwordOk = account?.password_hash
       ? await bcrypt.compare(password, account.password_hash).catch(() => false)
       : false;
 
     if (!account || !passwordOk) {
+      // Not a customer: accept the admin credentials with exactly the same checks as POST /api/admin/login.
+      // Failures share this endpoint's rate limit and return the same generic message, so nothing reveals the admin username.
+      if (process.env.JWT_SECRET && process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD && identifier === process.env.ADMIN_USERNAME) {
+        let adminPasswordOk = await bcrypt.compare(password, process.env.ADMIN_PASSWORD).catch(() => false);
+        if (!adminPasswordOk && process.env.NODE_ENV !== "production") {
+          adminPasswordOk = password === process.env.ADMIN_PASSWORD;
+        }
+        if (adminPasswordOk) {
+          customerLoginAttempts.delete(key);
+          const adminToken = jwt.sign(
+            { role: "admin", username: identifier },
+            process.env.JWT_SECRET,
+            { expiresIn: "8h" }
+          );
+          return res.json({ token: adminToken, username: identifier, role: "admin" });
+        }
+      }
       const attempt = previous && now < previous.resetAt
         ? previous
         : { count: 0, resetAt: now + LOGIN_WINDOW_MS };
