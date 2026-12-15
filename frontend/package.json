@@ -11,7 +11,7 @@
     "build": "vite build",
     "build:food-models": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_blender_food_models.ps1",
     "preview": "vite preview",
-    "test": "node --test src/utils/checkoutValidation.test.js src/utils/preferredTime.test.js src/utils/bilingualMenuText.test.js src/utils/selfCheckPlan.test.js src/utils/screenImage.test.js src/utils/orderAttempts.test.js",
+    "test": "node --test src/utils/checkoutValidation.test.js src/utils/preferredTime.test.js src/utils/bilingualMenuText.test.js src/utils/selfCheckPlan.test.js src/utils/screenImage.test.js src/utils/orderAttempts.test.js src/utils/inventoryStorage.test.js",
     "test:e2e": "playwright test"
   },
   "dependencies": {

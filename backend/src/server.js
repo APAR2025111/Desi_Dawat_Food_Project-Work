@@ -5,6 +5,7 @@ import { passwordTag, isCustomerSessionCurrent } from "./reminders/sessionSecuri
 import {normalizeOrderTimestamp} from "./reportingTime.js";
 import { orderDashboard, pollLiveOrders } from "./orderDashboard.js";
 import { normalizeInventoryBatches } from "./inventoryBatches.js";
+import { parseInventoryStorageZone, storageZoneForCategory, presentStorageZone } from "./inventoryStorage.js";
 
 import express from "express";
 import { createScreenImageRouter } from "./screenImages.js";
@@ -3711,6 +3712,7 @@ function withInventoryCategoryAlias(row) {
       ? (typeof row.expiry_batches === "string" ? JSON.parse(row.expiry_batches) : row.expiry_batches)
       : [{ quantity: row.quantity ?? 0, expiry_date: row.expiry_date || null }],
     item_category: row.category === "food" ? "food_item" : "packing_material",
+    storage_zone: presentStorageZone(row.category, row.storage_zone),
   };
 }
 
@@ -3750,6 +3752,11 @@ app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
     if (!category) {
       return res.status(400).json({ message: "Choose packing materials or food items." });
     }
+    const requestedZone = parseInventoryStorageZone(req.body.storage_zone);
+    if (requestedZone === null) {
+      return res.status(400).json({ message: "Storage must be fridge or freezer." });
+    }
+    const storageZone = storageZoneForCategory(category, requestedZone);
     // Inventory size API guard: reject labels such as "can" or "pieces" in item_size.
     if (!isValidInventorySize(req.body.item_size)) {
       return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
@@ -3765,12 +3772,12 @@ app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
       return res.status(400).json({ message: "Item name is required." });
     }
 
-    const columns = ["category", ...inventoryFields].join(", ");
-    const placeholders = [category, ...inventoryFields].map(() => "?").join(", ");
+    const columns = ["category", "storage_zone", ...inventoryFields].join(", ");
+    const placeholders = [category, storageZone, ...inventoryFields].map(() => "?").join(", ");
 
     const [result] = await pool.query(
       `INSERT INTO inventory_items (${columns}) VALUES (${placeholders})`,
-      [category, ...values]
+      [category, storageZone, ...values]
     );
 
     res.status(201).json({
@@ -3811,6 +3818,12 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
     if (hasCategory && !category) {
       return res.status(400).json({ message: "Choose packing materials or food items." });
     }
+    const requestedZone = Object.prototype.hasOwnProperty.call(req.body, "storage_zone")
+      ? parseInventoryStorageZone(req.body.storage_zone)
+      : undefined;
+    if (requestedZone === null) {
+      return res.status(400).json({ message: "Storage must be fridge or freezer." });
+    }
     // Inventory size API guard: apply the gm/ml rule when editing existing stock.
     if (Object.prototype.hasOwnProperty.call(req.body, "item_size") && !isValidInventorySize(req.body.item_size)) {
       return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
@@ -3819,8 +3832,19 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
       Object.prototype.hasOwnProperty.call(req.body, field)
     );
     if (hasCategory) updates.unshift("category");
+    // Storage zone (fridge/freezer) only applies to food items; packing items always keep NULL.
+    const extraSets = [];
+    const extraParams = [];
+    if (hasCategory && category === "packing") {
+      extraSets.push("storage_zone = NULL");
+    } else if (requestedZone) {
+      extraSets.push("storage_zone = IF(category = 'food', ?, NULL)");
+      extraParams.push(requestedZone);
+    } else if (hasCategory && category === "food") {
+      extraSets.push("storage_zone = COALESCE(storage_zone, 'fridge')");
+    }
 
-    if (!updates.length) {
+    if (!updates.length && !extraSets.length) {
       return res.status(400).json({ message: "No fields to update." });
     }
 
@@ -3840,10 +3864,8 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
     });
 
     const [result] = await pool.query(
-      `UPDATE inventory_items SET ${updates
-        .map((field) => `${field} = ?`)
-        .join(", ")} WHERE item_id = ?`,
-      [...values, req.params.id]
+      `UPDATE inventory_items SET ${[...updates.map((field) => `${field} = ?`), ...extraSets].join(", ")} WHERE item_id = ?`,
+      [...values, ...extraParams, req.params.id]
     );
 
     if (!result.affectedRows) {

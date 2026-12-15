@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test src/server.test.js src/openingHours.test.js src/storage.test.js src/screenImages.test.js src/inventoryBatches.test.js src/orderDashboard.test.js src/businessTime.test.js src/reminders/reminders.test.js",
+    "test": "node --test src/server.test.js src/openingHours.test.js src/storage.test.js src/screenImages.test.js src/inventoryBatches.test.js src/inventoryStorage.test.js src/orderDashboard.test.js src/businessTime.test.js src/reminders/reminders.test.js",
     "db:migrate": "node ../database/migrate.js",
     "db:preflight": "node ../database/migrate.js preflight",
     "db:backup-local": "node ../database/backup-local.js",
