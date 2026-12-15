@@ -2028,9 +2028,9 @@ app.post("/api/orders", (req, res, next) => {
 
   if (
     !["delivery", "takeaway"].includes(order_type) ||
-    // Keep pay on delivery separate; online methods are restricted to the four selected options.
+    // Keep pay on delivery separate; online methods are Card, MobilePay and Klarna (SEPA hidden until EUR bank transfers are enabled in Stripe).
     !["mobile_scan_pay", "iban_transfer", "pay_on_delivery", "stripe"].includes(payment_method) ||
-    (payment_method === "stripe" && !["card", "mobilepay", "klarna", "sepa_bank_transfer"].includes(selectedStripePaymentMethod)) ||
+    (payment_method === "stripe" && !["card", "mobilepay", "klarna"].includes(selectedStripePaymentMethod)) ||
     !Array.isArray(items) ||
     items.length === 0
   ) {

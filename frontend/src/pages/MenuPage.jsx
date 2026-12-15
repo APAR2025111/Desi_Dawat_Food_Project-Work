@@ -1562,7 +1562,6 @@ async function confirmOrder() {
                   ["card", t("Kortti", "Card"), t("Visa, Mastercard ja muut tuetut kortit", "Visa, Mastercard and other supported cards")],
                   ["mobilepay", "MobilePay", t("Hyväksy maksu MobilePay-sovelluksessa", "Approve payment in the MobilePay app")],
                   ["klarna", "Klarna", t("Saatavilla olevat maksutavat riippuvat Klarnan hyväksynnästä", "Available payment options depend on Klarna approval")],
-                  ["sepa_bank_transfer", t("SEPA-tilisiirto", "SEPA bank transfer"), t("Stripe lähettää tilisiirron tiedot sähköpostitse", "Stripe sends your transfer details by email")],
                 ].map(([method, title, description]) => (
                   <label className="checkout-payment-option" key={method}>
                     <input
