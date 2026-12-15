@@ -74,9 +74,6 @@ function Header() {
           </>
         )}
 
-        <NavLink to="/admin">
-          Admin
-        </NavLink>
         <label className="language-selector">
           <span>{t("Kieli", "Language")}</span>
           <select aria-label={t("Valitse kieli", "Select language")} value={language} onChange={(event) => setLanguage(event.target.value)}>

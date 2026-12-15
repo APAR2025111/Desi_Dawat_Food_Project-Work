@@ -7,7 +7,7 @@ export default function AdminLoginPage() {
   const { ui } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

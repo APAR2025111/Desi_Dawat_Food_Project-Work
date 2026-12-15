@@ -42,7 +42,7 @@ export default function AdminPage() {
   // Admin console navigation: keep the protected console route aligned with session state.
   const navigate = useNavigate();
   const [token, setToken] = useState(() => sessionStorage.getItem("desiDawatAdminToken") || "");
-  const [username, setUsername] = useState("admin");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [items, setItems] = useState([]);
   const [inventory, setInventory] = useState([]);
