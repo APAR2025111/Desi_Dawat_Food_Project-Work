@@ -5,6 +5,7 @@ import { passwordTag, isCustomerSessionCurrent } from "./reminders/sessionSecuri
 import {normalizeOrderTimestamp} from "./reportingTime.js";
 import { orderDashboard, pollLiveOrders } from "./orderDashboard.js";
 import { normalizeInventoryBatches } from "./inventoryBatches.js";
+import { parseInventoryStorageZone, storageZoneForCategory, presentStorageZone } from "./inventoryStorage.js";
 
 import express from "express";
 import { createScreenImageRouter } from "./screenImages.js";
@@ -948,9 +949,12 @@ app.post("/api/customer-auth/login", async (req, res) => {
     return res.status(429).json({ error: "Too many sign-in attempts. Please try again later." });
   }
 
-  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  // Admin sign-in from the customer login form: the identifier may be the admin username instead of an email.
+  const identifier = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+  const email = identifier.toLowerCase();
   const password = typeof req.body?.password === "string" ? req.body.password : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !password || password.length > 128) {
+  const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!identifier || identifier.length > 254 || (!looksLikeEmail && identifier.length > 120) || !password || password.length > 128) {
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
   const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
@@ -984,17 +988,37 @@ app.post("/api/customer-auth/login", async (req, res) => {
   }
 
   try {
-    const [rows] = await pool.execute(
-      `SELECT customer_id, customer_name, login_email, password_hash, is_registered
-       FROM customers WHERE login_email = ? AND is_registered = TRUE LIMIT 1`,
-      [email]
-    );
-    const account = rows[0];
+    let account;
+    if (looksLikeEmail) {
+      const [rows] = await pool.execute(
+        `SELECT customer_id, customer_name, login_email, password_hash, is_registered
+         FROM customers WHERE login_email = ? AND is_registered = TRUE LIMIT 1`,
+        [email]
+      );
+      account = rows[0];
+    }
     const passwordOk = account?.password_hash
       ? await bcrypt.compare(password, account.password_hash).catch(() => false)
       : false;
 
     if (!account || !passwordOk) {
+      // Not a customer: accept the admin credentials with exactly the same checks as POST /api/admin/login.
+      // Failures share this endpoint's rate limit and return the same generic message, so nothing reveals the admin username.
+      if (process.env.JWT_SECRET && process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD && identifier === process.env.ADMIN_USERNAME) {
+        let adminPasswordOk = await bcrypt.compare(password, process.env.ADMIN_PASSWORD).catch(() => false);
+        if (!adminPasswordOk && process.env.NODE_ENV !== "production") {
+          adminPasswordOk = password === process.env.ADMIN_PASSWORD;
+        }
+        if (adminPasswordOk) {
+          customerLoginAttempts.delete(key);
+          const adminToken = jwt.sign(
+            { role: "admin", username: identifier },
+            process.env.JWT_SECRET,
+            { expiresIn: "8h" }
+          );
+          return res.json({ token: adminToken, username: identifier, role: "admin" });
+        }
+      }
       const attempt = previous && now < previous.resetAt
         ? previous
         : { count: 0, resetAt: now + LOGIN_WINDOW_MS };
@@ -2028,9 +2052,9 @@ app.post("/api/orders", (req, res, next) => {
 
   if (
     !["delivery", "takeaway"].includes(order_type) ||
-    // Keep pay on delivery separate; online methods are restricted to the four selected options.
+    // Keep pay on delivery separate; online methods are Card, MobilePay and Klarna (SEPA hidden until EUR bank transfers are enabled in Stripe).
     !["mobile_scan_pay", "iban_transfer", "pay_on_delivery", "stripe"].includes(payment_method) ||
-    (payment_method === "stripe" && !["card", "mobilepay", "klarna", "sepa_bank_transfer"].includes(selectedStripePaymentMethod)) ||
+    (payment_method === "stripe" && !["card", "mobilepay", "klarna"].includes(selectedStripePaymentMethod)) ||
     !Array.isArray(items) ||
     items.length === 0
   ) {
@@ -3688,6 +3712,7 @@ function withInventoryCategoryAlias(row) {
       ? (typeof row.expiry_batches === "string" ? JSON.parse(row.expiry_batches) : row.expiry_batches)
       : [{ quantity: row.quantity ?? 0, expiry_date: row.expiry_date || null }],
     item_category: row.category === "food" ? "food_item" : "packing_material",
+    storage_zone: presentStorageZone(row.category, row.storage_zone),
   };
 }
 
@@ -3727,6 +3752,11 @@ app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
     if (!category) {
       return res.status(400).json({ message: "Choose packing materials or food items." });
     }
+    const requestedZone = parseInventoryStorageZone(req.body.storage_zone);
+    if (requestedZone === null) {
+      return res.status(400).json({ message: "Storage must be fridge or freezer." });
+    }
+    const storageZone = storageZoneForCategory(category, requestedZone);
     // Inventory size API guard: reject labels such as "can" or "pieces" in item_size.
     if (!isValidInventorySize(req.body.item_size)) {
       return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
@@ -3742,12 +3772,12 @@ app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
       return res.status(400).json({ message: "Item name is required." });
     }
 
-    const columns = ["category", ...inventoryFields].join(", ");
-    const placeholders = [category, ...inventoryFields].map(() => "?").join(", ");
+    const columns = ["category", "storage_zone", ...inventoryFields].join(", ");
+    const placeholders = [category, storageZone, ...inventoryFields].map(() => "?").join(", ");
 
     const [result] = await pool.query(
       `INSERT INTO inventory_items (${columns}) VALUES (${placeholders})`,
-      [category, ...values]
+      [category, storageZone, ...values]
     );
 
     res.status(201).json({
@@ -3788,6 +3818,12 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
     if (hasCategory && !category) {
       return res.status(400).json({ message: "Choose packing materials or food items." });
     }
+    const requestedZone = Object.prototype.hasOwnProperty.call(req.body, "storage_zone")
+      ? parseInventoryStorageZone(req.body.storage_zone)
+      : undefined;
+    if (requestedZone === null) {
+      return res.status(400).json({ message: "Storage must be fridge or freezer." });
+    }
     // Inventory size API guard: apply the gm/ml rule when editing existing stock.
     if (Object.prototype.hasOwnProperty.call(req.body, "item_size") && !isValidInventorySize(req.body.item_size)) {
       return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
@@ -3796,8 +3832,19 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
       Object.prototype.hasOwnProperty.call(req.body, field)
     );
     if (hasCategory) updates.unshift("category");
+    // Storage zone (fridge/freezer) only applies to food items; packing items always keep NULL.
+    const extraSets = [];
+    const extraParams = [];
+    if (hasCategory && category === "packing") {
+      extraSets.push("storage_zone = NULL");
+    } else if (requestedZone) {
+      extraSets.push("storage_zone = IF(category = 'food', ?, NULL)");
+      extraParams.push(requestedZone);
+    } else if (hasCategory && category === "food") {
+      extraSets.push("storage_zone = COALESCE(storage_zone, 'fridge')");
+    }
 
-    if (!updates.length) {
+    if (!updates.length && !extraSets.length) {
       return res.status(400).json({ message: "No fields to update." });
     }
 
@@ -3817,10 +3864,8 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
     });
 
     const [result] = await pool.query(
-      `UPDATE inventory_items SET ${updates
-        .map((field) => `${field} = ?`)
-        .join(", ")} WHERE item_id = ?`,
-      [...values, req.params.id]
+      `UPDATE inventory_items SET ${[...updates.map((field) => `${field} = ?`), ...extraSets].join(", ")} WHERE item_id = ?`,
+      [...values, ...extraParams, req.params.id]
     );
 
     if (!result.affectedRows) {

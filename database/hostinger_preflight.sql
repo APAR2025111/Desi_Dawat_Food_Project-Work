@@ -89,6 +89,9 @@ FROM (
     SELECT 'inventory_items', 'expiry_date' UNION ALL
     SELECT 'inventory_items', 'expiry_note' UNION ALL
     SELECT 'inventory_items', 'notes' UNION ALL
+    SELECT 'inventory_items', 'store_name' UNION ALL
+    SELECT 'inventory_items', 'expiry_batches' UNION ALL
+    SELECT 'inventory_items', 'storage_zone' UNION ALL
     SELECT 'about_page_content', 'content_id' UNION ALL
     SELECT 'about_page_content', 'title' UNION ALL
     SELECT 'about_page_content', 'description' UNION ALL

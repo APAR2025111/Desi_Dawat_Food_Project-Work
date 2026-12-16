@@ -31,6 +31,9 @@ function Header() {
   const { language, setLanguage, t } = useLanguage();
   const { customer, signOut } = useCustomerAccount();
   const { pathname } = useLocation();
+  // Admin session: same saved token that AdminRoute checks before opening the dashboard.
+  let adminSignedIn = false;
+  try { adminSignedIn = Boolean(sessionStorage.getItem("desiDawatAdminToken")); } catch { /* Storage may be unavailable. */ }
 
   if (pathname === "/order-form") return null;
 
@@ -60,7 +63,11 @@ function Header() {
           {t("Etusivu", "Home")}
         </NavLink>
 
-        {!customer && (
+        {adminSignedIn ? (
+          <NavLink to="/admin">
+            {t("Ylläpito", "Admin")}
+          </NavLink>
+        ) : !customer && (
           <NavLink to="/order-now">
             {t("Rekisteröitynyt asiakas", "Registered user")}
           </NavLink>
@@ -74,9 +81,6 @@ function Header() {
           </>
         )}
 
-        <NavLink to="/admin">
-          Admin
-        </NavLink>
         <label className="language-selector">
           <span>{t("Kieli", "Language")}</span>
           <select aria-label={t("Valitse kieli", "Select language")} value={language} onChange={(event) => setLanguage(event.target.value)}>

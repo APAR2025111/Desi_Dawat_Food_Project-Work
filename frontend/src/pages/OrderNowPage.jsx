@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { loginCustomer, registerCustomer } from "../api.js";
 import { useCustomerAccount } from "../CustomerAccount.jsx";
 import { useLanguage } from "../Language.jsx";
@@ -10,6 +10,10 @@ export default function OrderNowPage({ mode = "choose" }) {
   const { customer, isChecking } = useCustomerAccount();
   const { t } = useLanguage();
 
+  // A signed-in admin goes straight to the admin dashboard instead of seeing the customer/admin login again.
+  let adminSignedIn = false;
+  try { adminSignedIn = Boolean(sessionStorage.getItem("desiDawatAdminToken")); } catch { /* Storage may be unavailable. */ }
+  if (adminSignedIn) return <Navigate to="/admin" replace />;
   if (mode === "login" || mode === "sign-up") {
     return mode === "sign-up" ? <CustomerSignUp /> : <CustomerLogin />;
   }
@@ -143,6 +147,7 @@ function CustomerLogin() {
   const { ui } = useLanguage();
   const { language, t } = useLanguage();
   const { customer, isChecking, signIn } = useCustomerAccount();
+  const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
@@ -163,6 +168,12 @@ function CustomerLogin() {
         String(values.get("password") || ""),
         token
       );
+      // Admin sign-in from the customer login form: the backend returns an admin session only for the correct admin credentials.
+      if (result?.role === "admin" && result.token) {
+        sessionStorage.setItem("desiDawatAdminToken", result.token);
+        navigate("/admin", { replace: true });
+        return;
+      }
       signIn(result);
     } catch (requestError) {
       setError((language === "fi" ? ({"Email or password is incorrect.": "Sähköpostiosoite tai salasana on väärä.", "Too many sign-in attempts. Please try again later.": "Liian monta kirjautumisyritystä. Yritä myöhemmin uudelleen.", "Please complete the security check and try again.": "Suorita turvatarkistus ja yritä uudelleen.", "Security check failed. Please complete it again.": "Turvatarkistus epäonnistui. Suorita se uudelleen.", "Could not verify the security check. Please try again.": "Turvatarkistusta ei voitu vahvistaa. Yritä uudelleen."})[requestError.message] : requestError.message) || t("Kirjautuminen epäonnistui. Yritä uudelleen.", "We could not sign you in. Please try again."));
@@ -191,7 +202,7 @@ function CustomerLogin() {
       <form className="customer-auth-form" onSubmit={handleSubmit}>
         <label>
           {ui(t("Sähköpostiosoite", "Email address"))}
-          <input name="email" type="email" autoComplete="username" maxLength={254} required />
+          <input name="email" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} required />
         </label>
         <label>
           {ui(t("Salasana", "Password"))}

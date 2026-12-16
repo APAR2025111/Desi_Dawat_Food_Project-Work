@@ -8995,6 +8995,25 @@ body:has(.promo-banner) .featured-dish-controls .featured-3d-toggle:disabled {
   padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 56px) 72px;
   color: #30231d;
 }
+.whatsapp-order-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 9px 18px;
+  border: 1px solid #d8b98f;
+  border-radius: 999px;
+  background: #fffefa;
+  color: #791d2a;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(76, 46, 22, .08);
+}
+.whatsapp-order-back:hover { background: #791d2a; border-color: #791d2a; color: #fff8f2; }
+.whatsapp-order-back:focus-visible { outline: 3px solid #c8963e; outline-offset: 2px; }
+
 .whatsapp-order-hero {
   display: flex;
   flex-wrap: wrap;
@@ -10803,3 +10822,81 @@ body .customer-access-card .customer-recovery-success { padding: 18px; border: 1
 .privacy-inline-link{font-size:.9rem;margin:14px 0}
 .privacy-provider-links{font-size:.9rem}.privacy-back{margin-top:24px!important}
 @media(max-width:600px){.privacy-ordering-page{margin:16px 10px;border-radius:14px}}
+
+
+/* Food items: Fridge / Freezer sub-categories */
+.inventory-storage-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
+.inventory-storage-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 58px; padding: 12px 16px; border: 1px solid #67483c; border-radius: 13px; color: #fff7ed; background: rgba(255,255,255,.035); text-align: left; cursor: pointer; }
+.inventory-storage-tab strong { color: #f5dc9f; font-size: 1rem; }
+.inventory-storage-tab small { color: #d6c3b3; font-size: .82rem; }
+.inventory-storage-tab:hover { background: #4a3026; }
+.inventory-storage-tab.is-active { border-color: #c9a66d; background: #4a3026; box-shadow: inset 0 0 0 1px #c9a66d; }
+.inventory-report-header .inventory-report-zone { font-weight: 700; }
+@media (max-width: 640px) { .inventory-storage-tabs { grid-template-columns: 1fr; } }
+@media print { .inventory-storage-tabs { display: none !important; } }
+
+
+/* ===== Mobile fix (phones up to 600px): keep the floating cart off the header buttons and tighten the header nav ===== */
+@media (max-width: 600px) {
+  /* Compact cart pill at the bottom-right, clear of the header and screen edges. */
+  .floating-cart,
+  body:has(.promo-banner) .floating-cart {
+    top: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    right: 12px;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    max-width: calc(100vw - 24px);
+    padding: 9px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+
+  .floating-cart span,
+  .floating-cart span:first-child,
+  .floating-cart span:last-child {
+    font-size: 14px;
+  }
+
+  body:has(.promo-banner) .floating-cart-label small {
+    display: none;
+  }
+
+  /* Leave room at the end of the page so the pill never hides the footer. */
+  body:has(.floating-cart) .site-footer {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Header buttons: smaller padding, font and letter spacing, centred, with a small gap. */
+  body .site-header nav {
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  body .site-header nav > a,
+  body:has(.promo-banner) .site-header nav > a,
+  body .site-header nav > .customer-account-menu > .customer-account-trigger,
+  body .site-header nav > .customer-header-profile,
+  body .site-header nav > .customer-header-logout {
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: .76rem;
+    letter-spacing: .02em;
+    white-space: nowrap;
+  }
+
+  body .site-header nav .language-selector {
+    gap: .35rem;
+    font-size: .8rem;
+  }
+
+  body .site-header nav .language-selector select {
+    padding: .35rem .55rem;
+  }
+}
+

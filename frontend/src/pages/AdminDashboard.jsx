@@ -8,7 +8,7 @@ const sections = [
   {
     title: "About Us Management",
     description: "Edit your story and upload photos or videos",
-    icon: "â—†",
+    icon: "\u25C6",
     path: "/admin/about",
   },
   {

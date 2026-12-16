@@ -637,6 +637,28 @@ test("inventory API rejects categories that do not match the MySQL enum", async 
   assert.match((await response.json()).message, /packing materials or food items/i);
 });
 
+test("inventory API rejects an unknown storage zone for a new food item", async () => {
+  const token = jwt.sign({ role: "admin", username: "test-admin" }, process.env.JWT_SECRET);
+  const response = await fetch(`${baseUrl}/api/admin/inventory`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ item_name: "Test item", item_category: "food_item", storage_zone: "pantry" }),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).message, /fridge or freezer/i);
+});
+
+test("inventory API rejects an unknown storage zone when editing an item", async () => {
+  const token = jwt.sign({ role: "admin", username: "test-admin" }, process.env.JWT_SECRET);
+  const response = await fetch(`${baseUrl}/api/admin/inventory/1`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ item_category: "food_item", storage_zone: "warm" }),
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).message, /fridge or freezer/i);
+});
+
 
 const completedRewardOrder = {
   order_id: 501, customer_id: 42, is_registered: 1, order_status: "completed",

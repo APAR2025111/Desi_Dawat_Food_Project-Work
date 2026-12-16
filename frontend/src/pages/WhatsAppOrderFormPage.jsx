@@ -1,7 +1,7 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import ModalDialog from "../components/ModalDialog.jsx";
 import { useLanguage } from "../Language.jsx";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 const MENU_GROUPS = [
   {
@@ -100,6 +100,16 @@ function getDefaultOrderTime(orderDate = new Date()) {
 
 export default function WhatsAppOrderFormPage() {
   const { ui, language } = useLanguage();
+  const navigate = useNavigate();
+  // Back to the website: return to the previous in-app page when there is one, otherwise go home.
+  function goBackToWebsite() {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate("/");
+  }
+  // The footer button is at the bottom of the previous page; start this page at the top so the Back control is visible.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, []);
   const [quantities, setQuantities] = useState({});
   const [choices, setChoices] = useState({});
   const [fulfilment, setFulfilment] = useState("pickup");
@@ -108,6 +118,19 @@ export default function WhatsAppOrderFormPage() {
   const [selectedAllergenCode, setSelectedAllergenCode] = useState(null);
   const [expandedMenuGroup, setExpandedMenuGroup] = useState(null);
   const [orderTime, setOrderTime] = useState(() => getDefaultOrderTime());
+  const whatsappOrderSent = useRef(false);
+  // When the customer returns from WhatsApp (including a back-forward cache restore), start a fresh order.
+  useEffect(() => {
+    function resetAfterWhatsApp(event) {
+      if (!event.persisted || !whatsappOrderSent.current) return;
+      whatsappOrderSent.current = false;
+      setQuantities({});
+      setChoices({});
+      setError("");
+    }
+    window.addEventListener("pageshow", resetAfterWhatsApp);
+    return () => window.removeEventListener("pageshow", resetAfterWhatsApp);
+  }, []);
 
   const selectedItems = useMemo(
     () => ALL_ITEMS.filter((item) => Number(quantities[item.id]) > 0),
@@ -201,11 +224,17 @@ export default function WhatsAppOrderFormPage() {
       "Vahvistathan tilauksen ja toimitusmaksun. / Please confirm the order and delivery fee.",
     ].join("\n");
 
+    whatsappOrderSent.current = true;
+    setQuantities({});
+    setChoices({});
     window.location.assign(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`);
   }
 
   return (
     <section className="whatsapp-order-page" aria-labelledby="whatsapp-order-title">
+      <button type="button" className="whatsapp-order-back" onClick={goBackToWebsite}>
+        <span lang="fi" hidden={language !== "fi"}>{ui("← Takaisin Desi Dawatiin")}</span><span lang="en" hidden={language !== "en"}>{ui("← Back to Desi Dawat")}</span>
+      </button>
       <div className="whatsapp-order-hero">
         <div className="whatsapp-order-hero-copy">
           <p className="eyebrow">{ui("DESI DAWAT · OULU")}</p>

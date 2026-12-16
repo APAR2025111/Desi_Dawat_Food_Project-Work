@@ -1,5 +1,6 @@
 import RackManagement from "../components/RackManagement.jsx";
 import InventorySizeInput from "../components/InventorySizeInput.jsx";
+import { STORAGE_ZONES, itemStorageZone, storageZoneLabel, countInventoryByZone } from "../utils/inventoryStorage.js";
 import ModalDialog from "../components/ModalDialog.jsx";
 import { useLanguage } from "../Language.jsx";
 
@@ -96,6 +97,7 @@ const [editingInventoryId, setEditingInventoryId] = useState(null);
 const [editingInventory, setEditingInventory] = useState(null);
 const [activeInventoryCategory, setActiveInventoryCategory] = useState("");
 const [inventorySearch, setInventorySearch] = useState("");
+const [activeStorageZone, setActiveStorageZone] = useState("fridge");
 const [showRackManagement, setShowRackManagement] = useState(false);
 
 async function saveInventoryEdit(event) {
@@ -116,6 +118,7 @@ async function saveInventoryEdit(event) {
     const data = await getAdminInventory(token);
     setInventoryItems(Array.isArray(data) ? data : data?.items || []);
     setActiveInventoryCategory(savedCategory);
+    if (savedCategory === "food_item") setActiveStorageZone(editingInventory.storage_zone === "freezer" ? "freezer" : "fridge");
     setEditingInventoryId(null);
     setEditingInventory(null);
       setInventoryMessage(editingInventoryId ? "Inventory item updated." : "Inventory item added.");
@@ -290,7 +293,7 @@ useEffect(() => {
   }
 
   const inventoryCategoryItems = activeInventoryCategory
-    ? inventoryItems.filter((item) => (item.item_category || "packing_material") === activeInventoryCategory).sort((a, b) => inventoryExpiryKey(a).localeCompare(inventoryExpiryKey(b)) || Number(a.item_id) - Number(b.item_id))
+    ? inventoryItems.filter((item) => (item.item_category || "packing_material") === activeInventoryCategory && (activeInventoryCategory !== "food_item" || itemStorageZone(item) === activeStorageZone)).sort((a, b) => inventoryExpiryKey(a).localeCompare(inventoryExpiryKey(b)) || Number(a.item_id) - Number(b.item_id))
     : [];
   const inventorySearchQuery = inventorySearch.trim().toLocaleLowerCase();
   const filteredInventoryItems = inventoryCategoryItems.filter(item =>
@@ -299,6 +302,7 @@ useEffect(() => {
 
   const packingMaterialCount = inventoryItems.filter((item) => (item.item_category || "packing_material") === "packing_material").length;
   const foodItemCount = inventoryItems.filter((item) => item.item_category === "food_item").length;
+  const storageZoneCounts = countInventoryByZone(inventoryItems);
 
   if (!section) {
     return (
@@ -403,14 +407,20 @@ useEffect(() => {
       </button>
     </div>
     {activeInventoryCategory && <div className="inventory-category-toolbar">
-      <div><span>{ui("Selected category")}</span><strong>{ui(activeInventoryCategory === "food_item" ? "Food Items" : "Packing Material")}</strong></div>
+      <div><span>{ui("Selected category")}</span><strong>{activeInventoryCategory === "food_item" ? <>{ui("Food Items")} · {storageZoneLabel(activeStorageZone, t)}</> : ui("Packing Material")}</strong></div>
       <div className="inventory-category-actions">
         <button type="button" onClick={() => window.print()}>{ui("Print this list / Tulosta lista")}</button>
         <button type="button" className="button button-primary inventory-add-trigger" onClick={() => {
           setEditingInventoryId(null);
-          setEditingInventory({ item_category: activeInventoryCategory, item_name: "", item_size: "", quantity: "", expiry_batches: [{ quantity: "", expiry_date: "" }], store_name: "", rack_number: "", expiry_date: "", availability: "available", notes: "" });
+          setEditingInventory({ item_category: activeInventoryCategory, storage_zone: activeInventoryCategory === "food_item" ? activeStorageZone : null, item_name: "", item_size: "", quantity: "", expiry_batches: [{ quantity: "", expiry_date: "" }], store_name: "", rack_number: "", expiry_date: "", availability: "available", notes: "" });
         }}>{ui("+ Add")}{ui(activeInventoryCategory === "food_item" ? "food item" : "packing material")}</button>
       </div>
+    </div>}
+    {activeInventoryCategory === "food_item" && <div className="inventory-storage-tabs" role="group" aria-label={t("Valitse säilytystapa", "Choose storage type")}>
+      {STORAGE_ZONES.map(zone => <button key={zone} type="button" className={"inventory-storage-tab" + (activeStorageZone === zone ? " is-active" : "")} aria-pressed={activeStorageZone === zone} onClick={() => { setActiveStorageZone(zone); setInventorySearch(""); setInventoryMessage(""); setInventoryError(""); }}>
+        <strong>{storageZoneLabel(zone, t)}</strong>
+        <small>{storageZoneCounts[zone]} {t("tuotetta", "items")}</small>
+      </button>)}
     </div>}
     {editingInventory && (
       <div className="inventory-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setEditingInventoryId(null); setEditingInventory(null); } }}>
@@ -418,6 +428,7 @@ useEffect(() => {
         <h3 id="inventory-dialog-title">{ui(editingInventoryId ? "Edit inventory item" : "Add inventory item")}</h3>
         {inventoryError && <p className="form-error" role="alert">{ui(inventoryError)}</p>}
         <label>{ui("Item name")}<input required value={editingInventory.item_name} onChange={(event) => setEditingInventory({ ...editingInventory, item_name: event.target.value })} /></label>
+        {editingInventory.item_category === "food_item" && <label>{t("Säilytys", "Storage")}<select value={editingInventory.storage_zone === "freezer" ? "freezer" : "fridge"} onChange={(event) => setEditingInventory({ ...editingInventory, storage_zone: event.target.value })}>{STORAGE_ZONES.map(zone => <option key={zone} value={zone}>{storageZoneLabel(zone, t)}</option>)}</select></label>}
         <InventorySizeInput value={editingInventory.item_size} onChange={item_size => setEditingInventory({ ...editingInventory, item_size })} />
         <fieldset className="inventory-batches">
           <legend>{t("Määrät ja viimeiset käyttöpäivät", "Quantities and expiry dates")}</legend>
@@ -463,12 +474,13 @@ useEffect(() => {
           {inventorySearch && <button type="button" className="button button-outline inventory-search-clear" onClick={() => setInventorySearch("")}>{t("Tyhjennä", "Clear")}</button>}
           <span className="inventory-search-count" role="status"><strong>{filteredInventoryItems.length} / {inventoryCategoryItems.length}</strong> {t("tuotetta", "items")}</span>
         </div>
-        <p className="inventory-category-total">{ui(inventoryCategoryItems.length)} {ui(activeInventoryCategory === "food_item" ? "food items" : "packing materials")}</p>
+        <p className="inventory-category-total">{ui(inventoryCategoryItems.length)} {activeInventoryCategory === "food_item" ? (activeStorageZone === "freezer" ? t("pakastetuotetta", "freezer foods") : t("jääkaappituotetta", "fridge foods")) : ui("packing materials")}</p>
 
         <div className="inventory-report">
           <header className="inventory-report-header">
             <Letterhead />
             <h3>{ui("INVENTORY REPORT / VARASTORAPORTTI")}</h3>
+            {activeInventoryCategory === "food_item" && <p className="inventory-report-zone">{storageZoneLabel(activeStorageZone, t)}</p>}
             <p>{ui("Report date:")}{ui(new Date().toLocaleDateString("fi-FI"))}</p>
           </header>
 
@@ -521,6 +533,7 @@ useEffect(() => {
                         quantity: item.quantity ?? "",
                         expiry_batches: (item.expiry_batches?.length ? item.expiry_batches : [{ quantity: item.quantity ?? "", expiry_date: item.expiry_date ? String(item.expiry_date).slice(0, 10) : "" }]).map(batch => ({ ...batch, quantity: batch.quantity == null || batch.quantity === "" ? "" : String(Number(batch.quantity)) })),
                         store_name: item.store_name || "",
+                        storage_zone: item.item_category === "food_item" ? (item.storage_zone === "freezer" ? "freezer" : "fridge") : null,
                         rack_number: item.rack_number || "",
                         expiry_date: item.expiry_date ? String(item.expiry_date).slice(0, 10) : "",
                         availability: item.availability || "Available",
@@ -535,7 +548,7 @@ useEffect(() => {
 
               {filteredInventoryItems.length === 0 && (
                 <tr>
-                  <td colSpan={7}>{inventorySearchQuery ? t("Hakua vastaavia tuotteita ei löytynyt.", "No items match your search.") : ui("No inventory items found.")}</td>
+                  <td colSpan={7}>{inventorySearchQuery ? t("Hakua vastaavia tuotteita ei löytynyt.", "No items match your search.") : (activeInventoryCategory === "food_item" && activeStorageZone === "freezer" ? t("Pakastetuotteita ei ole vielä lisätty. Lisää ensimmäinen painamalla + Lisää.", "No freezer foods yet. Press + Add food item to add the first one.") : ui("No inventory items found."))}</td>
                 </tr>
               )}
             </tbody>
