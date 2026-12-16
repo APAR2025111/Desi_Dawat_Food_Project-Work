@@ -10,6 +10,10 @@ export default function OrderNowPage({ mode = "choose" }) {
   const { customer, isChecking } = useCustomerAccount();
   const { t } = useLanguage();
 
+  // A signed-in admin goes straight to the admin dashboard instead of seeing the customer/admin login again.
+  let adminSignedIn = false;
+  try { adminSignedIn = Boolean(sessionStorage.getItem("desiDawatAdminToken")); } catch { /* Storage may be unavailable. */ }
+  if (adminSignedIn) return <Navigate to="/admin" replace />;
   if (mode === "login" || mode === "sign-up") {
     return mode === "sign-up" ? <CustomerSignUp /> : <CustomerLogin />;
   }
