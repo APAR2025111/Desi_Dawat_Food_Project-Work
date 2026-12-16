@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import ModalDialog from "../components/ModalDialog.jsx";
 import { useLanguage } from "../Language.jsx";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 const MENU_GROUPS = [
   {
@@ -118,6 +118,19 @@ export default function WhatsAppOrderFormPage() {
   const [selectedAllergenCode, setSelectedAllergenCode] = useState(null);
   const [expandedMenuGroup, setExpandedMenuGroup] = useState(null);
   const [orderTime, setOrderTime] = useState(() => getDefaultOrderTime());
+  const whatsappOrderSent = useRef(false);
+  // When the customer returns from WhatsApp (including a back-forward cache restore), start a fresh order.
+  useEffect(() => {
+    function resetAfterWhatsApp(event) {
+      if (!event.persisted || !whatsappOrderSent.current) return;
+      whatsappOrderSent.current = false;
+      setQuantities({});
+      setChoices({});
+      setError("");
+    }
+    window.addEventListener("pageshow", resetAfterWhatsApp);
+    return () => window.removeEventListener("pageshow", resetAfterWhatsApp);
+  }, []);
 
   const selectedItems = useMemo(
     () => ALL_ITEMS.filter((item) => Number(quantities[item.id]) > 0),
@@ -211,6 +224,9 @@ export default function WhatsAppOrderFormPage() {
       "Vahvistathan tilauksen ja toimitusmaksun. / Please confirm the order and delivery fee.",
     ].join("\n");
 
+    whatsappOrderSent.current = true;
+    setQuantities({});
+    setChoices({});
     window.location.assign(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`);
   }
 

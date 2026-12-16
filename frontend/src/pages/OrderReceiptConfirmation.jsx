@@ -107,6 +107,14 @@ export default function OrderReceiptConfirmation() {
     return () => { active = false; };
   }, [stripeSessionId, orderId]);
 
+  // Stripe success return: the cart is kept while the customer pays (so a cancelled payment keeps it),
+  // and is emptied here once Stripe confirms the payment. Failed or unverified payments keep the cart for a retry.
+  useEffect(() => {
+    if (!stripeSessionId || !orderId) return;
+    if (stripeVerification.status !== "paid" && confirmation?.paymentStatus !== "paid") return;
+    try { sessionStorage.removeItem("desiDawatCart"); } catch { /* Storage is optional. */ }
+  }, [stripeSessionId, orderId, stripeVerification.status, confirmation?.paymentStatus]);
+
   const items = Array.isArray(confirmation?.items) ? confirmation.items : [];
   const isAccepted = (Boolean(confirmation?.accepted) && (confirmation?.paymentMethod !== "stripe" || stripeVerification.status === "paid" || confirmation?.paymentStatus === "paid"))
     || confirmation?.orderStatus === "confirmed";
