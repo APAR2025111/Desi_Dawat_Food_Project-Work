@@ -44,6 +44,7 @@ export const uiMessages = {
   "Store name (optional)": "Kaupan nimi (valinnainen)",
   "Select a store": "Valitse kauppa",
   "← Back to Admin Dashboard": "← Takaisin ylläpidon etusivulle",
+  "← Back to Desi Dawat": "← Takaisin Desi Dawatiin",
   "My Account": "Oma tili",
   "Welcome": "Tervetuloa",
   "Customer account": "Asiakastili",

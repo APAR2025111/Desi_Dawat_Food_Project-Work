@@ -1,7 +1,7 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import ModalDialog from "../components/ModalDialog.jsx";
 import { useLanguage } from "../Language.jsx";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 const MENU_GROUPS = [
   {
@@ -100,6 +100,16 @@ function getDefaultOrderTime(orderDate = new Date()) {
 
 export default function WhatsAppOrderFormPage() {
   const { ui, language } = useLanguage();
+  const navigate = useNavigate();
+  // Back to the website: return to the previous in-app page when there is one, otherwise go home.
+  function goBackToWebsite() {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate("/");
+  }
+  // The footer button is at the bottom of the previous page; start this page at the top so the Back control is visible.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, []);
   const [quantities, setQuantities] = useState({});
   const [choices, setChoices] = useState({});
   const [fulfilment, setFulfilment] = useState("pickup");
@@ -206,6 +216,9 @@ export default function WhatsAppOrderFormPage() {
 
   return (
     <section className="whatsapp-order-page" aria-labelledby="whatsapp-order-title">
+      <button type="button" className="whatsapp-order-back" onClick={goBackToWebsite}>
+        <span lang="fi" hidden={language !== "fi"}>{ui("← Takaisin Desi Dawatiin")}</span><span lang="en" hidden={language !== "en"}>{ui("← Back to Desi Dawat")}</span>
+      </button>
       <div className="whatsapp-order-hero">
         <div className="whatsapp-order-hero-copy">
           <p className="eyebrow">{ui("DESI DAWAT · OULU")}</p>
