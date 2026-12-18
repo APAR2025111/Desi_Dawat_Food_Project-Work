@@ -39,15 +39,14 @@ function Header() {
   if (pathname === "/order-form") return null;
 
   return (
-    <header className="site-header">
+    <header className="site-header" role="banner">
       <Link
         to="/"
         className="brand"
-        aria-label="Desi Dawat home"
       >
         <img
           src="/images/LOGO.jpeg"
-          alt="Desi Dawat Food & Catering"
+          alt=""
           className="brand-logo"
           width="1254"
           height="1254"
@@ -62,7 +61,7 @@ function Header() {
         </span>
       </Link>
 
-      <nav aria-label="Main navigation" className={customer ? "signed-in-navigation" : undefined}>
+      <nav role="navigation" aria-label="Main navigation" className={customer ? "signed-in-navigation" : undefined}>
         <NavLink to="/" end>
           {t("Etusivu", "Home")}
         </NavLink>
@@ -87,7 +86,7 @@ function Header() {
 
         <label className="language-selector">
           <span>{t("Kieli", "Language")}</span>
-          <select aria-label={t("Valitse kieli", "Select language")} value={language} onChange={(event) => setLanguage(event.target.value)}>
+          <select id="site-language" name="language" aria-label={t("Valitse kieli", "Select language")} value={language} onChange={(event) => setLanguage(event.target.value)}>
             <option value="fi">Suomi</option><option value="en">English</option>
           </select>
         </label>
@@ -108,7 +107,7 @@ function Storefront() {
       <Header />
       <HolidayNotice />
 
-      <main>
+      <main id="main-content" role="main">
         <Suspense fallback={<p className="notice" role="status">Loading page… / Ladataan sivua…</p>}>
         <Routes>
           <Route
@@ -169,7 +168,7 @@ function Storefront() {
         </Suspense>
       </main>
 
-      <footer className="site-footer">
+      <footer className="site-footer" role="contentinfo">
         <div className="site-footer-main">
           <section className="site-footer-brand" aria-label="Tietoa Desi Dawatista / About Desi Dawat">
             <Link to="/" className="site-footer-brand-link">
@@ -182,7 +181,7 @@ function Storefront() {
             </p>
           </section>
 
-          <nav className="site-footer-column" aria-label="Tutustu / Explore">
+          <nav className="site-footer-column" role="navigation" aria-label="Tutustu / Explore">
             <h2>{t("Tutustu", "Explore")}</h2>
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">{t("Ruokalista", "Menu card")}</Link>
             <Link to="/privacy-ordering">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link>

@@ -2082,7 +2082,7 @@ disabled={flyerGenerating}
                   <div className="payment-method-option">
                     <h2>{ui("3. MobilePay QR")}</h2>
                     <div className="receipt-mobile-payment">
-                      <img src="/images/Mobile_Pay_QR.jpeg" alt={ui("MobilePay QR code")} width="946" height="1293" decoding="async" />
+                      <img src="/images/Mobile_Pay_QR.jpeg" alt={ui("MobilePay QR code")} width="946" height="1293" loading="lazy" decoding="async" />
                       <p>{ui("Scan to pay €")}{ui(Number(receiptOrder.total_amount || 0).toFixed(2))}{ui(". Please show payment confirmation during delivery or pickup.")}</p>
                     </div>
                   </div>
