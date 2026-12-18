@@ -339,7 +339,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
   });
   const [format, setFormat] = useState(publicMode ? "one-page" : "today-special");
   const [selectedIds, setSelectedIds] = useState([]);
-  const [daywiseAction, setDaywiseAction] = useState("");
+  const [daywiseAction, setDaywiseAction] = useState("select");
   const [customSpecialItems, setCustomSpecialItems] = useState([]);
   const [customDishDraft, setCustomDishDraft] = useState({ display_code: "", main_category: "DaySpecial", subcategory: "", item_name: "", item_name_fi: "", quantity_serving: "1 serving", price_eur: "", short_information: "", short_information_fi: "", known_details: "", image_url: "", allergen_codes: [], is_available: true });
   const [uploadingCustomDishImage, setUploadingCustomDishImage] = useState(false);
@@ -361,7 +361,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
 
   const publishDaySpecialToPopup = async () => {
     const selectedFromDaySpecial = [
-      ...availableItems.filter((item) => selectedIds.includes(item.item_id)),
+      ...availableMenuItems.filter((item) => selectedIds.includes(String(item.item_id))),
       ...customSpecialItems.filter((item) => item.is_available),
     ];
     if (!selectedFromDaySpecial.length) {
@@ -2332,6 +2332,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 </div>
                 {categoryItems.map((item) => <label className="check-label" key={item.item_id}>
                   <input type="checkbox" checked={selectedIds.includes(String(item.item_id))} onChange={(event) => toggleItem(item.item_id, event.target.checked)} />
+                  {item.image_url ? <img src={resolveImageUrl(item.image_url)} alt="" width="32" height="32" loading="lazy" style={{ width: "32px", height: "32px", objectFit: "cover", borderRadius: "6px", flexShrink: 0 }} /> : null}
                   {ui(item.item_name || item.item_name_en)}{ui(item.display_code ? ` (${item.display_code})` : "")} — €{ui(Number(item.price_eur || 0).toFixed(2))}{!Boolean(Number(item.is_available)) && <small className="flyer-hidden-item-badge">{ui(t("Piilotettu asiakkaiden ruokalistasta", "Not visible on customer menu" ))}</small>}
                 </label>)}
               </details>;
@@ -2396,7 +2397,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                   </div>
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                     <button type="button" className="button button-primary" onClick={publishDaySpecialToPopup} disabled={savingTodaysSpecial}>
-                      {savingTodaysSpecial ? ui("Saving…") : ui("Publish selected dishes to Live Pop-up")}
+                      {savingTodaysSpecial ? ui("Saving…") : ui(`Publish selected dishes to Live Pop-up (${selectedIds.length + customSpecialItems.filter((c) => c.is_available).length} selected)`)}
                     </button>
                     {todaysSpecialList.length > 0 && (
                       <button type="button" className="button button-outline" onClick={() => handleSaveTodaysSpecial()} disabled={savingTodaysSpecial}>
