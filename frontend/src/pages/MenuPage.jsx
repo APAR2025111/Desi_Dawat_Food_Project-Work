@@ -3,7 +3,8 @@ import MenuScreenImage from "../components/MenuScreenImage.jsx";
 import { useLanguage } from "../Language.jsx";
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { getMenu, getAllergens, getOpeningHours, getHolidaySettings, getDeliveryQuote, getCustomerSession, getCustomerSurpriseRewards, submitOrder, resolveImageUrl } from "../api.js";
+import { getMenu,
+  getTodaysSpecial, getAllergens, getOpeningHours, getHolidaySettings, getDeliveryQuote, getCustomerSession, getCustomerSurpriseRewards, submitOrder, resolveImageUrl } from "../api.js";
 import { validateCheckoutDetails, validateOrderDateForHoliday } from "../utils/checkoutValidation.js";
 import { DEFAULT_HOLIDAY_SETTINGS, getEarliestBookableDate, getHolidayNoticeContent, isDateInHolidayRange, normalizeHolidaySettings } from "../utils/holidaySettings.js";
 import { getPreferredTimeSlots } from "../utils/preferredTime.js";
@@ -629,6 +630,53 @@ function handleFood3dPointerUp(event) {
       .slice(0, 6);
   }, [items, search]);
   // Add a dish or increase its quantity.
+  const [todaysSpecialItems, setTodaysSpecialItems] = useState([]);
+  const [todaysSpecialIndex, setTodaysSpecialIndex] = useState(0);
+  const [todaysSpecialDismissed, setTodaysSpecialDismissed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getTodaysSpecial()
+      .then((data) => {
+        if (!active) return;
+        const shown = Array.isArray(data?.items) ? data.items.filter((entry) => Boolean(entry?.shown)) : [];
+        setTodaysSpecialItems(shown);
+        setTodaysSpecialIndex(0);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const activeTodaysSpecial = todaysSpecialItems.length > 0 && !todaysSpecialDismissed
+    ? todaysSpecialItems[todaysSpecialIndex % todaysSpecialItems.length]
+    : null;
+
+  const todaysSpecialDateLabel = useMemo(() => {
+    const locale = language === "fi" ? "fi-FI" : "en-US";
+    return new Intl.DateTimeFormat(locale, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    }).format(new Date());
+  }, [language]);
+
+  function handleOrderTodaysSpecial(specialItem) {
+    if (!specialItem) return;
+    const matchedMenuItem = items.find((m) => String(m.item_id) === String(specialItem.item_id)) || {
+      item_id: specialItem.item_id || specialItem.id,
+      item_name: specialItem.item_name,
+      price_eur: specialItem.price_eur,
+      image_url: specialItem.image_url,
+      quantity_serving: "1 serving",
+    };
+    addToCart(matchedMenuItem);
+    setTodaysSpecialDismissed(true);
+    window.requestAnimationFrame(() => {
+      document.getElementById("menu")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   function addToCart(item) {
     setCart((previousCart) => {
       const existingItem = previousCart.find(
@@ -1087,7 +1135,69 @@ async function confirmOrder() {
         <span className="floating-cart-label"><strong>{ui(t("Ostoskori", "Cart"))} ({ui(cartCount)})</strong></span>
         <span>{ui(euro.format(cartTotal))}</span>
       </button>
-      {/* Promotional banner. */}
+      {activeTodaysSpecial ? (
+          <div
+            className="dd-special-overlay"
+            role="presentation"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setTodaysSpecialDismissed(true);
+            }}
+          >
+            <div
+              className="dd-special-card"
+              role="dialog"
+              aria-modal="false"
+              aria-labelledby="dd-special-card-title"
+            >
+              <button
+                type="button"
+                className="dd-special-close"
+                onClick={() => setTodaysSpecialDismissed(true)}
+                aria-label={ui(t("Sulje Päivän erikoinen", "Close Today's Special"))}
+              >
+                ×
+              </button>
+              <div className="dd-special-photo-wrap">
+                {activeTodaysSpecial.image_url ? (
+                  <img
+                    className="dd-special-photo"
+                    src={resolveImageUrl(activeTodaysSpecial.image_url)}
+                    alt={ui(activeTodaysSpecial.item_name)}
+                  />
+                ) : (
+                  <div className="dd-special-photo-fallback" aria-hidden="true">Desi Dawat</div>
+                )}
+              </div>
+              <div className="dd-special-content">
+                <span className="dd-special-badge">{ui(t("PÄIVÄN ERIKOINEN", "TODAY'S SPECIAL"))}</span>
+                <p className="dd-special-date">{ui(todaysSpecialDateLabel)}</p>
+                <h2 id="dd-special-card-title" className="dd-special-title">
+                  {ui(language === "fi" && activeTodaysSpecial.item_name_fi ? activeTodaysSpecial.item_name_fi : activeTodaysSpecial.item_name)}
+                </h2>
+                <p className="dd-special-price">{ui(euro.format(Number(activeTodaysSpecial.price_eur) || 0))}</p>
+                <div className="dd-special-actions">
+                  <button
+                    type="button"
+                    className="dd-special-order-btn"
+                    onClick={() => handleOrderTodaysSpecial(activeTodaysSpecial)}
+                  >
+                    {ui(t("Tilaa nyt", "Order Now"))}
+                  </button>
+                  {todaysSpecialItems.length > 1 ? (
+                    <button
+                      type="button"
+                      className="dd-special-next-btn"
+                      onClick={() => setTodaysSpecialIndex((i) => (i + 1) % todaysSpecialItems.length)}
+                    >
+                      {ui(t("Seuraava", "Next"))} ({(todaysSpecialIndex % todaysSpecialItems.length) + 1}/{todaysSpecialItems.length})
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {/* Promotional banner. */}
       <section className="promo-banner">
         <div className="promo-main promo-bilingual">
           <div className="promo-info">
