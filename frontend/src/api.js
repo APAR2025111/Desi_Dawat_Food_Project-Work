@@ -479,3 +479,6 @@ export const getOrderConfirmation = (orderId, token, signal) => request(`/orders
 // Password recovery: email delivery and token handling stay on the backend.
 export const requestPasswordReset = email => request("/customer-auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
 export const resetCustomerPassword = (token, password) => request("/customer-auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) });
+
+export const getTodaysSpecial = () => request("/todays-special");
+export const saveTodaysSpecial = (token, items) => request("/admin/todays-special", { method: "PUT", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ items }) });
