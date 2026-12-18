@@ -103,6 +103,6 @@ export default function RackManagement({ items, token, onUpdated }) {
     <button type="button" className="button button-primary" disabled={busy || !changed.length} onClick={save}>{busy?t("Tallennetaan...", "Saving..."):t("Tallenna hyllyvalinnat", "Save rack selections")}</button>
     {changed.length>0 && <p>{t("Tallenna muutokset ennen kuvan lataamista.", "Save changes before downloading a label.")}</p>}
     {notice && <p role="status">{notice}</p>}
-    {preview && <img className="rack-label-preview" src={preview} alt={t("Hyllyn ovikyltin esikatselu", "Rack door label preview")} />}
+    {preview && <img className="rack-label-preview" src={preview} loading="lazy" decoding="async" alt={t("Hyllyn ovikyltin esikatselu", "Rack door label preview")} />}
   </section>;
 }

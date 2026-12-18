@@ -8,6 +8,7 @@ import { LETTERHEAD } from "./letterhead.js";
 import { LanguageProvider, useLanguage } from "./Language.jsx";
 import AdminRoute from "./AdminRoute.jsx";
 import PageMetadata from "./components/PageMetadata.jsx";
+import HolidayNotice from "./components/HolidayNotice.jsx";
 
 const MenuPage = lazy(() => import("./pages/MenuPage.jsx"));
 const OrderConfirmation = lazy(() => import("./pages/OrderReceiptConfirmation.jsx"));
@@ -48,6 +49,9 @@ function Header() {
           src="/images/LOGO.jpeg"
           alt="Desi Dawat Food & Catering"
           className="brand-logo"
+          width="1254"
+          height="1254"
+          decoding="async"
         />
 
         <span className="brand-text">
@@ -102,6 +106,7 @@ function Storefront() {
     <div className="app-shell">
       <PageMetadata />
       <Header />
+      <HolidayNotice />
 
       <main>
         <Suspense fallback={<p className="notice" role="status">Loading page… / Ladataan sivua…</p>}>
@@ -168,7 +173,7 @@ function Storefront() {
         <div className="site-footer-main">
           <section className="site-footer-brand" aria-label="Tietoa Desi Dawatista / About Desi Dawat">
             <Link to="/" className="site-footer-brand-link">
-              <img src={LETTERHEAD.logo} alt="" />
+              <img src={LETTERHEAD.logo} alt="" width="1254" height="1254" loading="lazy" decoding="async" />
               <span>{LETTERHEAD.name}</span>
             </Link>
             <p className="site-footer-business-details">

@@ -1,3 +1,4 @@
+import "../admin-styles.css";
 import { useLanguage } from "../Language.jsx";
 import { printSelfCheckPlan, currentSelfCheckMonth } from "../utils/selfCheckPlan.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -40,16 +41,16 @@ const flyerAllergenOptions = [
 ];
 
 const allergenIconAssetPaths = {
-  A1: "/images/allergen-icons/A1-gluten-cereals.png",
-  A2: "/images/allergen-icons/A2-peanuts.png",
-  A3: "/images/allergen-icons/A3-soybeans.png",
-  A4: "/images/allergen-icons/A4-milk.png",
-  A5: "/images/allergen-icons/A5-nuts.png",
-  A6: "/images/allergen-icons/A6-mustard.png",
-  A7: "/images/allergen-icons/A7-celery.png",
-  A8: "/images/allergen-icons/A8-sesame.png",
-  A9: "/images/allergen-icons/A9-sulphites.png",
-  A10: "/images/allergen-icons/A10-lupin.png",
+  A1: "/images/allergen-icons/A1-gluten-cereals.webp",
+  A2: "/images/allergen-icons/A2-peanuts.webp",
+  A3: "/images/allergen-icons/A3-soybeans.webp",
+  A4: "/images/allergen-icons/A4-milk.webp",
+  A5: "/images/allergen-icons/A5-nuts.webp",
+  A6: "/images/allergen-icons/A6-mustard.webp",
+  A7: "/images/allergen-icons/A7-celery.webp",
+  A8: "/images/allergen-icons/A8-sesame.webp",
+  A9: "/images/allergen-icons/A9-sulphites.webp",
+  A10: "/images/allergen-icons/A10-lupin.webp",
 };
 
 const renderAllergenIconPng = async (code) => {
@@ -558,10 +559,10 @@ export default function FlyerManagement({ token, publicMode = false }) {
           </li>;
         })}
       </ol>
-      {category === "Curries" && <img className="community-ad-card-photo community-ad-paneer-photo" src="/images/Paneer%20Tikka%20Masala.webp" alt={ui("Paneer Tikka Masala")} />}
+      {category === "Curries" && <img className="community-ad-card-photo community-ad-paneer-photo" src="/images/Paneer%20Tikka%20Masala.webp" alt={ui("Paneer Tikka Masala")} width="900" height="507" decoding="async" />}
       {category === "Combo Meals" && <>
-        <img className="community-ad-card-photo community-ad-meal-photo" src="/images/Paneer-Kofta-Rice-Puri-Bhature.png" alt={ui("Paneer Kofta with rice, puri and bhature")} />
-        <img className="community-ad-card-photo community-ad-kofta-photo" src="/images/Paneer-Kofta.jpeg" alt={ui("Paneer Kofta")} />
+        <img className="community-ad-card-photo community-ad-meal-photo" src="/images/Paneer-Kofta-Rice-Puri-Bhature.webp" width="1377" height="1142" alt={ui("Paneer Kofta with rice, puri and bhature")} />
+        <img className="community-ad-card-photo community-ad-kofta-photo" src="/images/Paneer-Kofta.jpeg" alt={ui("Paneer Kofta")} width="863" height="857" decoding="async" />
       </>}
     </section>;
   }
@@ -614,7 +615,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
       const contentWidth = pageWidth - margin * 2;
       staging = document.createElement("div");
       Object.assign(staging.style, { position: "fixed", left: "-10000px", top: "0", width: "760px", padding: "28px", boxSizing: "border-box", background: "#fffaf3", color: "#35231d", font: "16px Arial,sans-serif" });
-      staging.innerHTML = `<header style="display:flex;align-items:stretch;gap:14px;padding:10px;margin-bottom:4px;border:2px solid #c79b35;background:#fffdf8;color:#791d2a;box-sizing:border-box"><div class="pdf-weekly-hours-slot" style="flex:0 0 44%;display:flex;align-items:stretch"></div><div style="flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:12px"><img src="${escapeHtml(new URL(LETTERHEAD.logo, window.location.origin).href)}" alt="Desi Dawat" style="display:block;width:66px;height:66px;object-fit:contain;flex:0 0 66px"><div style="min-width:0;text-align:left"><h1 style="margin:0 0 3px;color:#791d2a;font:700 24px/1.1 Georgia,serif;letter-spacing:.3px">${escapeHtml(LETTERHEAD.name)}</h1><p style="margin:2px 0;font:700 10px/1.25 Arial,sans-serif">${escapeHtml(LETTERHEAD.finnish)}</p><p style="margin:2px 0;font:700 10px/1.25 Arial,sans-serif">${escapeHtml(LETTERHEAD.english)}</p><p style="margin:2px 0;font:600 9px/1.25 Arial,sans-serif">${escapeHtml(LETTERHEAD.address)} &nbsp;|&nbsp; Puh. / Tel. ${escapeHtml(LETTERHEAD.phone)}</p><p style="margin:2px 0;font:600 9px/1.25 Arial,sans-serif">Email: ${escapeHtml(LETTERHEAD.email)}</p></div></div></header><h1 style="text-align:center;color:#791d2a;font:700 22px Georgia,serif;margin:8px 0 10px;padding-bottom:7px;border-bottom:2px solid #c79b35">${finnish ? "RUOKALISTA" : "MENU CARD"}</h1>`;
+      staging.innerHTML = `<header style="display:flex;align-items:stretch;gap:14px;padding:10px;margin-bottom:4px;border:2px solid #c79b35;background:#fffdf8;color:#791d2a;box-sizing:border-box"><div class="pdf-weekly-hours-slot" style="flex:0 0 44%;display:flex;align-items:stretch"></div><div style="flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:12px"><img src="${escapeHtml(new URL(LETTERHEAD.logo, window.location.origin).href)}" alt="Desi Dawat" width="1254" height="1254" style="display:block;width:66px;height:66px;object-fit:contain;flex:0 0 66px"><div style="min-width:0;text-align:left"><h1 style="margin:0 0 3px;color:#791d2a;font:700 24px/1.1 Georgia,serif;letter-spacing:.3px">${escapeHtml(LETTERHEAD.name)}</h1><p style="margin:2px 0;font:700 10px/1.25 Arial,sans-serif">${escapeHtml(LETTERHEAD.finnish)}</p><p style="margin:2px 0;font:700 10px/1.25 Arial,sans-serif">${escapeHtml(LETTERHEAD.english)}</p><p style="margin:2px 0;font:600 9px/1.25 Arial,sans-serif">${escapeHtml(LETTERHEAD.address)} &nbsp;|&nbsp; Puh. / Tel. ${escapeHtml(LETTERHEAD.phone)}</p><p style="margin:2px 0;font:600 9px/1.25 Arial,sans-serif">Email: ${escapeHtml(LETTERHEAD.email)}</p></div></div></header><h1 style="text-align:center;color:#791d2a;font:700 22px Georgia,serif;margin:8px 0 10px;padding-bottom:7px;border-bottom:2px solid #c79b35">${finnish ? "RUOKALISTA" : "MENU CARD"}</h1>`;
       const hoursEntries = pdfOpeningHours;
       const getPdfPeriod = (entry) => {
         const periods = [];
@@ -1925,7 +1926,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
     const dayFlyerHeaderMarkup = isSelectedDayFlyer ? `
       <header class="day-flyer-masthead">
         <div class="day-flyer-brand">
-          <img src="${escapeHtml(new URL(LETTERHEAD.logo, window.location.origin).href)}" alt="Desi Dawat logo" />
+          <img src="${escapeHtml(new URL(LETTERHEAD.logo, window.location.origin).href)}" alt="Desi Dawat logo" width="1254" height="1254" />
           <div class="day-flyer-brand-copy">
             <h1>${escapeHtml(LETTERHEAD.name)}</h1>
             <p><strong>${escapeHtml(LETTERHEAD.finnish)}</strong></p>
@@ -2055,7 +2056,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         try { imageOrigin = new URL(rawImageUrl, window.location.origin).origin; } catch { /* fallback below */ }
         const canCanvasOptimize = imageOrigin === window.location.origin || imageOrigin === API_ORIGIN;
         const crossOrigin = canCanvasOptimize ? 'crossorigin="anonymous"' : "";
-        return `<article class="dish">${number}<img ${crossOrigin} src="${imageUrl}" alt="${itemName}" data-fallback="${escapeHtml(new URL(getFlyerFallbackUrl(item), window.location.origin).href)}"><div class="details"><strong>${name}${allergenCodeMarkup}</strong>${desc}</div><b class="dish-price">€${Number(item.price_eur || 0).toFixed(2)}</b></article>`;
+        return `<article class="dish">${number}<img ${crossOrigin} src="${imageUrl}" alt="${itemName}" width="900" height="507" data-fallback="${escapeHtml(new URL(getFlyerFallbackUrl(item), window.location.origin).href)}"><div class="details"><strong>${name}${allergenCodeMarkup}</strong>${desc}</div><b class="dish-price">€${Number(item.price_eur || 0).toFixed(2)}</b></article>`;
       };
       const menuMarkup = format === "today-special"
         ? flyerItems.map(renderDish).join("")
@@ -2071,7 +2072,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
       const selectedAllergens = flyerAllergenOptions.filter(([code]) => usedAllergenCodes.has(code));
       const allergenIconImages = new Map(await Promise.all(selectedAllergens.map(async ([code]) => [code, await renderAllergenIconPng(code)])));
       const allergenLegendMarkup = selectedAllergens.length
-        ? `<aside class="flyer-allergen-legend"><h2>Allergen information / Allergeenitiedot</h2><p>Allergens listed below may be present in dishes marked with the corresponding code. / Alla lueteltuja allergeeneja saattaa esiintyä ruoissa, joissa on vastaava koodi.</p><ul>${selectedAllergens.map(([code, label]) => `<li><img src="${allergenIconImages.get(code)}" alt=""><strong>${code}</strong><span>— ${escapeHtml(label)}</span></li>`).join("")}</ul><small>Kerrothan meille mahdollisista ruoka-allergioistasi. / Please inform us of any food allergies.</small></aside>`
+        ? `<aside class="flyer-allergen-legend"><h2>Allergen information / Allergeenitiedot</h2><p>Allergens listed below may be present in dishes marked with the corresponding code. / Alla lueteltuja allergeeneja saattaa esiintyä ruoissa, joissa on vastaava koodi.</p><ul>${selectedAllergens.map(([code, label]) => `<li><img src="${allergenIconImages.get(code)}" alt="" width="128" height="128"><strong>${code}</strong><span>— ${escapeHtml(label)}</span></li>`).join("")}</ul><small>Kerrothan meille mahdollisista ruoka-allergioistasi. / Please inform us of any food allergies.</small></aside>`
         : "";
       const title = format === "today-special"
         ? "PÄIVÄN ERIKOISET / TODAY’S SPECIAL"
@@ -2296,7 +2297,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 <label>{ui("Upload food image")}<input type="file" accept="image/*" onChange={uploadCustomDishImage} disabled={uploadingCustomDishImage} />
                   {uploadingCustomDishImage && <small>{ui("Uploading image…")}</small>}
                 </label>
-                {customDishDraft.image_url && <div className="flyer-custom-special-preview"><img src={resolveImageUrl(customDishDraft.image_url)} alt={ui("New dish preview")} /><button type="button" onClick={() => setCustomDishDraft((draft) => ({ ...draft, image_url: "" }))}>{ui("Remove image")}</button></div>}
+                {customDishDraft.image_url && <div className="flyer-custom-special-preview"><img src={resolveImageUrl(customDishDraft.image_url)} alt={ui("New dish preview")} loading="lazy" decoding="async" /><button type="button" onClick={() => setCustomDishDraft((draft) => ({ ...draft, image_url: "" }))}>{ui("Remove image")}</button></div>}
                 <fieldset className="flyer-custom-special-allergens"><legend>{ui("Allergens")}</legend>
                   {flyerAllergenOptions.map(([code, label]) => <label key={code}><input type="checkbox" checked={customDishDraft.allergen_codes.includes(code)} onChange={(event) => setCustomDishDraft((draft) => ({ ...draft, allergen_codes: event.target.checked ? [...draft.allergen_codes, code] : draft.allergen_codes.filter((value) => value !== code) }))} />{ui(code)} · {ui(label)}</label>)}
                 </fieldset>
@@ -2305,7 +2306,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 <button type="button" onClick={addCustomSpecial} disabled={uploadingCustomDishImage || savingCustomDish}>{ui(savingCustomDish ? "Saving…" : "Save dish and add")}</button>
               </div>
               {customSpecialItems.length > 0 && <ul className="flyer-custom-special-list">{customSpecialItems.map((item) => <li key={item.item_id}>
-                {item.image_url && <img src={resolveImageUrl(item.image_url)} alt={ui("")} />}
+                {item.image_url && <img src={resolveImageUrl(item.image_url)} alt={ui("")} loading="lazy" decoding="async" />}
                 <span><strong>{ui(item.display_code)}. {ui(item.item_name)}</strong> — €{ui(Number(item.price_eur).toFixed(2))}{ui(item.quantity_serving ? ` · ${item.quantity_serving}` : "")}{ui(item.short_information ? ` · ${item.short_information}` : "")}{ui(!item.is_available ? " · Excluded from flyer" : "")}</span>
                 <button type="button" onClick={() => setCustomSpecialItems((current) => current.filter((dish) => dish.item_id !== item.item_id))} aria-label={`Remove ${item.item_name}`}>{ui("Remove")}</button>
               </li>)}</ul>}
@@ -2342,7 +2343,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 {ui(downloadingCommunityFlyer ? "Creating flyer…" : t("Luo mainos PNG-muodossa", "Create community flyer PNG"))}
               </button>
             </div>
-            {communityFlyerDownload && <img className="community-flyer-preview" src={communityFlyerDownload.url} alt={ui("Preview of the Desi Dawat community flyer")} />}
+            {communityFlyerDownload && <img className="community-flyer-preview" src={communityFlyerDownload.url} loading="lazy" decoding="async" alt={ui("Preview of the Desi Dawat community flyer")} />}
           </div>
           {/* COMMUNITY FLYER END */}
           </div>
@@ -2354,20 +2355,20 @@ export default function FlyerManagement({ token, publicMode = false }) {
             <div className="flyer-qr-code-grid">
               {[
                 { label: "Google Reviews", src: "/images/qr-codes/google-reviews.png", filename: "google-reviews.png", alt: "QR code for Google Reviews" },
-                { label: "Join WhatsApp Group", src: "/images/qr-codes/whatsapp-group.jpeg", previewSrc: "/images/whatsapp-community-group-qr.png", filename: "whatsapp-group.jpeg", alt: "QR code for the Desi Dawat WhatsApp group" },
+                { label: "Join WhatsApp Group", src: "/images/qr-codes/whatsapp-group.jpeg", previewSrc: "/images/whatsapp-community-group-qr.webp", filename: "whatsapp-group.jpeg", alt: "QR code for the Desi Dawat WhatsApp group" },
                 { label: "Payment QR", src: "/images/qr-codes/payment.jpeg", filename: "payment.jpeg", alt: "Desi Dawat payment QR code" },
                 { label: "Online Order Form", src: "/images/qr-codes/online-order-form.png", filename: "online-order-form.png", alt: "QR code for the online order form" },
               ].map(({ label, src, previewSrc, filename, alt }) => <article className="flyer-qr-code-card" key={label}>
                 <h4>{ui(t(({"Google Reviews":"Google-arvostelut","Join WhatsApp Group":"Liity WhatsApp-ryhmään","Payment QR":"Maksamisen QR-koodi","Online Order Form":"Tilauslomake"})[label] || label, label))}</h4>
                 <a className="flyer-qr-code-preview flyer-qr-code-image" href={src} download={filename} aria-label={`Download ${label}`}>
-                  <img src={previewSrc || src} alt={alt} />
+                  <img src={previewSrc || src} alt={alt} loading="lazy" decoding="async" />
                 </a>
                 <a className="flyer-qr-code-download" href={src} download={filename}>{ui(t("Lataa", "Download"))} {ui(t(({"Google Reviews":"Google-arvostelut","Join WhatsApp Group":"WhatsApp-ryhmä","Payment QR":"Maksamisen QR-koodi","Online Order Form":"Tilauslomake"})[label] || label, label))}</a>
               </article>)}
                 <article className="flyer-qr-code-card flyer-logo-download-card">
                   <h4>{ui("Desi Dawat Logo")}</h4>
                   <a className="flyer-qr-code-preview flyer-qr-code-image" href={LETTERHEAD.logo} download="Desi-Dawat-Logo.jpeg" aria-label={t("Lataa logo", "Download Logo")}>
-                    <img src={LETTERHEAD.logo} alt={ui("Desi Dawat Food & Catering logo")} />
+                    <img src={LETTERHEAD.logo} alt={ui("Desi Dawat Food & Catering logo")} width="1254" height="1254" loading="lazy" decoding="async" />
                   </a>
                   <a className="flyer-qr-code-download flyer-logo-download" href={LETTERHEAD.logo} download="Desi-Dawat-Logo.jpeg">{ui(t("Lataa logo", "Download Logo"))}</a>
                 </article>
@@ -2386,7 +2387,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 {getFlyerScheduleLines(openingHours).map((line) => <p key={line}>{ui(line)}</p>)}
               </section>
               <div className="community-ad-brand">
-                <img src={LETTERHEAD.logo} alt={ui("Desi Dawat logo")} />
+                <img src={LETTERHEAD.logo} alt={ui("Desi Dawat logo")} width="1254" height="1254" decoding="async" />
                 <div>
                   <h1>{ui(LETTERHEAD.name)}</h1>
                   <p>{ui(LETTERHEAD.finnish)}</p>
@@ -2408,7 +2409,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
               {communityFlyerGroups.filter((group) => group.category === "Curries").map(renderCommunityFlyerCategory)}
               <div className="community-ad-middle-column">
                 {communityFlyerGroups.filter((group) => ["Breads & Rice", "Starters & Drinks"].includes(group.category)).map(renderCommunityFlyerCategory)}
-                <img className="community-ad-card-photo community-ad-chole-photo" src="/images/Chole.webp" alt={ui("Chole")} />
+                <img className="community-ad-card-photo community-ad-chole-photo" src="/images/Chole.webp" alt={ui("Chole")} width="900" height="507" decoding="async" />
               </div>
               {communityFlyerGroups.filter((group) => group.category === "Combo Meals").map(renderCommunityFlyerCategory)}
             </main>
@@ -2435,7 +2436,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 <h3>{ui("Allergeenikoodit")}</h3>
                 <div className="community-ad-allergen-grid">
                   {[["A1", "Gluteenia sisältävät viljat"], ["A3", "Soija"], ["A4", "Maito ja maitotuotteet"], ["A5", "Pähkinät"]].map(([code, label]) => <div className="community-ad-allergen" key={code}>
-                    <img src={allergenIconAssetPaths[code]} alt={ui("")} /><span><b>{ui(code)}</b> {ui(label)}</span>
+                    <img src={allergenIconAssetPaths[code]} alt={ui("")} width="128" height="128" decoding="async" /><span><b>{ui(code)}</b> {ui(label)}</span>
                   </div>)}
                 </div>
               </div>
@@ -2445,7 +2446,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                   <h3>{ui("Liity WhatsApp-ryhmäämme")}</h3>
                   <p>{ui("Skannaa QR-koodi ja liity mukaan")}</p>
                 </div>
-                <img src="/images/whatsapp-community-group-qr.png" alt={ui("QR-koodi Desi Dawatin WhatsApp-ryhmään liittymiseen")} />
+                <img src="/images/whatsapp-community-group-qr.webp" width="475" height="475" decoding="async" alt={ui("QR-koodi Desi Dawatin WhatsApp-ryhmään liittymiseen")} />
               </aside>
               {/* COMMUNITY FLYER END */}
               <p>{ui("Kasvisruokaa · Tuoreena valmistettua · Aitoja intialaisia makuja")}</p>

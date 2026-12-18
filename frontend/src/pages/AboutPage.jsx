@@ -49,7 +49,7 @@ export default function AboutPage() {
                     {media.media_type === "video" ? (
                       <video controls preload="metadata" src={src} aria-label={ui("Desi Dawat video")} />
                     ) : (
-                      <img src={src} alt={media.alt_text || "Desi Dawat kitchen and food"} loading="lazy" />
+                      <img src={src} alt={media.alt_text || "Desi Dawat kitchen and food"} loading="lazy" decoding="async" />
                     )}
                   </figure>
                 );

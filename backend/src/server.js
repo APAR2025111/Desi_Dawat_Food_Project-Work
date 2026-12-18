@@ -8,6 +8,7 @@ import { normalizeInventoryBatches } from "./inventoryBatches.js";
 import { parseInventoryStorageZone, storageZoneForCategory, presentStorageZone } from "./inventoryStorage.js";
 
 import express from "express";
+import compression from "compression";
 import { createScreenImageRouter } from "./screenImages.js";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -15,6 +16,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { pool } from "./db.js";
 import { requireAdmin, requireCustomer } from "./auth.js";
+import { registerHolidayRoutes } from "./holidaySettings.js";
 import { getPreferredOrderDecision } from "./openingHours.js";
 import { BIRTHDAY_DISCOUNT_PERCENT, getBirthdayOfferYear, isValidDateOfBirth } from "./birthdayOffer.js";
 import multer from "multer";
@@ -130,9 +132,14 @@ const allowedOrigins = new Set(
     .map((origin) => origin.trim())
     .filter(Boolean)
 );
+allowedOrigins.add("https://whatspp-webform-desi-dawat.netlify.app");
 if (process.env.NODE_ENV !== "production") {
   allowedOrigins.add("http://localhost:5173");
   allowedOrigins.add("http://127.0.0.1:5173");
+  allowedOrigins.add("http://localhost:4173");
+  allowedOrigins.add("http://127.0.0.1:4173");
+  allowedOrigins.add("http://localhost:5174");
+  allowedOrigins.add("http://127.0.0.1:5174");
 }
 
 app.use(
@@ -155,6 +162,9 @@ app.use((_req, res, next) => {
   res.setHeader("X-Frame-Options", "DENY");
   next();
 });
+// Compress API/JSON and text responses (gzip) so menu data travels smaller. Only responses are compressed;
+// incoming request bodies (including the raw Stripe webhook body) are never touched.
+app.use(compression());
 
 function verifyStripeSignature(rawBody, signatureHeader, secret) {
   const parts = String(signatureHeader || "").split(",");
@@ -582,7 +592,7 @@ app.post("/api/admin/orders/refresh-stripe-payments", requireAdmin, async (_req,
 });
 
 app.use("/api/screen-images", createScreenImageRouter(uploadDir));
-app.use("/uploads", express.static(uploadDir));
+app.use("/uploads", express.static(uploadDir, { maxAge: "7d", etag: true, lastModified: true }));
 app.use("/api/admin/documents", createDocumentRouter({
   pool,
   requireAdmin,
@@ -629,6 +639,8 @@ app.put("/api/admin/about", requireAdmin, async (req, res) => {
 });
 
 /* Opening hours: public read and admin update */
+
+const holidayStore = registerHolidayRoutes(app, { requireAdmin });
 
 app.get("/api/opening-hours", async (_req, res) => {
   try {
@@ -2048,6 +2060,10 @@ app.post("/api/orders", (req, res, next) => {
     !Array.isArray(items) || items.length === 0 || items.length > 50
   ) {
     return res.status(400).json({ message: "Please provide valid customer and order details." });
+  }
+  const holidayBlockError = await holidayStore.validateOrderDateNotInHoliday(effectivePreferredDate);
+  if (holidayBlockError) {
+    return res.status(400).json({ message: holidayBlockError, error: holidayBlockError, code: "HOLIDAY_CLOSED" });
   }
 
   if (
@@ -3677,7 +3693,7 @@ app.delete("/api/admin/about/media/:id", requireAdmin, async (req, res) => {
   }
 });
 
-app.use("/uploads", express.static(uploadDir));
+app.use("/uploads", express.static(uploadDir, { maxAge: "7d", etag: true, lastModified: true }));
 
 // Inventory size validation: the Size column accepts gm/ml measurements only; package counts belong in Unit.
 function isValidInventorySize(value) {

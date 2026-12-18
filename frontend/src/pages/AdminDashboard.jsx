@@ -1,3 +1,4 @@
+import "../admin-styles.css";
 import { useLanguage } from "../Language.jsx";
 
 import React from "react";
@@ -12,8 +13,8 @@ const sections = [
     path: "/admin/about",
   },
   {
-    title: "Time Management",
-    description: "Opening hours and daily schedule",
+    title: "Date and Time Management",
+    description: "Opening hours, daily schedule and holiday closures",
     icon: "◷",
     path: "/admin/time",
   },

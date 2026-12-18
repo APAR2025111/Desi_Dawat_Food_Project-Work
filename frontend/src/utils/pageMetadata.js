@@ -16,7 +16,7 @@ const pages = {
   "/admin/login": ["Admin Sign In", "Ylläpidon kirjautuminen"],
   "/admin/about": ["About Us Management", "Esittelysivun hallinta"],
   "/admin/console": ["Admin Console", "Ylläpitokonsoli"],
-  "/admin/time": ["Opening Hours", "Aukioloaikojen hallinta"],
+  "/admin/time": ["Date and Time Management", "Päivä- ja aukioloaikojen hallinta"],
   "/admin/inventory": ["Inventory Management", "Varastonhallinta"],
   "/admin/flyers": ["Flyer Management", "Esitteiden hallinta"],
   "/admin/menu": ["Menu Management", "Ruokalistan hallinta"],
