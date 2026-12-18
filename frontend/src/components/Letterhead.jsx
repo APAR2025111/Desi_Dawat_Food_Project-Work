@@ -11,7 +11,7 @@ export default function Letterhead({ className = "desi-letterhead", logoSrc = LE
         ))}
       </section>
       <div className="desi-letterhead-brand">
-        <img src={logoSrc} alt="Desi Dawat logo" />
+        <img src={logoSrc} alt="Desi Dawat logo" width="1254" height="1254" decoding="async" />
         <div className="desi-letterhead-details">
           <h1>{LETTERHEAD.name}</h1>
           <p>{LETTERHEAD.finnish}</p>

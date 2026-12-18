@@ -1,3 +1,6 @@
+﻿import { getHolidaySettings } from "../api.js";
+import { getHolidayNoticeContent, isHolidayActiveToday } from "../utils/holidaySettings.js";
+import { businessDateKey } from "../utils/businessTime.js";
 import { Link, useNavigate } from "react-router-dom";
 import ModalDialog from "../components/ModalDialog.jsx";
 import { useLanguage } from "../Language.jsx";
@@ -64,10 +67,10 @@ const MENU_NUMBERS = {
 };
 const WHATSAPP_NUMBER = "358449803211";
 const ALLERGEN_INFO = {
-  A1: { nameFi: "Gluteenia sisältävät viljat", nameEn: "Cereals containing gluten", icon: "/images/allergen-icons/A1-gluten-cereals.png" },
-  A3: { nameFi: "Soijapavut ja soijapaputuotteet", nameEn: "Soybeans and soybean products", icon: "/images/allergen-icons/A3-soybeans.png" },
-  A4: { nameFi: "Maito ja maitotuotteet (laktoosi mukaan lukien)", nameEn: "Milk and milk products (including lactose)", icon: "/images/allergen-icons/A4-milk.png" },
-  A5: { nameFi: "Pähkinät ja pähkinätuotteet", nameEn: "Nuts and nut products", icon: "/images/allergen-icons/A5-nuts.png" },
+  A1: { nameFi: "Gluteenia sisältävät viljat", nameEn: "Cereals containing gluten", icon: "/images/allergen-icons/A1-gluten-cereals.webp" },
+  A3: { nameFi: "Soijapavut ja soijapaputuotteet", nameEn: "Soybeans and soybean products", icon: "/images/allergen-icons/A3-soybeans.webp" },
+  A4: { nameFi: "Maito ja maitotuotteet (laktoosi mukaan lukien)", nameEn: "Milk and milk products (including lactose)", icon: "/images/allergen-icons/A4-milk.webp" },
+  A5: { nameFi: "Pähkinät ja pähkinätuotteet", nameEn: "Nuts and nut products", icon: "/images/allergen-icons/A5-nuts.webp" },
 };
 
 function formatEuro(value) {
@@ -85,17 +88,9 @@ function getOpeningHour(date) {
   return [0, 6].includes(date.getDay()) ? 16 : 19;
 }
 
-function getDefaultOrderTime(orderDate = new Date()) {
-  const now = new Date();
-  const openingHour = getOpeningHour(orderDate);
+function getDefaultOrderTime(now = new Date()) {
   const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
-  if (localDateString(orderDate) === localDateString(now) && localDateString(oneHourFromNow) === localDateString(now)) {
-    const candidateMinutes = oneHourFromNow.getHours() * 60 + oneHourFromNow.getMinutes();
-    if (candidateMinutes >= openingHour * 60 && candidateMinutes < 21 * 60) {
-      return oneHourFromNow.toTimeString().slice(0, 5);
-    }
-  }
-  return `${String(openingHour).padStart(2, "0")}:00`;
+  return oneHourFromNow.toTimeString().slice(0, 5);
 }
 
 export default function WhatsAppOrderFormPage() {
@@ -115,9 +110,30 @@ export default function WhatsAppOrderFormPage() {
   const [fulfilment, setFulfilment] = useState("pickup");
   const [error, setError] = useState("");
   const [openInfoPanel, setOpenInfoPanel] = useState(null);
+  const [holidaySettings, setHolidaySettings] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getHolidaySettings()
+      .then((data) => {
+        if (active && data) setHolidaySettings(data);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const holidayActive = useMemo(() => isHolidayActiveToday(holidaySettings, businessDateKey()), [holidaySettings]);
+  const holidayNoticeFi = useMemo(() => (holidayActive ? getHolidayNoticeContent(holidaySettings, "fi") : null), [holidayActive, holidaySettings]);
+  const holidayNoticeEn = useMemo(() => (holidayActive ? getHolidayNoticeContent(holidaySettings, "en") : null), [holidayActive, holidaySettings]);
   const [selectedAllergenCode, setSelectedAllergenCode] = useState(null);
   const [expandedMenuGroup, setExpandedMenuGroup] = useState(null);
-  const [orderTime, setOrderTime] = useState(() => getDefaultOrderTime());
+  const [chosenTime, setChosenTime] = useState(null);
+  const [defaultTime, setDefaultTime] = useState(() => getDefaultOrderTime());
+  const orderTime = chosenTime ?? defaultTime;
+  useEffect(() => {
+    const timer = window.setInterval(() => setDefaultTime(getDefaultOrderTime()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const whatsappOrderSent = useRef(false);
   // When the customer returns from WhatsApp (including a back-forward cache restore), start a fresh order.
   useEffect(() => {
@@ -127,6 +143,7 @@ export default function WhatsAppOrderFormPage() {
       setQuantities({});
       setChoices({});
       setError("");
+      setChosenTime(null);
     }
     window.addEventListener("pageshow", resetAfterWhatsApp);
     return () => window.removeEventListener("pageshow", resetAfterWhatsApp);
@@ -157,20 +174,22 @@ export default function WhatsAppOrderFormPage() {
 
     const values = new FormData(form);
     const phone = String(values.get("customer_phone") || "").trim();
-    const date = localDateString();
-    const time = String(values.get("order_time") || "");
+    const now = new Date();
+    const defaultDate = new Date(now.getTime() + 60 * 60 * 1000);
+    const date = localDateString(chosenTime === null ? defaultDate : now);
+    const time = chosenTime === null ? getDefaultOrderTime(now) : String(values.get("order_time") || "");
     const requestedAt = new Date(`${date}T${time}`);
     if (!date || !time || Number.isNaN(requestedAt.getTime())) {
       setError("Valitse toivomasi aika. / Please choose your preferred time.");
       return;
     }
-    if (requestedAt.getTime() < Date.now()) {
+    if (chosenTime !== null && requestedAt.getTime() < Date.now()) {
       setError("Valitse tuleva aika tälle päivälle. / Please choose a future time for today.");
       return;
     }
     const openingHour = getOpeningHour(requestedAt);
     const requestedMinutes = requestedAt.getHours() * 60 + requestedAt.getMinutes();
-    if (requestedMinutes < openingHour * 60 || requestedMinutes >= 21 * 60) {
+    if (chosenTime !== null && (requestedMinutes < openingHour * 60 || requestedMinutes >= 21 * 60)) {
       setError(`Aika ei ole aukioloaikojen sisällä. Tänä päivänä olemme avoinna ${openingHour}:00–21:00. / That time is outside opening hours. We are open ${openingHour}:00–21:00 on this day.`);
       return;
     }
@@ -242,7 +261,21 @@ export default function WhatsAppOrderFormPage() {
           <p className="whatsapp-order-hero-fi" lang="fi" hidden={language !== "fi"}>{ui("Valitse annokset ja määrät. Lähetä tilaus meille WhatsAppissa.")}</p>
           <p className="whatsapp-order-hero-en" lang="en" hidden={language !== "en"}>{ui("Choose your dishes and quantities, then send your order to us on WhatsApp.")}</p>
         </div>
-        <img className="whatsapp-order-hero-logo" src="/images/LOGO.jpeg" alt={ui("Desi Dawat")} />
+        {holidayNoticeFi && holidayNoticeEn ? (
+          <div className="dd-wa-hero-holiday" role="status" aria-live="polite">
+            <div className="dd-wa-hero-holiday-row" lang="fi">
+              <span className="dd-wa-hero-holiday-pill">{holidayNoticeFi.closedLabel}</span>
+              <span className="dd-wa-hero-holiday-cue">{holidayNoticeFi.cue}</span>
+              <span className="dd-wa-hero-holiday-dates">{holidayNoticeFi.dateRange} · {holidayNoticeFi.reopenLabel} {holidayNoticeFi.reopenDate}</span>
+            </div>
+            <div className="dd-wa-hero-holiday-row" lang="en">
+              <span className="dd-wa-hero-holiday-pill">{holidayNoticeEn.closedLabel}</span>
+              <span className="dd-wa-hero-holiday-cue">{holidayNoticeEn.cue}</span>
+              <span className="dd-wa-hero-holiday-dates">{holidayNoticeEn.dateRange} · {holidayNoticeEn.reopenLabel} {holidayNoticeEn.reopenDate}</span>
+            </div>
+          </div>
+        ) : null}
+        <img className="whatsapp-order-hero-logo" src="/images/LOGO.jpeg" alt={ui("Desi Dawat")} width="1254" height="1254" decoding="async" />
       </div>
 
       <div className="whatsapp-order-info">
@@ -296,7 +329,7 @@ export default function WhatsAppOrderFormPage() {
                 {group.items.map((item) => (
                   <article className={`whatsapp-menu-item${quantities[item.id] ? " is-selected" : ""}`} key={item.id}>
                     {item.image ? (
-                      <img className="whatsapp-menu-item-image" src={item.image} alt={item.name} loading="lazy" />
+                      <img className="whatsapp-menu-item-image" src={item.image} alt={item.name} width="185" height="180" loading="lazy" decoding="async" />
                     ) : (
                       <span className="whatsapp-menu-item-placeholder" aria-hidden="true">{ui(item.name.slice(0, 1))}</span>
                     )}
@@ -393,7 +426,7 @@ export default function WhatsAppOrderFormPage() {
 
             <label>
               <span className="whatsapp-label-fi" hidden={language !== "fi"}>{ui("Toivottu aika")}<i aria-hidden="true">*</i></span><span className="whatsapp-label-en" hidden={language !== "en"}>{ui("Preferred time")}</span>
-              <input name="order_time" type="time" min="16:00" max="20:59" value={orderTime} onChange={(event) => setOrderTime(event.target.value)} required />
+              <input name="order_time" type="time" value={orderTime} onChange={(event) => setChosenTime(event.target.value)} required />
             </label>
 
             <label>
@@ -422,7 +455,7 @@ export default function WhatsAppOrderFormPage() {
             <p className="allergen-dialog-intro">{ui("This dish contains the allergen shown below. / Tämä annos sisältää alla mainitun allergeenin.")}</p>
             <div className="allergen-dialog-list is-detail">
               <article className="allergen-dialog-item">
-                <img src={ALLERGEN_INFO[selectedAllergenCode].icon} alt={ui("")} aria-hidden="true" />
+                <img src={ALLERGEN_INFO[selectedAllergenCode].icon} alt={ui("")} aria-hidden="true" width="128" height="128" loading="lazy" decoding="async" />
                 <div>
                   <strong>{ui(selectedAllergenCode)}</strong>
                   <p><span lang="fi" hidden={language !== "fi"}>{ui(ALLERGEN_INFO[selectedAllergenCode].nameFi)}</span><span className="allergen-dialog-english" lang="en" hidden={language !== "en"}>{ui(ALLERGEN_INFO[selectedAllergenCode].nameEn)}</span></p>
@@ -436,3 +469,5 @@ export default function WhatsAppOrderFormPage() {
     </section>
   );
 }
+
+

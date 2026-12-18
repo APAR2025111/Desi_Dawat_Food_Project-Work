@@ -25,6 +25,9 @@ export default function OrderConfirmation() {
           src="/images/LOGO.jpeg"
           alt={ui("Desi Dawat logo")}
           className="confirmation-logo"
+          width="1254"
+          height="1254"
+          decoding="async"
         />
 
         <div className="confirmation-success">🎉 😊 ❤️</div>

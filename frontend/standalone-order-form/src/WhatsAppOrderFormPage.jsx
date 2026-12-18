@@ -1,4 +1,36 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+
+const HOLIDAY_API_URL = (typeof window !== "undefined" && window.DESI_DAWAT_HOLIDAY_API_URL) || "/api/holiday-settings";
+
+function getHelsinkiTodayIso() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Helsinki",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const byType = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return byType.year + "-" + byType.month + "-" + byType.day;
+}
+
+function getNextIsoDay(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + 1));
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatIsoFi(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return d + "." + m + "." + y;
+}
+
+function formatIsoEn(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
+    new Date(Date.UTC(y, m - 1, d))
+  );
+}
+
 
 const MENU_GROUPS = [
   {
@@ -82,17 +114,9 @@ function getOpeningHour(date) {
   return [0, 6].includes(date.getDay()) ? 16 : 19;
 }
 
-function getDefaultOrderTime(orderDate = new Date()) {
-  const now = new Date();
-  const openingHour = getOpeningHour(orderDate);
+function getDefaultOrderTime(now = new Date()) {
   const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
-  if (localDateString(orderDate) === localDateString(now) && localDateString(oneHourFromNow) === localDateString(now)) {
-    const candidateMinutes = oneHourFromNow.getHours() * 60 + oneHourFromNow.getMinutes();
-    if (candidateMinutes >= openingHour * 60 && candidateMinutes < 21 * 60) {
-      return oneHourFromNow.toTimeString().slice(0, 5);
-    }
-  }
-  return `${String(openingHour).padStart(2, "0")}:00`;
+  return oneHourFromNow.toTimeString().slice(0, 5);
 }
 
 export default function WhatsAppOrderFormPage() {
@@ -101,9 +125,46 @@ export default function WhatsAppOrderFormPage() {
   const [fulfilment, setFulfilment] = useState("pickup");
   const [error, setError] = useState("");
   const [openInfoPanel, setOpenInfoPanel] = useState(null);
+  const [holidaySettings, setHolidaySettings] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(HOLIDAY_API_URL, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && data.enabled && data.from_date && data.to_date) {
+          setHolidaySettings(data);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const activeHoliday = useMemo(() => {
+    if (!holidaySettings || !holidaySettings.enabled || !holidaySettings.from_date || !holidaySettings.to_date) return null;
+    const today = getHelsinkiTodayIso();
+    if (today < holidaySettings.from_date || today > holidaySettings.to_date) return null;
+    const reopenIso = getNextIsoDay(holidaySettings.to_date);
+    return {
+      cueFi: (holidaySettings.cue_fi || "Loma").trim() || "Loma",
+      cueEn: (holidaySettings.cue_en || "Vacation").trim() || "Vacation",
+      rangeFi: formatIsoFi(holidaySettings.from_date) + "–" + formatIsoFi(holidaySettings.to_date),
+      rangeEn: formatIsoEn(holidaySettings.from_date) + " – " + formatIsoEn(holidaySettings.to_date),
+      reopenFi: formatIsoFi(reopenIso),
+      reopenEn: formatIsoEn(reopenIso),
+    };
+  }, [holidaySettings]);
   const [selectedAllergenCode, setSelectedAllergenCode] = useState(null);
   const [expandedMenuGroup, setExpandedMenuGroup] = useState(null);
-  const [orderTime, setOrderTime] = useState(() => getDefaultOrderTime());
+  const [chosenTime, setChosenTime] = useState(null);
+  const [defaultTime, setDefaultTime] = useState(() => getDefaultOrderTime());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setDefaultTime(getDefaultOrderTime()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const orderTime = chosenTime ?? defaultTime;
 
   const selectedItems = useMemo(
     () => ALL_ITEMS.filter((item) => Number(quantities[item.id]) > 0),
@@ -130,20 +191,22 @@ export default function WhatsAppOrderFormPage() {
 
     const values = new FormData(form);
     const phone = String(values.get("customer_phone") || "").trim();
-    const date = localDateString();
-    const time = String(values.get("order_time") || "");
+    const now = new Date();
+    const defaultDate = new Date(now.getTime() + 60 * 60 * 1000);
+    const date = localDateString(chosenTime === null ? defaultDate : now);
+    const time = chosenTime === null ? getDefaultOrderTime(now) : String(values.get("order_time") || "");
     const requestedAt = new Date(`${date}T${time}`);
     if (!date || !time || Number.isNaN(requestedAt.getTime())) {
       setError("Valitse toivomasi aika. / Please choose your preferred time.");
       return;
     }
-    if (requestedAt.getTime() < Date.now()) {
+    if (chosenTime !== null && requestedAt.getTime() < Date.now()) {
       setError("Valitse tuleva aika tälle päivälle. / Please choose a future time for today.");
       return;
     }
     const openingHour = getOpeningHour(requestedAt);
     const requestedMinutes = requestedAt.getHours() * 60 + requestedAt.getMinutes();
-    if (requestedMinutes < openingHour * 60 || requestedMinutes >= 21 * 60) {
+    if (chosenTime !== null && (requestedMinutes < openingHour * 60 || requestedMinutes >= 21 * 60)) {
       setError(`Aika ei ole aukioloaikojen sisällä. Tänä päivänä olemme avoinna ${openingHour}:00–21:00. / That time is outside opening hours. We are open ${openingHour}:00–21:00 on this day.`);
       return;
     }
@@ -209,6 +272,20 @@ export default function WhatsAppOrderFormPage() {
           <p className="whatsapp-order-hero-fi" lang="fi">Valitse annokset ja määrät. Lähetä tilaus meille WhatsAppissa.</p>
           <p className="whatsapp-order-hero-en" lang="en">Choose your dishes and quantities, then send your order to us on WhatsApp.</p>
         </div>
+        {activeHoliday ? (
+          <div className="dd-wa-hero-holiday" role="status" aria-live="polite">
+            <div className="dd-wa-hero-holiday-row" lang="fi">
+              <span className="dd-wa-hero-holiday-pill">Keittiö suljettu</span>
+              <span className="dd-wa-hero-holiday-cue">{activeHoliday.cueFi}</span>
+              <span className="dd-wa-hero-holiday-dates">{activeHoliday.rangeFi} · Avoinna {activeHoliday.reopenFi}</span>
+            </div>
+            <div className="dd-wa-hero-holiday-row" lang="en">
+              <span className="dd-wa-hero-holiday-pill">Kitchen Closed</span>
+              <span className="dd-wa-hero-holiday-cue">{activeHoliday.cueEn}</span>
+              <span className="dd-wa-hero-holiday-dates">{activeHoliday.rangeEn} · Reopens {activeHoliday.reopenEn}</span>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="whatsapp-order-info">
@@ -359,7 +436,7 @@ export default function WhatsAppOrderFormPage() {
 
             <label>
               <span className="whatsapp-label-fi">Toivottu aika <i aria-hidden="true">*</i></span><span className="whatsapp-label-en">Preferred time</span>
-              <input name="order_time" type="time" min="16:00" max="20:59" value={orderTime} onChange={(event) => setOrderTime(event.target.value)} required />
+              <input name="order_time" type="time" value={orderTime} onChange={(event) => setChosenTime(event.target.value)} required />
             </label>
 
             <label>

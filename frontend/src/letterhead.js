@@ -21,7 +21,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>\"']/g, (characte
 })[character]);
 
 export function renderLetterheadHtml({ logoSrc = LETTERHEAD.logo, className = "desi-letterhead" } = {}) {
-  return `<header class="${escapeHtml(className)}"><section class="desi-letterhead-hours"><h2>Aukioloajat / Opening hours</h2>${LETTERHEAD.openingHours.map(({ days, hours }) => `<p><strong>${escapeHtml(days)}:</strong> ${escapeHtml(hours)}</p>`).join("")}</section><div class="desi-letterhead-brand"><img src="${escapeHtml(logoSrc)}" alt="Desi Dawat logo"><div class="desi-letterhead-details"><h1>${LETTERHEAD.name}</h1><p>${LETTERHEAD.finnish}</p><p>${LETTERHEAD.english}</p><p>${LETTERHEAD.address} · Puh. / Tel. ${LETTERHEAD.phone}</p><p>Email: ${LETTERHEAD.email}</p></div></div></header>`;
+  return `<header class="${escapeHtml(className)}"><section class="desi-letterhead-hours"><h2>Aukioloajat / Opening hours</h2>${LETTERHEAD.openingHours.map(({ days, hours }) => `<p><strong>${escapeHtml(days)}:</strong> ${escapeHtml(hours)}</p>`).join("")}</section><div class="desi-letterhead-brand"><img src="${escapeHtml(logoSrc)}" alt="Desi Dawat logo" width="1254" height="1254"><div class="desi-letterhead-details"><h1>${LETTERHEAD.name}</h1><p>${LETTERHEAD.finnish}</p><p>${LETTERHEAD.english}</p><p>${LETTERHEAD.address} · Puh. / Tel. ${LETTERHEAD.phone}</p><p>Email: ${LETTERHEAD.email}</p></div></div></header>`;
 }
 
 export function letterheadStyles() {

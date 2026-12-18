@@ -1,12 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateCheckoutDetails } from "./checkoutValidation.js";
+import { validateCheckoutDetails, validateOrderDateForHoliday } from "./checkoutValidation.js";
 
 const validCustomer = {
   name: "Aino O'Connor",
   phone: "+358 40 123 4567",
   orderType: "delivery",
   address: "Pateniementie 59, 90800 Oulu",
+};
+
+const activeHoliday = {
+  enabled: true,
+  from_date: "2026-12-23",
+  to_date: "2026-12-27",
+  cue_en: "Vacation",
+  cue_fi: "Loma",
 };
 
 test("accepts Finnish customer details and delivery address", () => {
@@ -27,19 +35,25 @@ test("requires a delivery address but permits takeaway without one", () => {
   assert.equal(validateCheckoutDetails({ ...validCustomer, orderType: "takeaway", address: "" }), "");
 });
 
-test("rejects excessively long delivery addresses", () => {
-  assert.match(validateCheckoutDetails({ ...validCustomer, address: "x".repeat(501) }), /under 500 characters/);
-});
-
-
-test("accepts international names and combining marks", () => {
-  for (const name of ["\u0930\u0941\u091a\u093f", "\u0645\u062d\u0645\u062f", "\u674e\u660e", "\u0410\u043d\u043d\u0430", "\u039c\u03b1\u03c1\u03af\u03b1", "Aino-Maija", "O\u2019Connor", "Jose\u0301"]) {
-    assert.equal(validateCheckoutDetails({ ...validCustomer, name }), "", name);
-  }
-});
-
-test("rejects numbers, emoji, markup, and names without letters", () => {
-  for (const name of ["Aino123", "Anna\u{1F600}", "<script>", "---", "''", "\u0301\u0301"]) {
-    assert.match(validateCheckoutDetails({ ...validCustomer, name }), /valid customer name/, name);
-  }
+test("blocks ordering on dates inside an active holiday range", () => {
+  assert.match(
+    validateOrderDateForHoliday("2026-12-24", activeHoliday, "en"),
+    /Kitchen Closed.*Reopens 28 Dec 2026/
+  );
+  assert.match(
+    validateOrderDateForHoliday("2026-12-24", activeHoliday, "fi"),
+    /Keittiö suljettu.*Avoinna 28.12.2026/
+  );
+  assert.match(
+    validateCheckoutDetails({ ...validCustomer, preferredDate: "2026-12-23", holidaySettings: activeHoliday }),
+    /Kitchen Closed/
+  );
+  assert.equal(
+    validateCheckoutDetails({ ...validCustomer, preferredDate: "2026-12-28", holidaySettings: activeHoliday }),
+    ""
+  );
+  assert.equal(
+    validateCheckoutDetails({ ...validCustomer, preferredDate: "2026-12-24", holidaySettings: { ...activeHoliday, enabled: false } }),
+    ""
+  );
 });

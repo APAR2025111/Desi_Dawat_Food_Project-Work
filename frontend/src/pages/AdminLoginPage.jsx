@@ -1,3 +1,4 @@
+import "../admin-styles.css";
 import { useLanguage } from "../Language.jsx";
 import React, { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";

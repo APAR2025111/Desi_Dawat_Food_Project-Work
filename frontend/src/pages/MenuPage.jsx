@@ -3,8 +3,9 @@ import MenuScreenImage from "../components/MenuScreenImage.jsx";
 import { useLanguage } from "../Language.jsx";
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { getMenu, getAllergens, getOpeningHours, getDeliveryQuote, getCustomerSession, getCustomerSurpriseRewards, submitOrder, resolveImageUrl } from "../api.js";
-import { validateCheckoutDetails } from "../utils/checkoutValidation.js";
+import { getMenu, getAllergens, getOpeningHours, getHolidaySettings, getDeliveryQuote, getCustomerSession, getCustomerSurpriseRewards, submitOrder, resolveImageUrl } from "../api.js";
+import { validateCheckoutDetails, validateOrderDateForHoliday } from "../utils/checkoutValidation.js";
+import { DEFAULT_HOLIDAY_SETTINGS, getEarliestBookableDate, getHolidayNoticeContent, isDateInHolidayRange, normalizeHolidaySettings } from "../utils/holidaySettings.js";
 import { getPreferredTimeSlots } from "../utils/preferredTime.js";
 import { getBilingualMenuLines, getLocalizedMenuLines } from "../utils/bilingualMenuText.js";
 import { getSelectedCustomerRewardId, saveSelectedCustomerRewardId } from "../utils/customerRewardSelection.js";
@@ -17,16 +18,16 @@ const euro = new Intl.NumberFormat("fi-FI", {
 
 // Keep allergen disclosures available if a deployment has not applied the catalog migration yet.
 const fallbackAllergens = [
-  ["A1", "Gluteenia sisältävät viljat", "Cereals containing gluten", "A1-gluten-cereals.png"],
-  ["A2", "Maapähkinät ja maapähkinätuotteet", "Peanuts and peanut products", "A2-peanuts.png"],
-  ["A3", "Soijapavut ja soijapaputuotteet", "Soybeans and soybean products", "A3-soybeans.png"],
-  ["A4", "Maito ja maitotuotteet (laktoosi mukaan lukien)", "Milk and milk products (including lactose)", "A4-milk.png"],
-  ["A5", "Pähkinät ja pähkinätuotteet", "Nuts and nut products", "A5-nuts.png"],
-  ["A6", "Sinappi ja sinappituotteet", "Mustard and mustard products", "A6-mustard.png"],
-  ["A7", "Selleri ja sellerituotteet", "Celery and celery products", "A7-celery.png"],
-  ["A8", "Seesaminsiemenet ja seesaminsiementuotteet", "Sesame seeds and sesame seed products", "A8-sesame.png"],
-  ["A9", "Rikkidioksidi ja sulfiitit", "Sulphur dioxide and sulphites", "A9-sulphites.png"],
-  ["A10", "Lupiinit ja lupiinituotteet", "Lupin and lupin products", "A10-lupin.png"],
+  ["A1", "Gluteenia sisältävät viljat", "Cereals containing gluten", "A1-gluten-cereals.webp"],
+  ["A2", "Maapähkinät ja maapähkinätuotteet", "Peanuts and peanut products", "A2-peanuts.webp"],
+  ["A3", "Soijapavut ja soijapaputuotteet", "Soybeans and soybean products", "A3-soybeans.webp"],
+  ["A4", "Maito ja maitotuotteet (laktoosi mukaan lukien)", "Milk and milk products (including lactose)", "A4-milk.webp"],
+  ["A5", "Pähkinät ja pähkinätuotteet", "Nuts and nut products", "A5-nuts.webp"],
+  ["A6", "Sinappi ja sinappituotteet", "Mustard and mustard products", "A6-mustard.webp"],
+  ["A7", "Selleri ja sellerituotteet", "Celery and celery products", "A7-celery.webp"],
+  ["A8", "Seesaminsiemenet ja seesaminsiementuotteet", "Sesame seeds and sesame seed products", "A8-sesame.webp"],
+  ["A9", "Rikkidioksidi ja sulfiitit", "Sulphur dioxide and sulphites", "A9-sulphites.webp"],
+  ["A10", "Lupiinit ja lupiinituotteet", "Lupin and lupin products", "A10-lupin.webp"],
 ].map(([code, name_fi, name_en, icon]) => ({
   code,
   name_fi,
@@ -314,12 +315,17 @@ export default function MenuPage() {
   }, [deliveryPaymentRestricted]);
   const [openingHours, setOpeningHours] = useState([]);
   const [hoursLoading, setHoursLoading] = useState(true);
+  const [holidaySettings, setHolidaySettings] = useState(DEFAULT_HOLIDAY_SETTINGS);
   const hasInitializedDeliveryTime = useRef(false);
   const openingHoursRows = useMemo(() => buildOpeningHoursRows(openingHours), [openingHours]);
   const todayDateValue = getHelsinkiDateInputValue();
+  const earliestBookableDate = useMemo(() => getEarliestBookableDate(todayDateValue, holidaySettings) || todayDateValue, [todayDateValue, holidaySettings]);
+  const isSelectedDateHoliday = useMemo(() => isDateInHolidayRange(preferredDate, holidaySettings), [preferredDate, holidaySettings]);
+  const selectedDateHolidayNotice = useMemo(() => (isSelectedDateHoliday ? getHolidayNoticeContent(holidaySettings, language === "fi" ? "fi" : "en") : null), [isSelectedDateHoliday, holidaySettings, language]);
   const selectedOrderDate = parseOrderDate(preferredDate);
   const selectedDateOpeningHours = useMemo(() => getOpeningHoursForDate(openingHours, preferredDate), [openingHours, preferredDate]);
   const preferredTimeSlots = useMemo(() => {
+    if (isSelectedDateHoliday) return [];
     const slots = getPreferredTimeSlots(selectedDateOpeningHours);
     if (preferredDate !== todayDateValue) return slots;
     const nowParts = new Intl.DateTimeFormat("en-US", {
@@ -329,8 +335,9 @@ export default function MenuPage() {
       + Number(nowParts.find((part) => part.type === "minute")?.value)
       + Number(nowParts.find((part) => part.type === "second")?.value) / 60;
     return slots.filter((time) => parseClockMinutes(time) >= Math.ceil(currentMinutes));
-  }, [selectedDateOpeningHours, preferredDate, todayDateValue, scheduleNow]);
+  }, [selectedDateOpeningHours, preferredDate, todayDateValue, scheduleNow, isSelectedDateHoliday]);
   const deliveryTimeRanges = useMemo(() => {
+    if (isSelectedDateHoliday) return [];
     const ranges = getDeliveryTimeRanges(selectedDateOpeningHours);
     if (preferredDate !== todayDateValue) return ranges;
     const nowParts = new Intl.DateTimeFormat("en-US", {
@@ -359,6 +366,7 @@ export default function MenuPage() {
   const checkoutPreferredTime = isReviewingOrder ? reviewedTime : selectedPreferredTime;
   const isPreferredTimeValid = (time, now = scheduleNow) => {
     if (!parseOrderDate(preferredDate) || preferredDate < getHelsinkiDateInputValue(now)) return false;
+    if (isDateInHolidayRange(preferredDate, holidaySettings)) return false;
     if (!/^\d{2}:\d{2}$/.test(time)) return false;
     const inOpeningHours = orderType === "delivery"
       ? isTimeWithinDeliveryHours(time, deliveryTimeRanges)
@@ -507,6 +515,28 @@ export default function MenuPage() {
       .then((data) => setAllergens(Array.isArray(data) ? data : []))
       .catch(() => setAllergens(fallbackAllergens));
   }, []);
+  // Load holiday settings from the backend and keep checkout date outside active holiday range.
+  useEffect(() => {
+    let cancelled = false;
+    getHolidaySettings()
+      .then((data) => {
+        if (cancelled) return;
+        const normalized = normalizeHolidaySettings(data?.holiday || data);
+        setHolidaySettings(normalized);
+        setPreferredDate((current) =>
+          isDateInHolidayRange(current, normalized)
+            ? getEarliestBookableDate(getHelsinkiDateInputValue(), normalized) || current
+            : current
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setHolidaySettings(DEFAULT_HOLIDAY_SETTINGS);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Load opening hours from the backend.
 useEffect(() => {
   getOpeningHours()
@@ -839,6 +869,10 @@ function handleCheckoutSubmit(event) {
     address: deliveryAddress,
   });
   if (validationError) return setCheckoutError(validationError);
+  const holidayDateError = validateOrderDateForHoliday(preferredDate, holidaySettings, language === "fi" ? "fi" : "en");
+  if (holidayDateError) {
+    return setCheckoutError(holidayDateError);
+  }
   if (!isPreferredTimeValid(checkoutPreferredTime)) {
     return setCheckoutError("Please select an available preferred delivery or pickup time.");
   }
@@ -869,6 +903,10 @@ async function prepareOrderReview(time = checkoutPreferredTime) {
     address: deliveryAddress,
   });
   if (validationError) return setCheckoutError(validationError);
+  const holidayDateError = validateOrderDateForHoliday(preferredDate, holidaySettings, language === "fi" ? "fi" : "en");
+  if (holidayDateError) {
+    return setCheckoutError(holidayDateError);
+  }
   if (!isPreferredTimeValid(time)) {
     return setCheckoutError("Please select an available preferred delivery or pickup time.");
   }
@@ -909,6 +947,12 @@ async function prepareOrderReview(time = checkoutPreferredTime) {
 }
 async function confirmOrder() {
   if (isSubmittingOrder || (customerToken && !reviewedOffer)) return;
+  const confirmHolidayError = validateOrderDateForHoliday(preferredDate, holidaySettings, language === "fi" ? "fi" : "en");
+  if (confirmHolidayError) {
+    setIsReviewingOrder(false);
+    setCheckoutError(confirmHolidayError);
+    return;
+  }
   if (!isPreferredTimeValid(reviewedTime, new Date())) {
     setIsReviewingOrder(false);
     setCheckoutError(t("Valitsemasi aika ei ole enää saatavilla. Valitse uusi aika ja tarkista tilauksesi uudelleen.", "Your selected time is no longer available. Please choose a new time and review your order again."));
@@ -1012,7 +1056,7 @@ async function confirmOrder() {
         <ModalDialog onClose={() => setSearchOverlayOpen(false)} initialFocus="input" className="menu-search-dialog"   aria-labelledby="menu-search-title">
           <div className="menu-search-brand-row">
             <div className="menu-search-brand">
-              <img src="/images/LOGO.jpeg" alt={ui("")} />
+              <img src="/images/LOGO.jpeg" alt={ui("")} width="1254" height="1254" loading="lazy" decoding="async" />
               <div><strong id="menu-search-title">{ui("Desi Dawat")}</strong><span>{ui("Löydä suosikkisi / Find a favourite")}</span></div>
             </div>
             <button type="button" className="menu-search-close" aria-label={ui("Sulje haku / Close search")} onClick={() => setSearchOverlayOpen(false)}>{ui("×")}</button>
@@ -1085,7 +1129,7 @@ async function confirmOrder() {
         </div>
         <div className="promo-brand">
           <div className="promo-brand-identity">
-            <img src="/images/LOGO.jpeg" alt={ui("Desi Dawat Food and Catering logo")} />
+            <img src="/images/LOGO.jpeg" alt={ui("Desi Dawat Food and Catering logo")} decoding="async" />
             <div className="promo-brand-copy">
               <h2>{ui("Desi Dawat")}</h2>
               <p>{ui("FOOD & CATERING")}</p>
@@ -1140,7 +1184,7 @@ async function confirmOrder() {
             onPointerUp={handleFood3dPointerUp}
             onPointerCancel={hideFood3d}
           >
-            {image ? <MenuScreenImage src={image} sizes="(max-width: 760px) 100vw, 600px" alt={featured.item_name} fetchPriority="high" className="featured-dish-image food-image-3d-image" /> : <div className="featured-dish-image-placeholder">{ui("Desi Dawat")}</div>}
+            {image ? <MenuScreenImage src={image} sizes="(max-width: 760px) 100vw, 600px" alt={featured.item_name} fetchPriority="high" width="900" height="507" className="featured-dish-image food-image-3d-image" /> : <div className="featured-dish-image-placeholder">{ui("Desi Dawat")}</div>}
             <span className="featured-dish-index">{ui(String(featuredIndex + 1).padStart(2, "0"))} / {ui(String(featuredSelection.length).padStart(2, "0"))}</span>
           </div>
           <div className="featured-dish-copy">
@@ -1232,6 +1276,8 @@ async function confirmOrder() {
                       src={imageUrl}
                       alt={item.item_name}
                       loading="lazy"
+                      width="900"
+                      height="507"
                     />
                     {item.display_code && <span className="dish-number-badge" aria-label={`Menu item ${item.display_code}`}>{ui(item.display_code)}</span>}
                   </div>
@@ -1308,7 +1354,7 @@ async function confirmOrder() {
                 .filter((allergen) => allergenDialogCode === "all" || allergen.code === allergenDialogCode)
                 .map((allergen) => (
                   <article className="allergen-dialog-item" key={allergen.code}>
-                    <img src={allergen.symbol_path} alt={`${allergen.code} allergen symbol`} />
+                    <img src={String(allergen.symbol_path || "").replace(/^(\/images\/allergen-icons\/A\d+-[a-z-]+)\.png$/, "$1.webp")} alt={`${allergen.code} allergen symbol`} width="128" height="128" loading="lazy" decoding="async" />
                     <div>
                       <strong>{ui(allergen.code)}</strong>
                       <p><span>{ui(t(allergen.name_fi, allergen.name_en))}</span></p>
@@ -1609,7 +1655,7 @@ async function confirmOrder() {
                 <input
                   id="preferred-order-date"
                   type="date"
-                  min={todayDateValue}
+                  min={earliestBookableDate}
                   value={preferredDate}
                   onChange={(event) => {
                     setPreferredDate(event.target.value);
@@ -1625,7 +1671,15 @@ async function confirmOrder() {
                   {ui(preferredDate === todayDateValue ? <>{ui(t("Tänään", "Today"))}</> : !selectedOrderDate ? t("Valitse päivä", "Select a date") : new Intl.DateTimeFormat(language === "fi" ? "fi-FI" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Helsinki" }).format(selectedOrderDate))}
                 </span>
               </div>
-              <small>{ui(t("Valitse tämä tai tuleva päivä.", "Choose today or a future date."))}</small>
+              {selectedDateHolidayNotice ? (
+                <div className="dd-checkout-holiday-blocked" role="alert">
+                  <span className="dd-holiday-closed-pill">{selectedDateHolidayNotice.closedLabel}</span>
+                  <span className="dd-holiday-cue">{selectedDateHolidayNotice.cue}</span>
+                  <span>{selectedDateHolidayNotice.dateRange} · {selectedDateHolidayNotice.reopenLabel} {selectedDateHolidayNotice.reopenDate}</span>
+                </div>
+              ) : (
+                <small>{ui(t("Valitse tämä tai tuleva päivä.", "Choose today or a future date."))}</small>
+              )}
             </div>
             <div className="preferred-time-row">
               <div className="checkout-field">

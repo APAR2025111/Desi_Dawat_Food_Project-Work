@@ -1,3 +1,4 @@
+import "../admin-styles.css";
 import InventorySizeInput from "../components/InventorySizeInput.jsx";
 import ModalDialog from "../components/ModalDialog.jsx";
 import { useLanguage } from "../Language.jsx";
@@ -195,7 +196,7 @@ if (flyerFormat !== "welcome-message" && availableItems.length === 0) {
           </head>
           <body>
             <header>
-              <img src="/images/LOGO.jpeg" alt="Desi Dawat logo" />
+              <img src="/images/LOGO.jpeg" alt="Desi Dawat logo" width="1254" height="1254" />
               <h1>DESI DAWAT – OULU</h1>
               <p>Intialainen kasvisruoka / Indian Vegetarian Food</p>
               <p>Pateniementie 59, 90800 Oulu, Finland</p>
@@ -411,7 +412,7 @@ if (flyerFormat !== "welcome-message" && availableItems.length === 0) {
         <body>
           <section class="page">
             <header>
-              <img src="/images/LOGO.jpeg" alt="Desi Dawat logo" />
+              <img src="/images/LOGO.jpeg" alt="Desi Dawat logo" width="1254" height="1254" />
               <h1>Desi Dawat</h1>
               <p>Intialainen kasvisruoka / Indian Vegetarian Food</p>
               <!-- Flyer address placement: keep the restaurant address on the first menu page. -->
@@ -476,7 +477,7 @@ if (flyerFormat !== "welcome-message" && availableItems.length === 0) {
               ? `
                 <section class="page page-two">
                   <header>
-                    <img src="/images/LOGO.jpeg" alt="Desi Dawat logo" />
+                    <img src="/images/LOGO.jpeg" alt="Desi Dawat logo" width="1254" height="1254" />
                     <h1>TILAUSOHJEET</h1>
                     <p>HOW TO ORDER</p>
                   </header>
@@ -2081,7 +2082,7 @@ disabled={flyerGenerating}
                   <div className="payment-method-option">
                     <h2>{ui("3. MobilePay QR")}</h2>
                     <div className="receipt-mobile-payment">
-                      <img src="/images/Mobile_Pay_QR.jpeg" alt={ui("MobilePay QR code")} />
+                      <img src="/images/Mobile_Pay_QR.jpeg" alt={ui("MobilePay QR code")} width="946" height="1293" decoding="async" />
                       <p>{ui("Scan to pay €")}{ui(Number(receiptOrder.total_amount || 0).toFixed(2))}{ui(". Please show payment confirmation during delivery or pickup.")}</p>
                     </div>
                   </div>

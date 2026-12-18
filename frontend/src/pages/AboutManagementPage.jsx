@@ -1,3 +1,4 @@
+import "../admin-styles.css";
 import { useLanguage } from "../Language.jsx";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -119,7 +120,7 @@ export default function AboutManagementPage() {
                     {item.media_type === "video" ? (
                       <video controls preload="metadata" src={resolveImageUrl(item.media_url)} />
                     ) : (
-                      <img src={resolveImageUrl(item.media_url)} alt={item.alt_text || "About Desi Dawat"} />
+                      <img src={resolveImageUrl(item.media_url)} alt={item.alt_text || "About Desi Dawat"} loading="lazy" decoding="async" />
                     )}
                     <div className="about-admin-media-footer">
                       <span>{ui(item.media_type === "video" ? "Video" : "Image")}</span>

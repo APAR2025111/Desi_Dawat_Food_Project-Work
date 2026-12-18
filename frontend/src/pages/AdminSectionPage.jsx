@@ -1,3 +1,4 @@
+import "../admin-styles.css";
 import RackManagement from "../components/RackManagement.jsx";
 import InventorySizeInput from "../components/InventorySizeInput.jsx";
 import { STORAGE_ZONES, itemStorageZone, storageZoneLabel, countInventoryByZone } from "../utils/inventoryStorage.js";
@@ -10,8 +11,15 @@ import Letterhead from "../components/Letterhead.jsx";
 // Inventory report: normalize legacy package labels to measurement-only gm/ml sizes.
 import { normalizeInventorySize } from "../utils/inventorySize.js";
 import {
+  DEFAULT_HOLIDAY_SETTINGS,
+  normalizeHolidaySettings,
+  validateHolidaySettings,
+} from "../utils/holidaySettings.js";
+import {
   getOpeningHours,
   saveOpeningHours,
+  getHolidaySettings,
+  saveHolidaySettings,
   getAdminInventory,
   addInventoryItem,
   updateInventoryItem,
@@ -44,8 +52,8 @@ const inventoryStoreLabels = {
 
 const sectionDetails = {
   "/admin/time": {
-    title: "Time Management",
-    description: "Set morning and evening opening hours for each day. Mark a period closed when the restaurant is unavailable.",
+    title: "Date and Time Management",
+    description: "Set morning and evening opening hours for each day and manage scheduled holiday closures.",
   },
   "/admin/inventory": {
     title: "Inventory Management",
@@ -89,6 +97,11 @@ export default function AdminSectionPage() {
   const [hoursError, setHoursError] = useState("");
   const [hoursMessage, setHoursMessage] = useState("");
   const [hoursChanged, setHoursChanged] = useState(false);
+  const [holidaySettings, setHolidaySettings] = useState(DEFAULT_HOLIDAY_SETTINGS);
+  const [holidayLoading, setHolidayLoading] = useState(false);
+  const [holidaySaving, setHolidaySaving] = useState(false);
+  const [holidayError, setHolidayError] = useState("");
+  const [holidayMessage, setHolidayMessage] = useState("");
   const [inventoryItems, setInventoryItems] = useState([]);
 const [inventoryLoading, setInventoryLoading] = useState(false);
 const [inventoryError, setInventoryError] = useState("");
@@ -197,7 +210,28 @@ async function removeInventoryItem(item) {
       }
     }
 
+    async function loadHolidaySettings() {
+      setHolidayLoading(true);
+      setHolidayError("");
+      setHolidayMessage("");
+      try {
+        const data = await getHolidaySettings();
+        if (!cancelled) {
+          setHolidaySettings(normalizeHolidaySettings(data?.holiday || data));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setHolidayError(error.message || "Could not load holiday settings.");
+        }
+      } finally {
+        if (!cancelled) {
+          setHolidayLoading(false);
+        }
+      }
+    }
+
     loadHours();
+    loadHolidaySettings();
 
     return () => {
       cancelled = true;
@@ -304,6 +338,37 @@ useEffect(() => {
   const foodItemCount = inventoryItems.filter((item) => item.item_category === "food_item").length;
   const storageZoneCounts = countInventoryByZone(inventoryItems);
 
+
+  async function handleSaveHolidaySettings(event) {
+    event.preventDefault();
+    setHolidayError("");
+    setHolidayMessage("");
+
+    const validationError = validateHolidaySettings(holidaySettings);
+    if (validationError) {
+      setHolidayError(validationError);
+      return;
+    }
+
+    setHolidaySaving(true);
+    try {
+      const payload = normalizeHolidaySettings(holidaySettings);
+      const result = await saveHolidaySettings(token, payload);
+      const saved = normalizeHolidaySettings(result?.holiday || result || payload);
+      setHolidaySettings(saved);
+      setHolidayMessage("Holiday settings saved successfully.");
+      try {
+        window.dispatchEvent(new CustomEvent("desidawat-holiday-updated", { detail: saved }));
+      } catch {
+        // Ignore CustomEvent issues in restricted environments.
+      }
+    } catch (error) {
+      setHolidayError(error.message || "Could not save holiday settings.");
+    } finally {
+      setHolidaySaving(false);
+    }
+  }
+
   if (!section) {
     return (
       <div className="notice">{ui("Section not found.")}{ui(" ")}
@@ -313,13 +378,14 @@ useEffect(() => {
   }
 
   return (
-      <section className={`admin-dashboard${["/admin/reports", "/admin/inventory", "/admin/flyers", "/admin/rewards", "/admin/documents"].includes(location.pathname) ? " admin-dashboard-wide" : ""}${location.pathname === "/admin/inventory" ? " inventory-dashboard" : ""}`}>
+      <section className={`admin-dashboard${["/admin/time", "/admin/reports", "/admin/inventory", "/admin/flyers", "/admin/rewards", "/admin/documents"].includes(location.pathname) ? " admin-dashboard-wide" : ""}${location.pathname === "/admin/inventory" ? " inventory-dashboard" : ""}`}>
       <div className="admin-dashboard-card">
-        <h1>{ui(location.pathname === "/admin/customers" ? t("Asiakashallinta", section.title) : location.pathname === "/admin/menu" ? t("Ruokalistan hallinta", "Menu Management") : location.pathname === "/admin/rewards" ? t("Etujen hallinta", "Rewards Management") : location.pathname === "/admin/reports" ? t("Tilausten hallinta", "Order Management") : location.pathname === "/admin/time" ? t("Aukioloaikojen hallinta", "Time Management") : location.pathname === "/admin/flyers" ? t("Esitteiden hallinta", "Flyer Management") : section.title)}</h1>
-        {section.description && <p>{ui(location.pathname === "/admin/customers" ? t("Hallitse tallennettuja asiakasprofiileja ja ostohistoriaa.", section.description) : location.pathname === "/admin/menu" ? t("Hallitse ruokalistan annoksia, hintoja, kuvia ja saatavuutta.", "Manage menu items, prices, photos and availability.") : location.pathname === "/admin/rewards" ? t("Määritä yllätysetujen kierto, ilmaiset lisäannokset ja kuponkien voimassaolo.", "Configure surprise reward cycles, free add-on choices and coupon validity.") : location.pathname === "/admin/reports" ? t("Hallitse avoimia tilauksia, tilaushistoriaa ja kuitteja.", "Manage live orders, order history and receipts.") : location.pathname === "/admin/time" ? t("Määritä jokaisen päivän aamu- ja ilta-aukioloajat. Merkitse ajanjakso suljetuksi, kun tilauksia ei oteta vastaan.", section.description) : location.pathname === "/admin/flyers" ? t("Luo ja tulosta päiväkohtaisia ruokalistoja ja tervetuloviestejä.", section.description) : section.description)}</p>}
+        <h1>{ui(location.pathname === "/admin/customers" ? t("Asiakashallinta", section.title) : location.pathname === "/admin/menu" ? t("Ruokalistan hallinta", "Menu Management") : location.pathname === "/admin/rewards" ? t("Etujen hallinta", "Rewards Management") : location.pathname === "/admin/reports" ? t("Tilausten hallinta", "Order Management") : location.pathname === "/admin/time" ? t("Päivä- ja aukioloaikojen hallinta", "Date and Time Management") : location.pathname === "/admin/flyers" ? t("Esitteiden hallinta", "Flyer Management") : section.title)}</h1>
+        {section.description && <p>{ui(location.pathname === "/admin/customers" ? t("Hallitse tallennettuja asiakasprofiileja ja ostohistoriaa.", section.description) : location.pathname === "/admin/menu" ? t("Hallitse ruokalistan annoksia, hintoja, kuvia ja saatavuutta.", "Manage menu items, prices, photos and availability.") : location.pathname === "/admin/rewards" ? t("Määritä yllätysetujen kierto, ilmaiset lisäannokset ja kuponkien voimassaolo.", "Configure surprise reward cycles, free add-on choices and coupon validity.") : location.pathname === "/admin/reports" ? t("Hallitse avoimia tilauksia, tilaushistoriaa ja kuitteja.", "Manage live orders, order history and receipts.") : location.pathname === "/admin/time" ? t("Määritä jokaisen päivän aamu- ja ilta-aukioloajat sekä hallitse suunniteltuja lomasulkuja.", section.description) : location.pathname === "/admin/flyers" ? t("Luo ja tulosta päiväkohtaisia ruokalistoja ja tervetuloviestejä.", section.description) : section.description)}</p>}
 
         {location.pathname === "/admin/time" ? (
-          <div className="time-management">
+          <div className="time-management date-time-management-layout">
+            <div className="date-time-opening-hours-panel">
             {hoursLoading && (
               <p>{ui(t("Ladataan aukioloaikoja...", "Loading opening hours..."))}</p>
             )}
@@ -380,6 +446,122 @@ useEffect(() => {
                   {ui(t("Palvelin ei palauttanut aukioloaikoja.", "No opening hours were returned by the server."))}
                 </p>
               )}
+            </div>
+
+              <section className="holiday-settings-card" aria-labelledby="holiday-settings-heading">
+                <header className="holiday-settings-header">
+                  <div>
+                    <h2 id="holiday-settings-heading">{ui(t("Loma-asetukset", "Holiday Settings"))}</h2>
+                    <p>{ui(t("Merkitse keittiö suljetuksi lomapäivien ajaksi.", "Pause ordering and show a holiday notice during vacation dates."))}</p>
+                  </div>
+                  <label className="holiday-mode-toggle">
+                    <span className="holiday-mode-toggle-label">
+                      {ui(holidaySettings.enabled ? t("Lomatila: PÄÄLLÄ", "Holiday Mode: ON") : t("Lomatila: POIS", "Holiday Mode: OFF"))}
+                    </span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-checked={Boolean(holidaySettings.enabled)}
+                      checked={Boolean(holidaySettings.enabled)}
+                      onChange={(event) => {
+                        setHolidaySettings((current) => ({ ...current, enabled: event.target.checked }));
+                        setHolidayError("");
+                        setHolidayMessage("");
+                      }}
+                    />
+                    <span className="holiday-toggle-track" aria-hidden="true">
+                      <span className="holiday-toggle-knob" />
+                    </span>
+                  </label>
+                </header>
+
+                {holidayLoading && (
+                  <p>{ui(t("Ladataan loma-asetuksia...", "Loading holiday settings..."))}</p>
+                )}
+
+                {holidayError && (
+                  <p className="form-error">{ui(holidayError)}</p>
+                )}
+
+                {holidayMessage && (
+                  <p className="form-success">{ui(holidayMessage === "Holiday settings saved successfully." ? t("Loma-asetukset tallennettu.", holidayMessage) : holidayMessage)}</p>
+                )}
+
+                {!holidayLoading && (
+                  <form className="holiday-settings-form" onSubmit={handleSaveHolidaySettings}>
+                    <div className="holiday-date-grid">
+                      <label className="holiday-field">
+                        <span>{ui(t("Alkamispäivä", "From Date"))}</span>
+                        <input
+                          type="date"
+                          value={holidaySettings.from_date || ""}
+                          onChange={(event) => {
+                            setHolidaySettings((current) => ({ ...current, from_date: event.target.value }));
+                            setHolidayError("");
+                            setHolidayMessage("");
+                          }}
+                          required={Boolean(holidaySettings.enabled)}
+                        />
+                      </label>
+                      <label className="holiday-field">
+                        <span>{ui(t("Päättymispäivä", "To Date"))}</span>
+                        <input
+                          type="date"
+                          min={holidaySettings.from_date || undefined}
+                          value={holidaySettings.to_date || ""}
+                          onChange={(event) => {
+                            setHolidaySettings((current) => ({ ...current, to_date: event.target.value }));
+                            setHolidayError("");
+                            setHolidayMessage("");
+                          }}
+                          required={Boolean(holidaySettings.enabled)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="holiday-cue-grid">
+                      <label className="holiday-field">
+                        <span>{ui(t("Lomateksti (englanti)", "Vacation Label (English)"))}</span>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          placeholder="Vacation"
+                          value={holidaySettings.cue_en ?? "Vacation"}
+                          onChange={(event) => {
+                            setHolidaySettings((current) => ({ ...current, cue_en: event.target.value }));
+                            setHolidayError("");
+                            setHolidayMessage("");
+                          }}
+                        />
+                      </label>
+                      <label className="holiday-field">
+                        <span>{ui(t("Lomateksti (suomi)", "Vacation Label (Finnish)"))}</span>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          placeholder="Loma"
+                          value={holidaySettings.cue_fi ?? "Loma"}
+                          onChange={(event) => {
+                            setHolidaySettings((current) => ({ ...current, cue_fi: event.target.value }));
+                            setHolidayError("");
+                            setHolidayMessage("");
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="holiday-save-button"
+                      disabled={holidaySaving}
+                    >
+                      {ui(holidaySaving
+                        ? t("Tallennetaan...", "Saving...")
+                        : t("Tallenna loma-asetukset", "Save Holiday Settings"))}
+                    </button>
+                  </form>
+                )}
+              </section>
           </div>
         ) : (
           <>

@@ -279,6 +279,9 @@ export const updateAdminOrderReceipt = (token, orderId, receipt) =>
 export const getOpeningHours = () =>
   request("/opening-hours", { cache: "no-store" });
 
+export const getHolidaySettings = () =>
+  request("/holiday-settings", { cache: "no-store" });
+
 export const getAboutPage = () => request("/about");
 
 export const saveAboutPage = (token, content) =>
@@ -318,6 +321,13 @@ export const saveOpeningHours = (token, hours) =>
     method: "PUT",
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify({ hours }),
+  });
+
+export const saveHolidaySettings = (token, settings) =>
+  request("/admin/holiday-settings", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(settings),
   });
 
   
