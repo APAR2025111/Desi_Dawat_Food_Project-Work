@@ -4113,3 +4113,83 @@ body .admin-dashboard .holiday-save-button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ===== Unified 8px-base spacing rhythm across admin pages (spacing only) ===== */
+.admin-page {
+  padding: var(--dd-space-4, 32px) clamp(16px, 4vw, 48px) var(--dd-space-6, 48px);
+}
+
+.admin-page .admin-heading,
+.admin-page .admin-list-heading {
+  gap: var(--dd-space-2, 16px);
+  margin-bottom: var(--dd-space-3, 24px);
+}
+
+.admin-page .admin-card,
+.admin-page .admin-panel,
+.admin-dashboard .time-management .admin-card {
+  padding: var(--dd-space-3, 24px);
+}
+
+.admin-page .admin-grid,
+.admin-dashboard .admin-grid {
+  gap: var(--dd-space-3, 24px);
+}
+
+@media (max-width: 600px) {
+  .admin-page {
+    padding: var(--dd-space-3, 24px) var(--dd-space-2, 16px) var(--dd-space-5, 40px);
+  }
+
+  .admin-page .admin-card,
+  .admin-page .admin-panel {
+    padding: var(--dd-space-2, 16px);
+  }
+}
+/* ===== Warm on-brand admin empty states & subtle <200ms focus/hover polish ===== */
+.menu-category-empty,
+.customer-category-empty,
+.about-admin-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 24px 20px;
+  border: 1px dashed #c79b35;
+  border-radius: 12px;
+  background: rgba(255, 251, 243, 0.85);
+}
+
+.admin-page button,
+.admin-page .button {
+  transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.admin-page button:hover:not(:disabled),
+.admin-page .button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.admin-page button:focus-visible,
+.admin-page .button:focus-visible,
+.admin-page a:focus-visible,
+.admin-page input:focus-visible,
+.admin-page select:focus-visible,
+.admin-page textarea:focus-visible {
+  outline: 2px solid #c79b35;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-page button,
+  .admin-page .button {
+    transition: none;
+  }
+
+  .admin-page button:hover:not(:disabled),
+  .admin-page .button:hover:not(:disabled) {
+    transform: none;
+  }
+}

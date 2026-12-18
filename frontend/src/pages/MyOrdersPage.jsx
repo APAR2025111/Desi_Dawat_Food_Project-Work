@@ -64,7 +64,7 @@ export default function MyOrdersPage() {
 
   return (
     <section aria-labelledby="my-orders-title">
-      <h2 id="my-orders-title">{ui(t("Omat tilaukset", "My Orders"))}</h2>
+      <h1 id="my-orders-title">{ui(t("Omat tilaukset", "My Orders"))}</h1>
       {!current && <p role="status">{ui("Loading your orders…")}</p>}
       {current?.error && <p role="alert">{ui(t("Tilauksiasi ei voitu ladata. Yritä uudelleen.", current.error))}</p>}
       {orders?.length === 0 && <p>{ui(t("Et ole vielä tehnyt tilausta kirjautuneena.", "You haven’t placed an order while signed in yet."))}</p>}
@@ -73,7 +73,7 @@ export default function MyOrdersPage() {
           {orders.map((order) => (
             <li key={order.order_id}>
               <div className="customer-order-heading">
-                <h3>{ui(t("Kuitti", "Receipt"))} #{ui(order.receipt_number || order.order_id)}</h3>
+                <h2>{ui(t("Kuitti", "Receipt"))} #{ui(order.receipt_number || order.order_id)}</h2>
                 <span className={`customer-order-status status-${String(order.order_status || "unknown").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
                   {ui(order.order_status)}
                 </span>

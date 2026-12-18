@@ -1082,7 +1082,7 @@ async function confirmOrder() {
         type="button"
         className="floating-cart"
         onClick={scrollToCart}
-        aria-label={`Ostoskori / Cart: ${cartCount} tuotetta / items`}
+        aria-label={`${ui(t("Ostoskori", "Cart"))} (${ui(cartCount)}) ${ui(euro.format(cartTotal))}`}
       >
         <span className="floating-cart-label"><strong>{ui(t("Ostoskori", "Cart"))} ({ui(cartCount)})</strong></span>
         <span>{ui(euro.format(cartTotal))}</span>
@@ -1118,7 +1118,7 @@ async function confirmOrder() {
               </div>
             </div>
             <div className="promo-contact">
-              <a className="promo-phone" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">{ui("WhatsApp ·")}{ui(t("Soita", "Call"))}: +358 449803211
+              <a className="promo-phone" href="https://wa.me/358449803211" target="_blank" rel="noopener noreferrer">{ui("WhatsApp · ")}{ui(t("Soita", "Call"))}: <span style={{ whiteSpace: "nowrap" }}>+358 44 980 3211</span>
               </a>
               <p className="promo-address">
                 ✉ {ui(t("Sähköposti", "Email"))}:{ui(" ")}
@@ -1220,7 +1220,9 @@ async function confirmOrder() {
         </div>
         <div className="menu-controls">
           <input
-            aria-label={t("Hae ruokia", "Search menu")}
+            id="menu-search"
+              name="menuSearch"
+              aria-label={t("Hae ruokia", "Search menu")}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t("Hae annosta…", "Search dishes…")}
@@ -1252,7 +1254,7 @@ async function confirmOrder() {
             <br />{ui("Tarkista palvelinyhteys. / Check the backend server connection.")}</div>
         )}
         {!loading && !error && category && visibleItems.length === 0 && (
-          <div className="notice">{ui(t("Hakua vastaavia annoksia ei löytynyt.", "No dishes match your search."))}</div>
+          <div className="notice dd-empty-state"><span className="dd-empty-icon" aria-hidden="true">🍲</span><strong>{ui(t("Hakua vastaavia annoksia ei löytynyt.", "No dishes match your search."))}</strong><p>{ui(t("Kokeile toista hakusanaa tai valitse toinen kategoria.", "Try another keyword or switch category to explore our fresh dishes."))}</p></div>
         )}
         <div className="menu-grid" data-food-3d-enabled={featured3dEnabled && !systemPrefersReducedMotion ? "true" : "false"}>
           {visibleItems.map((item) => {
@@ -1387,7 +1389,7 @@ async function confirmOrder() {
           </div>
         </div>
         {cart.length === 0 ? (
-          <p>{ui(t("Ostoskorisi on tyhjä. Lisää herkullisia annoksia!", "Your cart is empty. Add some delicious dishes!"))}</p>
+          <div className="dd-empty-state dd-empty-state-cart"><span className="dd-empty-icon" aria-hidden="true">🛒</span><strong>{ui(t("Ostoskorisi on vielä tyhjä", "Your cart is empty"))}</strong><p>{ui(t("Valitse ruokalistalta suosikkiannoksesi ja lisää ne ostoskoriin.", "Browse the menu above and add your favourite freshly cooked dishes."))}</p></div>
         ) : (
           <>
             <div className="cart-items">
@@ -1761,11 +1763,11 @@ async function confirmOrder() {
               </div>
             </div>
             </div>
-            <aside className="today-hours-card" aria-live="polite">
+            <aside className="today-hours-card" role="complementary" aria-label={ui(t("Tämän päivän aukioloajat", "Opening hours today"))} aria-live="polite">
               <strong>{ui(t("Valitun päivän aukioloajat", "Opening hours for selected date"))}</strong>
               <span>{ui(hoursLoading ? "Ladataan… / Loading…" : selectedDateOpeningHours ? formatOpeningPeriods(selectedDateOpeningHours || {}) : t("Ei saatavilla", "Unavailable"))}</span>
             </aside>
-            <aside className="preparation-time-note" aria-label={ui("Fresh preparation notice")}>
+            <aside className="preparation-time-note" role="complementary" aria-label={ui("Fresh preparation notice")}>
               <span>{ui(t("Toimitusaika voi vaihdella tilausjonon mukaan. Jos aika muuttuu, ilmoitamme siitä ennen ruoan valmistamista. Jos uusi aika ei sovi, voit peruuttaa tilauksesi ja saada täyden hyvityksen.", "The delivery time may vary depending on the order queue. If it changes, we\u2019ll let you know before preparing your order. If the new time doesn\u2019t suit you, you may cancel your order for a full refund."))}</span>
             </aside>
             </section>
@@ -1838,12 +1840,12 @@ async function confirmOrder() {
               </div>
             </section>
             {ui(orderPriceSummary)}
-            <p className="privacy-inline-link"><Link to="/privacy-ordering" target="_blank" rel="noopener noreferrer">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link></p>
+            <p className="privacy-inline-link"><Link to="/privacy-ordering" target="_blank" rel="noopener noreferrer">{t("Tietosuoja ja tilaaminen", "Privacy & ordering")}</Link></p>
             <div className="checkout-form-actions">
   <button type="button" className="add-to-cart-btn" onClick={() => prepareOrderReview()} disabled={deliveryQuoteLoading}>
-    {ui(deliveryQuoteLoading ? t("Lasketaan toimitusmaksua…", "Calculating delivery charge.") : t("Tarkista tilauksen tiedot", "Review Order Details"))}
+    {ui(deliveryQuoteLoading ? t("Lasketaan toimitusmaksua…", "Calculating delivery charge…") : t("Tarkista tilauksen tiedot", "Review order details"))}
   </button>
-  <button type="button" className="add-to-cart-btn button-secondary" onClick={() => { setCheckoutOpen(false); setCheckoutError(""); }}>{ui(t("Takaisin ostoskoriin", "Back to Cart"))}</button>
+  <button type="button" className="add-to-cart-btn button-secondary" onClick={() => { setCheckoutOpen(false); setCheckoutError(""); }}>{ui(t("Takaisin ostoskoriin", "Back to cart"))}</button>
 </div>
           </form>
           )}

@@ -559,10 +559,10 @@ export default function FlyerManagement({ token, publicMode = false }) {
           </li>;
         })}
       </ol>
-      {category === "Curries" && <img className="community-ad-card-photo community-ad-paneer-photo" src="/images/Paneer%20Tikka%20Masala.webp" alt={ui("Paneer Tikka Masala")} width="900" height="507" decoding="async" />}
+      {category === "Curries" && <img className="community-ad-card-photo community-ad-paneer-photo" src="/images/Paneer%20Tikka%20Masala.webp" alt={ui("Paneer Tikka Masala")} width="900" height="507" loading="lazy" decoding="async" />}
       {category === "Combo Meals" && <>
-        <img className="community-ad-card-photo community-ad-meal-photo" src="/images/Paneer-Kofta-Rice-Puri-Bhature.webp" width="1377" height="1142" alt={ui("Paneer Kofta with rice, puri and bhature")} />
-        <img className="community-ad-card-photo community-ad-kofta-photo" src="/images/Paneer-Kofta.jpeg" alt={ui("Paneer Kofta")} width="863" height="857" decoding="async" />
+        <img className="community-ad-card-photo community-ad-meal-photo" src="/images/Paneer-Kofta-Rice-Puri-Bhature.webp" width="1377" height="1142" loading="lazy" decoding="async" alt={ui("Paneer Kofta with rice, puri and bhature")} />
+        <img className="community-ad-card-photo community-ad-kofta-photo" src="/images/Paneer-Kofta.jpeg" alt={ui("Paneer Kofta")} width="863" height="857" loading="lazy" decoding="async" />
       </>}
     </section>;
   }
@@ -2409,7 +2409,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
               {communityFlyerGroups.filter((group) => group.category === "Curries").map(renderCommunityFlyerCategory)}
               <div className="community-ad-middle-column">
                 {communityFlyerGroups.filter((group) => ["Breads & Rice", "Starters & Drinks"].includes(group.category)).map(renderCommunityFlyerCategory)}
-                <img className="community-ad-card-photo community-ad-chole-photo" src="/images/Chole.webp" alt={ui("Chole")} width="900" height="507" decoding="async" />
+                <img className="community-ad-card-photo community-ad-chole-photo" src="/images/Chole.webp" alt={ui("Chole")} width="900" height="507" loading="lazy" decoding="async" />
               </div>
               {communityFlyerGroups.filter((group) => group.category === "Combo Meals").map(renderCommunityFlyerCategory)}
             </main>
@@ -2436,7 +2436,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 <h3>{ui("Allergeenikoodit")}</h3>
                 <div className="community-ad-allergen-grid">
                   {[["A1", "Gluteenia sisältävät viljat"], ["A3", "Soija"], ["A4", "Maito ja maitotuotteet"], ["A5", "Pähkinät"]].map(([code, label]) => <div className="community-ad-allergen" key={code}>
-                    <img src={allergenIconAssetPaths[code]} alt={ui("")} width="128" height="128" decoding="async" /><span><b>{ui(code)}</b> {ui(label)}</span>
+                    <img src={allergenIconAssetPaths[code]} alt={ui("")} width="128" height="128" loading="lazy" decoding="async" /><span><b>{ui(code)}</b> {ui(label)}</span>
                   </div>)}
                 </div>
               </div>
@@ -2446,7 +2446,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                   <h3>{ui("Liity WhatsApp-ryhmäämme")}</h3>
                   <p>{ui("Skannaa QR-koodi ja liity mukaan")}</p>
                 </div>
-                <img src="/images/whatsapp-community-group-qr.webp" width="475" height="475" decoding="async" alt={ui("QR-koodi Desi Dawatin WhatsApp-ryhmään liittymiseen")} />
+                <img src="/images/whatsapp-community-group-qr.webp" width="475" height="475" loading="lazy" decoding="async" alt={ui("QR-koodi Desi Dawatin WhatsApp-ryhmään liittymiseen")} />
               </aside>
               {/* COMMUNITY FLYER END */}
               <p>{ui("Kasvisruokaa · Tuoreena valmistettua · Aitoja intialaisia makuja")}</p>
