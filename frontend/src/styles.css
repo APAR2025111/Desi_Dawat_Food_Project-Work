@@ -6267,6 +6267,10 @@ body:has(.promo-banner) .cart-checkout-bar .cart-checkout-button small {
 
 /* Compact the white brand header without crowding its navigation. */
 body .site-header {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  box-sizing: border-box;
   min-height: 0;
   padding: 8px clamp(20px, 4vw, 64px);
   gap: 14px;
