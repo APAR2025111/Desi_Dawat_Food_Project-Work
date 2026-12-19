@@ -642,7 +642,7 @@ app.put("/api/admin/about", requireAdmin, async (req, res) => {
 /* Opening hours: public read and admin update */
 
 const holidayStore = registerHolidayRoutes(app, { requireAdmin });
-const todaysSpecialStore = registerTodaysSpecialRoutes(app, { requireAdmin });
+const todaysSpecialStore = registerTodaysSpecialRoutes(app, { requireAdmin, pool });
 
 app.get("/api/opening-hours", async (_req, res) => {
   try {
