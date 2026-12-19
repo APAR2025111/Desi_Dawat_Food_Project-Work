@@ -2,7 +2,7 @@ import "../admin-styles.css";
 import { useLanguage } from "../Language.jsx";
 import { printSelfCheckPlan, currentSelfCheckMonth } from "../utils/selfCheckPlan.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE, API_ORIGIN, getAdminMenu, getLocalAiModels, getMenu, getOpeningHours, getTodaysSpecial, resolveImageUrl, saveMenuItem, saveTodaysSpecial, translateMenuText, writeMenuItemDescription } from "../api.js";
+import { API_BASE, API_ORIGIN, getAdminMenu, getLocalAiModels, getMenu, getOpeningHours, resolveImageUrl, saveMenuItem, translateMenuText, writeMenuItemDescription } from "../api.js";
 import { LETTERHEAD, renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 import { formatBilingualMenuText, getBilingualMenuLines, getLocalizedMenuLines } from "../utils/bilingualMenuText.js";
 
@@ -344,57 +344,6 @@ export default function FlyerManagement({ token, publicMode = false }) {
   const [customDishDraft, setCustomDishDraft] = useState({ display_code: "", main_category: "DaySpecial", subcategory: "", item_name: "", item_name_fi: "", quantity_serving: "1 serving", price_eur: "", short_information: "", short_information_fi: "", known_details: "", image_url: "", allergen_codes: [], is_available: true });
   const [uploadingCustomDishImage, setUploadingCustomDishImage] = useState(false);
   const [savingCustomDish, setSavingCustomDish] = useState(false);
-  const [todaysSpecialList, setTodaysSpecialList] = useState([]);
-  const [savingTodaysSpecial, setSavingTodaysSpecial] = useState(false);
-  const [todaysSpecialStatus, setTodaysSpecialStatus] = useState("");
-
-  useEffect(() => {
-    if (publicMode) return;
-    let active = true;
-    getTodaysSpecial()
-      .then((data) => {
-        if (active && Array.isArray(data?.items)) setTodaysSpecialList(data.items);
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [publicMode]);
-
-  const publishDaySpecialToPopup = async () => {
-    const selectedFromDaySpecial = [
-      ...availableMenuItems.filter((item) => selectedIds.includes(String(item.item_id))),
-      ...customSpecialItems.filter((item) => item.is_available),
-    ];
-    if (!selectedFromDaySpecial.length) {
-      setTodaysSpecialStatus("Select at least one dish in Day Special Menu above first.");
-      return;
-    }
-    const existingById = new Map(todaysSpecialList.map((e) => [String(e.item_id), e]));
-    const nextList = selectedFromDaySpecial.map((picked) => {
-      const prev = existingById.get(String(picked.item_id));
-      return {
-        id: prev?.id || "special-" + picked.item_id,
-        item_id: picked.item_id,
-        item_name: picked.item_name || "",
-        item_name_fi: picked.item_name_fi || "",
-        price_eur: Number(picked.price_eur) || 0,
-        image_url: picked.image_url || "",
-        short_information: picked.short_information || "",
-        short_information_fi: picked.short_information_fi || "",
-        shown: prev ? Boolean(prev.shown) : true,
-      };
-    });
-    setSavingTodaysSpecial(true);
-    setTodaysSpecialStatus("");
-    try {
-      const saved = await saveTodaysSpecial(token, nextList);
-      setTodaysSpecialList(Array.isArray(saved?.items) ? saved.items : nextList);
-      setTodaysSpecialStatus("Live pop-up updated from Day Special Menu.");
-    } catch (err) {
-      setTodaysSpecialStatus(err?.message || "Could not save Day Special pop-up.");
-    } finally {
-      setSavingTodaysSpecial(false);
-    }
-  };
 
   const toggleTodaysSpecialShown = (id) => {
     setTodaysSpecialList((prev) => prev.map((entry) => (entry.id === id ? { ...entry, shown: !entry.shown } : entry)));
@@ -2388,58 +2337,6 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 <button type="button" onClick={() => setCustomSpecialItems((current) => current.filter((dish) => dish.item_id !== item.item_id))} aria-label={`Remove ${item.item_name}`}>{ui("Remove")}</button>
               </li>)}</ul>}
             </section>}
-            {!publicMode && (
-              <section className="flyer-day-special-popup-panel" aria-label={ui("Live Website & Order Form Pop-up")} style={{ marginTop: "14px", padding: "14px 16px", borderRadius: "12px", border: "1px solid rgba(199, 155, 53, 0.45)", background: "rgba(77, 16, 23, 0.08)" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
-                  <div>
-                    <strong>{ui("Live Website & WhatsApp Form Pop-up")}</strong>
-                    <p className="hint" style={{ margin: "4px 0 0" }}>{ui("Publish the dishes selected in Day Special Menu above to the floating 3D pop-up, and toggle Shown per dish. If none are marked Shown, the pop-up stays hidden.")}</p>
-                  </div>
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    <button type="button" className="button button-primary" onClick={publishDaySpecialToPopup} disabled={savingTodaysSpecial}>
-                      {savingTodaysSpecial ? ui("Saving…") : ui(`Publish selected dishes to Live Pop-up (${selectedIds.length + customSpecialItems.filter((c) => c.is_available).length} selected)`)}
-                    </button>
-                    {todaysSpecialList.length > 0 && (
-                      <button type="button" className="button button-outline" onClick={() => handleSaveTodaysSpecial()} disabled={savingTodaysSpecial}>
-                        {ui("Save Pop-up Changes")}
-                      </button>
-                    )}
-                    {todaysSpecialList.some((e) => e.shown) && (
-                      <button type="button" className="button button-outline" onClick={() => handleSaveTodaysSpecial(todaysSpecialList.map((e) => ({ ...e, shown: false })))} disabled={savingTodaysSpecial}>
-                        {ui("Hide Pop-up")}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {todaysSpecialStatus ? <p className="hint" style={{ marginTop: "8px", fontWeight: 600 }}>{ui(todaysSpecialStatus)}</p> : null}
-                {todaysSpecialList.length === 0 ? (
-                  <p className="hint" style={{ marginTop: "8px" }}>{ui("No Day Special dishes published to the live pop-up yet. The pop-up is currently hidden.")}</p>
-                ) : (
-                  <div style={{ display: "grid", gap: "8px", marginTop: "10px" }}>
-                    {todaysSpecialList.map((entry) => (
-                      <div key={entry.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "8px 12px", borderRadius: "10px", border: "1px solid rgba(199, 155, 53, 0.35)", flexWrap: "wrap" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          {entry.image_url ? <img src={resolveImageUrl(entry.image_url)} alt={entry.item_name} width="44" height="44" style={{ width: "44px", height: "44px", objectFit: "cover", borderRadius: "8px" }} /> : null}
-                          <div>
-                            <strong>{entry.item_name}</strong>
-                            <div className="hint">{Number(entry.price_eur || 0).toFixed(2)} €</div>
-                          </div>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                          <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", cursor: "pointer", fontWeight: 600 }}>
-                            <input type="checkbox" checked={Boolean(entry.shown)} onChange={() => toggleTodaysSpecialShown(entry.id)} />
-                            <span>{entry.shown ? ui("Shown") : ui("Hidden")}</span>
-                          </label>
-                          <button type="button" className="button button-outline" onClick={() => removeTodaysSpecialItem(entry.id)}>
-                            {ui("Remove")}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
             <div className="flyer-download-actions flyer-daywise-action-row">
               <button type="button" onClick={generateFlyer} disabled={generating}>
                 {ui(generating ? t("Valmistellaan...", "Preparing...") : format === "today-special" ? t("Luo päivän erikoisannosten PDF", "Generate Today's Special PDF") : t("Luo päivän esite", "Generate Day Special Menu"))}
