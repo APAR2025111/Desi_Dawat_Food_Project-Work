@@ -380,6 +380,11 @@ useEffect(() => {
   return (
       <section className={`admin-dashboard${["/admin/time", "/admin/reports", "/admin/inventory", "/admin/flyers", "/admin/rewards", "/admin/documents"].includes(location.pathname) ? " admin-dashboard-wide" : ""}${location.pathname === "/admin/inventory" ? " inventory-dashboard" : ""}`}>
       <div className="admin-dashboard-card">
+        <p className="admin-back-link" style={{ marginTop: 0, marginBottom: "12px" }}>
+          <Link to="/admin">
+            {ui(t("← Takaisin ylläpidon etusivulle", "← Back to Admin Dashboard"))}
+          </Link>
+        </p>
         <h1>{ui(location.pathname === "/admin/customers" ? t("Asiakashallinta", section.title) : location.pathname === "/admin/menu" ? t("Ruokalistan hallinta", "Menu Management") : location.pathname === "/admin/rewards" ? t("Etujen hallinta", "Rewards Management") : location.pathname === "/admin/reports" ? t("Tilausten hallinta", "Order Management") : location.pathname === "/admin/time" ? t("Päivä- ja aukioloaikojen hallinta", "Date and Time Management") : location.pathname === "/admin/flyers" ? t("Esitteiden hallinta", "Flyer Management") : section.title)}</h1>
         {section.description && <p>{ui(location.pathname === "/admin/customers" ? t("Hallitse tallennettuja asiakasprofiileja ja ostohistoriaa.", section.description) : location.pathname === "/admin/menu" ? t("Hallitse ruokalistan annoksia, hintoja, kuvia ja saatavuutta.", "Manage menu items, prices, photos and availability.") : location.pathname === "/admin/rewards" ? t("Määritä yllätysetujen kierto, ilmaiset lisäannokset ja kuponkien voimassaolo.", "Configure surprise reward cycles, free add-on choices and coupon validity.") : location.pathname === "/admin/reports" ? t("Hallitse avoimia tilauksia, tilaushistoriaa ja kuitteja.", "Manage live orders, order history and receipts.") : location.pathname === "/admin/time" ? t("Määritä jokaisen päivän aamu- ja ilta-aukioloajat sekä hallitse suunniteltuja lomasulkuja.", section.description) : location.pathname === "/admin/flyers" ? t("Luo ja tulosta päiväkohtaisia ruokalistoja ja tervetuloviestejä.", section.description) : section.description)}</p>}
 
@@ -756,12 +761,6 @@ useEffect(() => {
 ))}
           </>
         )}
-
-        <p>
-          <Link to="/admin">
-            {ui(t("← Takaisin ylläpidon etusivulle", "← Back to Admin Dashboard"))}
-          </Link>
-        </p>
       </div>
     </section>
   );

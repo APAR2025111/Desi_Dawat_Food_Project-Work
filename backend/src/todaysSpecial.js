@@ -6,7 +6,19 @@ const DEFAULT_TODAYS_SPECIAL = Object.freeze({
   updated_at: null,
 });
 
-function normalizeItem(raw, index = 0) {
+function resolvePublicImageUrl(rawUrl, req) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("data:")) return trimmed;
+  if (trimmed.startsWith("/") && req) {
+    const proto = String(req.headers?.["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+    const host = req.get ? req.get("host") : req.headers?.host;
+    if (host) return `${proto}://${host}${trimmed}`;
+  }
+  return trimmed;
+}
+
+function normalizeItem(raw, index = 0, req = null) {
   if (!raw || typeof raw !== "object") return null;
   const itemName = String(raw.item_name || "").trim();
   if (!itemName) return null;
@@ -18,36 +30,23 @@ function normalizeItem(raw, index = 0) {
     item_name: itemName,
     item_name_fi: String(raw.item_name_fi || "").trim(),
     price_eur: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? Number(parsedPrice.toFixed(2)) : 0,
-    image_url: String(raw.image_url || "").trim(),
+    image_url: resolvePublicImageUrl(raw.image_url, req),
     short_information: String(raw.short_information || "").trim(),
     short_information_fi: String(raw.short_information_fi || "").trim(),
     ...(category ? { main_category: category } : {}),
-    shown: Boolean(raw.shown),
+    shown: raw.shown === undefined ? true : Boolean(raw.shown),
   };
 }
 
 export function createTodaysSpecialStore({ filePath, pool } = {}) {
   const targetFile = filePath || path.resolve(process.cwd(), "data", "todays-special.json");
-  let tableReady = false;
 
-  async function ensureTable() {
-    if (!pool || tableReady) return;
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS todays_special_settings (
-        id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
-        payload LONGTEXT NOT NULL,
-        updated_at VARCHAR(40) NULL
-      )
-    `);
-    tableReady = true;
-  }
-
-  async function readFromFile() {
+  async function readFromFile(req = null) {
     try {
       const raw = await fs.readFile(targetFile, "utf8");
       const parsed = JSON.parse(raw);
       const items = Array.isArray(parsed?.items)
-        ? parsed.items.map(normalizeItem).filter(Boolean)
+        ? parsed.items.map((row, idx) => normalizeItem(row, idx, req)).filter(Boolean)
         : [];
       return {
         items,
@@ -58,51 +57,37 @@ export function createTodaysSpecialStore({ filePath, pool } = {}) {
     }
   }
 
-  async function readSettings() {
+  async function readSettings(req = null) {
     if (pool) {
-      await ensureTable();
       const [rows] = await pool.query(
-        "SELECT payload, updated_at FROM todays_special_settings WHERE id = 1 LIMIT 1"
+        `SELECT *
+         FROM menu_items
+         WHERE is_available = 1
+           AND LOWER(TRIM(COALESCE(main_category, ''))) IN ('today special', 'today''s special', 'todays special', 'day special')
+         ORDER BY item_id ASC`
       );
-      if (Array.isArray(rows) && rows.length > 0) {
-        const row = rows[0];
-        const parsed = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
-        const items = Array.isArray(parsed?.items)
-          ? parsed.items.map(normalizeItem).filter(Boolean)
-          : Array.isArray(parsed)
-            ? parsed.map(normalizeItem).filter(Boolean)
-            : [];
-        return {
-          items,
-          updated_at: row.updated_at || parsed?.updated_at || null,
-        };
-      }
-      return { ...DEFAULT_TODAYS_SPECIAL, items: [] };
+      const items = Array.isArray(rows)
+        ? rows.map((row, idx) => normalizeItem({ ...row, shown: true }, idx, req)).filter(Boolean)
+        : [];
+      return {
+        items,
+        updated_at: new Date().toISOString(),
+      };
     }
-    return readFromFile();
+    return readFromFile(req);
   }
 
   async function writeSettings(payload = {}) {
     const rawItems = Array.isArray(payload) ? payload : Array.isArray(payload.items) ? payload.items : [];
-    const items = rawItems.map(normalizeItem).filter(Boolean);
+    const items = rawItems.map((row, idx) => normalizeItem(row, idx)).filter(Boolean);
     const next = {
       items,
       updated_at: new Date().toISOString(),
     };
-
-    if (pool) {
-      await ensureTable();
-      await pool.query(
-        `INSERT INTO todays_special_settings (id, payload, updated_at)
-         VALUES (1, ?, ?)
-         ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)`,
-        [JSON.stringify(next), next.updated_at]
-      );
-      return next;
+    if (!pool) {
+      await fs.mkdir(path.dirname(targetFile), { recursive: true });
+      await fs.writeFile(targetFile, JSON.stringify(next, null, 2), "utf8");
     }
-
-    await fs.mkdir(path.dirname(targetFile), { recursive: true });
-    await fs.writeFile(targetFile, JSON.stringify(next, null, 2), "utf8");
     return next;
   }
 
@@ -113,14 +98,14 @@ export function registerTodaysSpecialRoutes(app, { requireAdmin, store, pool } =
   const todaysSpecialStore = store || createTodaysSpecialStore({ pool });
   const adminGuard = typeof requireAdmin === "function" ? requireAdmin : (_req, _res, next) => next();
 
-  app.get("/api/todays-special", async (_req, res) => {
+  app.get("/api/todays-special", async (req, res) => {
     try {
-      const data = await todaysSpecialStore.readSettings();
+      const data = await todaysSpecialStore.readSettings(req);
       res.setHeader("Cache-Control", "no-store");
       return res.json(data);
     } catch (error) {
-      console.error("Failed to read Today's Special settings:", error);
-      return res.status(500).json({ error: "Could not load Today's Special settings." });
+      console.error("Failed to read Today's Special items:", error);
+      return res.status(500).json({ error: "Could not load Today's Special items." });
     }
   });
 
