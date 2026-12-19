@@ -215,6 +215,7 @@ export default function MenuPage() {
   const { customer: signedInCustomer } = useCustomerAccount();
   const [items, setItems] = useState([]);
   const [todaysSpecialItems, setTodaysSpecialItems] = useState([]);
+  const [specialHoursRows, setSpecialHoursRows] = useState([]);
   const [search, setSearch] = useState("");
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
   const searchOverlayInputRef = useRef(null);
@@ -704,6 +705,7 @@ function handleFood3dPointerUp(event) {
 
   useEffect(() => {
     let active = true;
+    getOpeningHours().then((hrs) => { if (active && Array.isArray(hrs)) setSpecialHoursRows(hrs); }).catch(() => {});
     getTodaysSpecial()
       .then((data) => {
         if (!active) return;
@@ -728,6 +730,31 @@ function handleFood3dPointerUp(event) {
       year: "numeric",
     }).format(new Date());
   }, [language]);
+
+  const formatTodayHoursLabel = (hoursList, lang = "en") => {
+    if (!Array.isArray(hoursList) || hoursList.length === 0) return "";
+    const d = new Date().getDay();
+    const key = d === 0 ? "sun" : d === 5 ? "fri" : d === 6 ? "sat" : "mon_thu";
+    const row = hoursList.find((r) => String(r?.day_key || "").toLowerCase() === key);
+    if (!row) return "";
+    if (Number(row.is_closed) === 1) {
+      return lang === "fi" ? "Tänään: Suljettu" : "Today: Closed";
+    }
+    const fmt = (t) => String(t || "").slice(0, 5);
+    const slots = [];
+    if (!Number(row.morning_closed) && row.morning_open && row.morning_close) {
+      slots.push(`${fmt(row.morning_open)}–${fmt(row.morning_close)}`);
+    }
+    if (!Number(row.evening_closed) && row.evening_open && row.evening_close) {
+      slots.push(`${fmt(row.evening_open)}–${fmt(row.evening_close)}`);
+    }
+    if (!slots.length && row.open_time && row.close_time) {
+      slots.push(`${fmt(row.open_time)}–${fmt(row.close_time)}`);
+    }
+    if (!slots.length) return "";
+    return lang === "fi" ? `Avoinna tänään: ${slots.join(" & ")}` : `Open today: ${slots.join(" & ")}`;
+  };
+  const todaysSpecialHoursLabel = useMemo(() => formatTodayHoursLabel(specialHoursRows, language), [specialHoursRows, language]);
 
   function handleOrderTodaysSpecial(specialItem) {
     if (!specialItem) return;
@@ -1239,6 +1266,7 @@ async function confirmOrder() {
               <div className="dd-special-content">
                 <span className="dd-special-badge">{ui(t("PÄIVÄN ERIKOINEN", "TODAY'S SPECIAL"))}</span>
                 <p className="dd-special-date">{ui(todaysSpecialDateLabel)}</p>
+                {todaysSpecialHoursLabel ? <p className="dd-special-hours" style={{ margin: "2px 0 6px", fontSize: "0.9rem", fontWeight: 600, color: "#f5d78e" }}>{ui(todaysSpecialHoursLabel)}</p> : null}
                 <h2 id="dd-special-card-title" className="dd-special-title">
                   {ui(language === "fi" && activeTodaysSpecial.item_name_fi ? activeTodaysSpecial.item_name_fi : activeTodaysSpecial.item_name)}
                 </h2>

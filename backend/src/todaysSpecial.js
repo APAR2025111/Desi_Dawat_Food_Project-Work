@@ -63,7 +63,7 @@ export function createTodaysSpecialStore({ filePath, pool } = {}) {
         `SELECT *
          FROM menu_items
          WHERE is_available = 1
-           AND LOWER(TRIM(COALESCE(main_category, ''))) IN ('today special', 'today''s special', 'todays special', 'day special')
+           AND REPLACE(REPLACE(LOWER(TRIM(COALESCE(main_category, ''))), ' ', ''), '''', '') IN ('todayspecial', 'todaysspecial', 'dayspecial')
          ORDER BY item_id ASC`
       );
       const items = Array.isArray(rows)

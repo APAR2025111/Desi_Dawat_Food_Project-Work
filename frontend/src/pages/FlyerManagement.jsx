@@ -475,7 +475,15 @@ export default function FlyerManagement({ token, publicMode = false }) {
     () => (publicMode ? visibleMenuItems : items).slice().sort(compareFlyerItemIds),
     [items, publicMode, visibleMenuItems]
   );
-  const todaySpecialItems = useMemo(() => [...availableItems, ...customSpecialItems.filter((item) => item.is_available)], [availableItems, customSpecialItems]);
+  const isTodaySpecialCategory = (item) => {
+    const compact = String(item?.main_category || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    return compact.includes("todayspecial") || compact.includes("todaysspecial") || compact.includes("dayspecial");
+  };
+  const getVisibleTodaySpecialItems = (menuList) =>
+    (Array.isArray(menuList) ? menuList : [])
+      .filter((item) => (item.is_available === true || Number(item.is_available) === 1) && isTodaySpecialCategory(item))
+      .sort(compareFlyerItemIds);
+  const todaySpecialItems = useMemo(() => getVisibleTodaySpecialItems(items), [items]);
   const availableMenuCategories = useMemo(
     () => orderFlyerCategories(new Set(availableMenuItems.map((item) => item.main_category || "Menu"))),
     [availableMenuItems]
@@ -1378,15 +1386,9 @@ export default function FlyerManagement({ token, publicMode = false }) {
     try {
       const [menuData, hoursData] = await Promise.all([getAdminMenu(token), getOpeningHours()]);
       const freshMenu = Array.isArray(menuData) ? menuData : menuData?.items || [];
-      const selectedMenuItems = freshMenu.filter((item) =>
-        (publicMode ? Boolean(Number(item.is_available)) : true) && selectedIds.includes(String(item.item_id))
-      );
-      const selectedItems = [
-        ...selectedIds.map((id) => selectedMenuItems.find((item) => String(item.item_id) === String(id))).filter(Boolean),
-        ...customSpecialItems.filter((item) => item.is_available),
-      ];
+      const selectedItems = getVisibleTodaySpecialItems(freshMenu);
       const latestHours = Array.isArray(hoursData) ? hoursData : hoursData?.hours || [];
-      if (!selectedItems.length) throw new Error("Select at least one available dish for Today's Special.");
+      if (!selectedItems.length) throw new Error("No visible items found in the Today Special category.");
       setItems(freshMenu);
       setOpeningHours(latestHours);
 
@@ -1876,7 +1878,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
     const hasFlyerItems = format === "today-special" ? todaySpecialItems.length > 0 : availableItems.length > 0;
     if (format !== "welcome-message" && !hasFlyerItems) {
       setError(format === "today-special"
-        ? "Select at least one available dish for Today's Special."
+        ? "No visible items found in the Today Special category."
         : "Select at least one available menu item before generating the flyer.");
       return;
     }
@@ -1903,10 +1905,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
         (publicMode ? Boolean(Number(item.is_available)) : true) && selectedIds.includes(String(item.item_id))
       );
       flyerItems = format === "today-special"
-        ? [
-            ...selectedIds.map((id) => selectedMenuItems.find((item) => String(item.item_id) === String(id))).filter(Boolean),
-            ...customSpecialItems.filter((item) => item.is_available),
-          ]
+        ? getVisibleTodaySpecialItems(freshMenu)
         : selectedMenuItems;
       flyerOpeningHours = Array.isArray(hoursData) ? hoursData : hoursData?.hours || [];
       setItems(freshMenu);
@@ -2171,16 +2170,16 @@ export default function FlyerManagement({ token, publicMode = false }) {
       {loading && <p>{ui(t("Ladataan ruokalistaa ja aukioloaikoja...", "Loading menu and opening hours..." ))}</p>}
       {error && <p className="form-error">{ui(error)}</p>}
       {message && <p className="form-success">{ui(message)}</p>}
-      {!loading && !error && <>
+      {!loading && <>
 
-        <details className="flyer-section-accordion flyer-all-menu">
+        <details className="flyer-section-accordion flyer-all-menu" open>
           <summary>
             <span>{ui(t("Koko ruokalista", "All Menu" ))}</span>
-            <small>{ui(t("Pääruokalista PDF-muodossa", "Main menu PDF \u00b7 English / Finnish" ))}</small>
+            <small>{ui(t("Pääruokalista PDF ja päivän erikoisruokalista", "Main menu PDF · Day Special Menu" ))}</small>
           </summary>
           <section className="flyer-download-panel" aria-label={ui("All menu print and download options")}>
-            <h3>{ui(t("Pääruokalista", "Main menu" ))}</h3>
-          <div className="flyer-download-row current-menu-download-row">
+            <div className="flyer-all-menu-cards" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "16px", alignItems: "stretch" }}>
+              <div className="flyer-download-row current-menu-download-row" style={{ margin: 0 }}>
             <span>{ui(t("Nykyinen ruokalista PDF-muodossa", "Current Menu PDF" ))}</span>
             <div className="flyer-download-actions current-menu-actions">
               <button type="button" onClick={downloadCurrentMenu} disabled={downloadingCurrentMenu || loading}>
@@ -2201,43 +2200,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
             <small>{ui(t("Sisältää saatavilla olevat annokset, kuvat, tilausohjeet ja toimitusmaksut.", "Includes available dishes, photos, ordering details, and delivery fees." ))}</small>
             {currentMenuDownload && <a className="current-menu-pdf-link" href={currentMenuDownload.url} download={currentMenuDownload.filename}>{ui("Download")}{ui(currentMenuDownload.language)}{ui("menu PDF")}</a>}
           </div>
-          </section>
-        </details>
-        <details className="flyer-section-accordion flyer-other-flyers">
-          <summary>
-            <span>{ui(t("Muut esitteet", "Other Flyers" ))}</span>
-            <small>{ui(t("Mainos, kirjelomake, tietosivut, QR-koodit ja päiväkohtaiset ruokalistat", "Community flyer, letterhead, information pages, QR codes and Day Special Menus" ))}</small>
-          </summary>
-          <section className="flyer-download-panel" aria-label={ui("Other flyer and information downloads")}>
-            <h3>{ui(t("Muut esitteet ja tiedot", "Other flyers and information" ))}</h3>
-          <div className="other-flyer-card-grid" role="group" aria-label={t("Esitetyökalut", "Flyer tools")}>
-            {[
-              { id: "self-check", icon: "✓", title: t("Omavalvontasuunnitelma", "Self-check Plan"), description: t("Valitse kuukausi ja tulosta seurantalomake.", "Monthly plan and hygiene record.") },
-              { id: "day-special", icon: "♨", title: t("Päivän erikoisruokalista", "Day Special Menu"), description: t("Valitse päivän annokset ja luo PDF tai kuva.", "Choose dishes and create a PDF or image.") },
-              { id: "letterhead", icon: "▤", title: t("Kirjelomake ja tiedot", "Letterhead & Information"), description: t("Kirjelomake, ohjeet ja paikallinen mainos.", "Letterhead, information and community flyer.") },
-              { id: "qr", icon: "▦", title: t("QR-koodit", "QR Codes"), description: t("Arvostelut, WhatsApp, maksut ja tilaukset.", "Reviews, WhatsApp, payments and orders.") },
-            ].map(card => <button key={card.id} id={`other-flyer-card-${card.id}`} type="button" className={`other-flyer-tool-card${activeOtherFlyer === card.id ? " is-active" : ""}`} aria-expanded={activeOtherFlyer === card.id} aria-controls={`other-flyer-${card.id}`} onClick={() => setActiveOtherFlyer(current => current === card.id ? "" : card.id)}>
-              <span className="other-flyer-tool-icon" aria-hidden="true">{ui(card.icon)}</span>
-              <span className="other-flyer-tool-copy"><strong>{ui(card.title)}</strong><small>{ui(card.description)}</small><span className="other-flyer-tool-badge">{ui(activeOtherFlyer === card.id ? t("Avoinna", "Expanded") : t("Avaa työkalu", "Click to expand"))}</span></span>
-              <span className="other-flyer-tool-toggle" aria-hidden="true">{ui(activeOtherFlyer === card.id ? "−" : "+")}</span>
-            </button>)}
-          </div>
-          <div className="other-flyer-quick-actions" role="group" aria-label={t("Pikatoiminnot", "Quick actions")}>
-            <button type="button" aria-controls="other-flyer-self-check" aria-expanded={activeOtherFlyer === "self-check"} onClick={() => setActiveOtherFlyer("self-check")}>{ui(t("Omavalvontasuunnitelma", "Self-check Plan"))}</button>
-            <button type="button" aria-controls="other-flyer-qr" aria-expanded={activeOtherFlyer === "qr"} onClick={() => setActiveOtherFlyer("qr")}>{ui(t("QR-koodit", "QR Codes"))}</button>
-          </div>
-          <div id="other-flyer-self-check" role="region" aria-labelledby="other-flyer-card-self-check" hidden={activeOtherFlyer !== "self-check"} className="flyer-tool-panel flyer-download-row">
-            <span>{ui(t("Omavalvontasuunnitelma", "Self-check plan" ))}</span>
-            <p>{ui(t("Sivu 1: omavalvontasuunnitelma. Sivu 2: lämpötilojen ja hygienian seurantalomake.", "Page 1: self-check plan. Page 2: temperature and hygiene recording table." ))}</p>
-            <div className="flyer-download-actions">
-              <label>{ui(t("Kuukausi", "Month" ))}
-                <input type="month" min="1000-01" max="9999-12" value={selfCheckMonth} onChange={(event) => { if (event.target.value) setSelfCheckMonth(event.target.value); }} />
-              </label>
-              <button type="button" className="button button-outline" onClick={() => setMessage(printSelfCheckPlan(selfCheckMonth, language) ? "Self-check plan opened. Print or Save as PDF (A4, no browser headers or footers)." : "Please allow pop-ups to open the self-check plan.")}>{ui(t("Tulosta omavalvontasuunnitelma", "Print self-check plan" ))}</button>
-            </div>
-          </div>
-
-        <div id="other-flyer-day-special" role="region" aria-labelledby="other-flyer-card-day-special" hidden={activeOtherFlyer !== "day-special"} className="flyer-tool-panel flyer-download-row flyer-daywise-menu">
+              <div id="other-flyer-day-special" role="region" aria-label={ui(t("Päivän erikoisruokalista", "Day Special Menu"))} className="flyer-download-row flyer-daywise-menu" style={{ margin: 0 }}>
             <span>{ui(t("Päivän erikoisruokalista", "Day Special Menu" ))}</span>
             <small>{ui(t("Valitse päivä ja luo tai lataa sen esite", "Choose a day and create or download its flyer" ))}</small>
           <div className="flyer-daywise-content">
@@ -2247,7 +2210,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                   {flyerDays.filter(([key]) => key !== "all-menu").map(([key, label]) => <option key={key} value={key}>{ui(label)}</option>)}
                 </select>
               </label>
-              {!publicMode && format !== "welcome-message" && <div className="flyer-daywise-sub-buttons" role="group" aria-label={ui("Daily flyer item options")} ref={daywiseButtonsRef}>
+              {!publicMode && format !== "welcome-message" && format !== "today-special" && <div className="flyer-daywise-sub-buttons" role="group" aria-label={ui("Daily flyer item options")} ref={daywiseButtonsRef}>
                 <button type="button" className={`flyer-daywise-sub-button flyer-daywise-select-button${daywiseAction === "select" ? " is-active" : ""}`} aria-pressed={daywiseAction === "select"} onClick={() => setDaywiseAction((current) => current === "select" ? "" : "select")}>{ui(t("Valitse annos", "Select an item" ))}</button>
                 {format === "today-special" && <button type="button" className={`flyer-daywise-sub-button flyer-daywise-add-button${daywiseAction === "add" ? " is-active" : ""}`} aria-pressed={daywiseAction === "add"} onClick={() => setDaywiseAction((current) => current === "add" ? "" : "add")}>{ui(t("Lisää uusi annos", "Add new item" ))}</button>}
               </div>}
@@ -2259,7 +2222,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 </label>
               )}
             </div>
-        {format !== "welcome-message" && daywiseAction === "select" && <section className="flyer-saved-menu-panel" ref={savedDishPickerRef}>
+        {format !== "welcome-message" && format !== "today-special" && daywiseAction === "select" && <section className="flyer-saved-menu-panel" ref={savedDishPickerRef}>
           <div className="flyer-item-selection">
             <div className="flyer-saved-menu-heading"><h3>{ui(t("Valitse tallennetusta ruokalistasta", "Select from saved menu" ))}</h3><small>{ui(availableMenuItems.length)}{ui("menu items ·")}{ui(availableItems.length)}{ui("selected")}</small></div>
             <h3>{ui(format === "today-special" ? "Select Today's Special dishes / Valitse päivän erikoisannokset" : "Select dishes / Valitse annokset")}</h3>
@@ -2347,9 +2310,42 @@ export default function FlyerManagement({ token, publicMode = false }) {
             </div>
           </div>
         </div>
-          <div id="other-flyer-letterhead" role="region" aria-labelledby="other-flyer-card-letterhead" hidden={activeOtherFlyer !== "letterhead"} className="flyer-tool-panel flyer-download-row">
-            <span>{ui(t("Kirjelomake ja tietosivut", "Letterhead & information pages" ))}</span>
-            <div className="flyer-download-actions other-flyer-actions">
+            </div>
+          </section>
+        </details>
+        <details className="flyer-section-accordion flyer-other-flyers">
+          <summary>
+            <span>{ui(t("Muut esitteet", "Other Flyers" ))}</span>
+            <small>{ui(t("Mainos, kirjelomake, tietosivut ja QR-koodit", "Community flyer, letterhead, information pages and QR codes" ))}</small>
+          </summary>
+          <section className="flyer-download-panel" aria-label={ui("Other flyer and information downloads")}>
+            <h3>{ui(t("Muut esitteet ja tiedot", "Other flyers and information" ))}</h3>
+          <div className="other-flyer-card-grid" role="group" aria-label={t("Esitetyökalut", "Flyer tools")}>
+            <div id="other-flyer-self-check" className="other-flyer-tool-card is-inline" style={{ cursor: "default", alignItems: "flex-start", flexDirection: "column", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%" }}>
+                <span className="other-flyer-tool-icon" aria-hidden="true">{ui("✓")}</span>
+                <span className="other-flyer-tool-copy">
+                  <strong>{ui(t("Omavalvontasuunnitelma", "Self-check Plan"))}</strong>
+                  <small>{ui(t("Valitse kuukausi ja tulosta seurantalomake.", "Monthly plan and hygiene record."))}</small>
+                </span>
+              </div>
+              <div className="flyer-download-actions" style={{ width: "100%", marginTop: "4px" }}>
+                <label>{ui(t("Kuukausi", "Month"))}
+                  <input type="month" min="1000-01" max="9999-12" value={selfCheckMonth} onChange={(event) => { if (event.target.value) setSelfCheckMonth(event.target.value); }} />
+                </label>
+                <button type="button" className="button button-outline" onClick={() => setMessage(printSelfCheckPlan(selfCheckMonth, language) ? "Self-check plan opened. Print or Save as PDF (A4, no browser headers or footers)." : "Please allow pop-ups to open the self-check plan.")}>{ui(t("Tulosta omavalvontasuunnitelma", "Print self-check plan"))}</button>
+              </div>
+            </div>
+            <div id="other-flyer-letterhead" className="other-flyer-tool-card is-inline" style={{ cursor: "default", alignItems: "flex-start", flexDirection: "column", gap: "10px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%" }}>
+                <span className="other-flyer-tool-icon" aria-hidden="true">{ui("▤")}</span>
+                <span className="other-flyer-tool-copy">
+                  <strong>{ui(t("Kirjelomake ja tiedot", "Letterhead & Information"))}</strong>
+                  <small>{ui(t("Kirjelomake, ohjeet ja paikallinen mainos.", "Letterhead, information and community flyer."))}</small>
+                </span>
+              </div>
+              <div style={{ width: "100%", display: "grid", gap: "10px", marginTop: "4px" }}>
+                <div className="flyer-download-actions other-flyer-actions">
               <button type="button" className="button button-outline flyer-letterhead-button" onClick={() => setMessage(printBlankLetterhead() ? "Blank letterhead opened. Choose Print or Save as PDF." : "Please allow pop-ups to print the blank letterhead.")}>{ui(t("Tulosta tyhjä kirjelomake", "Print blank letterhead" ))}</button>
               <button type="button" onClick={() => downloadInfoImage("order")} disabled={Boolean(downloadingInfoImage)}>
                 {ui(downloadingInfoImage === "order" ? t("Valmistellaan...", "Preparing...") : t("Tilausohjeet", "Order instructions"))}
@@ -2372,9 +2368,12 @@ export default function FlyerManagement({ token, publicMode = false }) {
             {communityFlyerDownload && <img className="community-flyer-preview" src={communityFlyerDownload.url} loading="lazy" decoding="async" alt={ui("Preview of the Desi Dawat community flyer")} />}
           </div>
           {/* COMMUNITY FLYER END */}
+              </div>
+            </div>
           </div>
+
         {/* QR CODES START: card nested inside Other Flyers. */}
-        <div id="other-flyer-qr" role="region" aria-labelledby="other-flyer-card-qr" hidden={activeOtherFlyer !== "qr"} className="flyer-tool-panel flyer-download-row flyer-qr-codes">
+        <div id="other-flyer-qr" role="region" aria-label={ui(t("QR-koodit", "QR Codes"))} className="flyer-download-row" style={{ marginTop: "14px" }}>
             <span>{ui(t("QR-koodit", "QR Codes" ))}</span>
             <small>{ui(t("Google-arvostelut · WhatsApp-ryhmä · Maksaminen · Tilauslomake", "Google Reviews \u00b7 WhatsApp Group \u00b7 Payment \u00b7 Online Order Form" ))}</small>
           <section className="flyer-download-panel flyer-qr-code-panel" aria-label={ui("QR code downloads")}>

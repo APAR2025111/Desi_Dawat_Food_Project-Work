@@ -25,14 +25,8 @@ const sections = [
     path: "/admin/inventory",
   },
   {
-    title: "Flyer Management",
-    description: "Create and print menu flyers",
-    icon: "▧",
-    path: "/admin/flyers",
-  },
-  {
-    title: "Menu Management",
-    description: "Items, prices, photos and availability",
+    title: "Menu & Flyers",
+    description: "Items, prices, availability, PDFs, flyers and QR codes",
     icon: "♨",
     path: "/admin/menu",
   },

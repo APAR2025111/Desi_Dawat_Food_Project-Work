@@ -378,15 +378,15 @@ useEffect(() => {
   }
 
   return (
-      <section className={`admin-dashboard${["/admin/time", "/admin/reports", "/admin/inventory", "/admin/flyers", "/admin/rewards", "/admin/documents"].includes(location.pathname) ? " admin-dashboard-wide" : ""}${location.pathname === "/admin/inventory" ? " inventory-dashboard" : ""}`}>
+      <section className={`admin-dashboard${["/admin/time", "/admin/reports", "/admin/inventory", "/admin/menu", "/admin/flyers", "/admin/rewards", "/admin/documents"].includes(location.pathname) ? " admin-dashboard-wide" : ""}${location.pathname === "/admin/inventory" ? " inventory-dashboard" : ""}`}>
       <div className="admin-dashboard-card">
         <p className="admin-back-link" style={{ marginTop: 0, marginBottom: "12px" }}>
           <Link to="/admin">
             {ui(t("← Takaisin ylläpidon etusivulle", "← Back to Admin Dashboard"))}
           </Link>
         </p>
-        <h1>{ui(location.pathname === "/admin/customers" ? t("Asiakashallinta", section.title) : location.pathname === "/admin/menu" ? t("Ruokalistan hallinta", "Menu Management") : location.pathname === "/admin/rewards" ? t("Etujen hallinta", "Rewards Management") : location.pathname === "/admin/reports" ? t("Tilausten hallinta", "Order Management") : location.pathname === "/admin/time" ? t("Päivä- ja aukioloaikojen hallinta", "Date and Time Management") : location.pathname === "/admin/flyers" ? t("Esitteiden hallinta", "Flyer Management") : section.title)}</h1>
-        {section.description && <p>{ui(location.pathname === "/admin/customers" ? t("Hallitse tallennettuja asiakasprofiileja ja ostohistoriaa.", section.description) : location.pathname === "/admin/menu" ? t("Hallitse ruokalistan annoksia, hintoja, kuvia ja saatavuutta.", "Manage menu items, prices, photos and availability.") : location.pathname === "/admin/rewards" ? t("Määritä yllätysetujen kierto, ilmaiset lisäannokset ja kuponkien voimassaolo.", "Configure surprise reward cycles, free add-on choices and coupon validity.") : location.pathname === "/admin/reports" ? t("Hallitse avoimia tilauksia, tilaushistoriaa ja kuitteja.", "Manage live orders, order history and receipts.") : location.pathname === "/admin/time" ? t("Määritä jokaisen päivän aamu- ja ilta-aukioloajat sekä hallitse suunniteltuja lomasulkuja.", section.description) : location.pathname === "/admin/flyers" ? t("Luo ja tulosta päiväkohtaisia ruokalistoja ja tervetuloviestejä.", section.description) : section.description)}</p>}
+        <h1>{ui(location.pathname === "/admin/customers" ? t("Asiakashallinta", section.title) : (location.pathname === "/admin/menu" || location.pathname === "/admin/flyers") ? t("Ruokalista ja esitteet", "Menu & Flyers") : location.pathname === "/admin/rewards" ? t("Etujen hallinta", "Rewards Management") : location.pathname === "/admin/reports" ? t("Tilausten hallinta", "Order Management") : location.pathname === "/admin/time" ? t("Päivä- ja aukioloaikojen hallinta", "Date and Time Management") : location.pathname === "/admin/flyers" ? t("Esitteiden hallinta", "Flyer Management") : section.title)}</h1>
+        {section.description && <p>{ui(location.pathname === "/admin/customers" ? t("Hallitse tallennettuja asiakasprofiileja ja ostohistoriaa.", section.description) : (location.pathname === "/admin/menu" || location.pathname === "/admin/flyers") ? t("Hallitse ruokalistan annoksia, saatavuutta, esitteitä, PDF-tiedostoja ja QR-koodeja.", "Manage menu items, availability, flyers, PDFs and QR codes.") : location.pathname === "/admin/rewards" ? t("Määritä yllätysetujen kierto, ilmaiset lisäannokset ja kuponkien voimassaolo.", "Configure surprise reward cycles, free add-on choices and coupon validity.") : location.pathname === "/admin/reports" ? t("Hallitse avoimia tilauksia, tilaushistoriaa ja kuitteja.", "Manage live orders, order history and receipts.") : location.pathname === "/admin/time" ? t("Määritä jokaisen päivän aamu- ja ilta-aukioloajat sekä hallitse suunniteltuja lomasulkuja.", section.description) : location.pathname === "/admin/flyers" ? t("Luo ja tulosta päiväkohtaisia ruokalistoja ja tervetuloviestejä.", section.description) : section.description)}</p>}
 
         {location.pathname === "/admin/time" ? (
           <div className="time-management date-time-management-layout">
@@ -748,12 +748,32 @@ useEffect(() => {
   <ReportsManagement token={token} />
 ) : location.pathname === "/admin/customers" ? (
   <CustomerManagement token={token} />
-) : location.pathname === "/admin/menu" ? (
-  <MenuManagement token={token} />
+) : (location.pathname === "/admin/menu" || location.pathname === "/admin/flyers") ? (
+  <div className="admin-menu-flyers-combined">
+    <nav className="admin-combined-tabs" aria-label={ui(t("Ruokalista ja esitteet", "Menu & Flyers"))} style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "18px", paddingBottom: "12px", borderBottom: "1px solid rgba(199, 155, 53, 0.3)" }}>
+      <Link
+        to="/admin/menu"
+        className={location.pathname === "/admin/menu" ? "button button-primary" : "button button-outline"}
+        aria-current={location.pathname === "/admin/menu" ? "page" : undefined}
+      >
+        {ui(t("Ruokalista", "Menu"))}
+      </Link>
+      <Link
+        to="/admin/flyers"
+        className={location.pathname === "/admin/flyers" ? "button button-primary" : "button button-outline"}
+        aria-current={location.pathname === "/admin/flyers" ? "page" : undefined}
+      >
+        {ui(t("Esitteet ja lataukset", "Flyers & Downloads"))}
+      </Link>
+    </nav>
+    {location.pathname === "/admin/flyers" ? (
+      <FlyerManagement token={token} />
+    ) : (
+      <MenuManagement token={token} />
+    )}
+  </div>
 ) : location.pathname === "/admin/rewards" ? (
   <RewardsManagement token={token} />
-) : location.pathname === "/admin/flyers" ? (
-  <FlyerManagement token={token} />
 ) : location.pathname === "/admin/documents" ? (
   <DocumentsManagement token={token} />
 ) : (
