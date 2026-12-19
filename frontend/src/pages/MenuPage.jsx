@@ -214,6 +214,7 @@ export default function MenuPage() {
   const { state } = location;
   const { customer: signedInCustomer } = useCustomerAccount();
   const [items, setItems] = useState([]);
+  const [todaysSpecialItems, setTodaysSpecialItems] = useState([]);
   const [search, setSearch] = useState("");
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
   const searchOverlayInputRef = useRef(null);
@@ -585,19 +586,87 @@ function handleFood3dPointerUp(event) {
   if (event.pointerType !== "touch") hideFood3d();
 }
   // Menu categories.
+    const effectiveItems = useMemo(() => {
+    const base = Array.isArray(items) ? items : [];
+    const specials = Array.isArray(todaysSpecialItems) ? todaysSpecialItems : [];
+    if (!specials.length) return base;
+
+    const norm = (v) => String(v || "").toLowerCase().replace(/\s+/g, " ").trim();
+    const splitName = (raw) => {
+      const parts = String(raw || "").split("|").map((p) => p.trim());
+      return { en: parts[0] || "", fi: parts[1] || "" };
+    };
+    const REGULAR_CATEGORIES = ["Curries", "Breads & Rice", "Starters & Drinks", "Combo Meals"];
+    const resolveRegularCategory = (rawCat) => {
+      const c = norm(rawCat);
+      if (!c || c === "today special" || c === "today's special" || c === "todays special") return "Curries";
+      if (c.includes("main dish") || c.includes("curry") || c.includes("curries")) return "Curries";
+      if (c.includes("bread") || c.includes("rice")) return "Breads & Rice";
+      if (c.includes("starter") || c.includes("drink") || c.includes("snack")) return "Starters & Drinks";
+      if (c.includes("combo") || c.includes("meal")) return "Combo Meals";
+      const exact = REGULAR_CATEGORIES.find((cat) => norm(cat) === c);
+      return exact || "Curries";
+    };
+
+    const result = [...base];
+    specials.forEach((sp, idx) => {
+      if (!sp || sp.shown === false) return;
+      const spId = sp.item_id != null ? String(sp.item_id) : "";
+      const spParsed = splitName(sp.item_name);
+      const spEn = norm(spParsed.en || sp.item_name);
+      const spFi = norm(spParsed.fi || sp.item_name_fi);
+      const spRaw = norm(sp.item_name);
+      const exists = result.some((it) => {
+        if (spId && String(it.item_id) === spId) return true;
+        const itParsed = splitName(it.item_name);
+        const itEn = norm(itParsed.en || it.item_name);
+        const itFi = norm(itParsed.fi);
+        const itRaw = norm(it.item_name);
+        if (itRaw && spRaw && itRaw === spRaw) return true;
+        if (itEn && spEn && itEn === spEn) return true;
+        if (itFi && spFi && itFi === spFi) return true;
+        return false;
+      });
+      if (exists) return;
+
+      const itemName = sp.item_name_fi && !String(sp.item_name || "").includes("|")
+        ? String(sp.item_name || "") + " | " + String(sp.item_name_fi)
+        : (sp.item_name || "Today's Special");
+      const shortInfo = sp.short_information_fi && !String(sp.short_information || "").includes("|")
+        ? String(sp.short_information || "") + " | " + String(sp.short_information_fi)
+        : (sp.short_information || "");
+
+      result.push({
+        item_id: sp.item_id ?? sp.id ?? ("special-" + (idx + 1)),
+        display_code: "",
+        main_category: resolveRegularCategory(sp.main_category || sp.category),
+        subcategory: sp.subcategory || "",
+        item_name: itemName,
+        quantity_serving: sp.quantity_serving || "1 serving",
+        price_eur: Number(sp.price_eur) || 0,
+        short_information: shortInfo,
+        image_url: sp.image_url || "",
+        allergen_codes: sp.allergen_codes || null,
+        is_available: 1,
+      });
+    });
+
+    return result;
+  }, [items, todaysSpecialItems]);
+
   const categories = useMemo(
     () => [
       "All",
       ...new Set(
-        items.map((item) => item.main_category).filter(Boolean)
+        effectiveItems.map((item) => item.main_category).filter(Boolean)
       ),
     ],
-    [items]
+    [effectiveItems]
   );
   // Search and category filtering.
   const visibleItems = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const filteredItems = items.filter((item) => {
+    const filteredItems = effectiveItems.filter((item) => {
       const matchesCategory =
         category === "All" || (category && item.main_category === category);
       const matchesSearch =
@@ -621,16 +690,15 @@ function handleFood3dPointerUp(event) {
       if (Number.isFinite(secondId)) return 1;
       return Number(first.item_id) - Number(second.item_id);
     });
-  }, [items, search, category]);
+  }, [effectiveItems, search, category]);
   const searchResults = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return [];
-    return items.filter((item) => [item.item_name, item.main_category, item.subcategory, item.short_information]
+    return effectiveItems.filter((item) => [item.item_name, item.main_category, item.subcategory, item.short_information]
       .some((value) => String(value || "").toLowerCase().includes(term)))
       .slice(0, 6);
-  }, [items, search]);
+  }, [effectiveItems, search]);
   // Add a dish or increase its quantity.
-  const [todaysSpecialItems, setTodaysSpecialItems] = useState([]);
   const [todaysSpecialIndex, setTodaysSpecialIndex] = useState(0);
   const [todaysSpecialDismissed, setTodaysSpecialDismissed] = useState(false);
 
@@ -663,7 +731,7 @@ function handleFood3dPointerUp(event) {
 
   function handleOrderTodaysSpecial(specialItem) {
     if (!specialItem) return;
-    const matchedMenuItem = items.find((m) => String(m.item_id) === String(specialItem.item_id)) || {
+    const matchedMenuItem = effectiveItems.find((m) => String(m.item_id) === String(specialItem.item_id)) || {
       item_id: specialItem.item_id || specialItem.id,
       item_name: specialItem.item_name,
       price_eur: specialItem.price_eur,
