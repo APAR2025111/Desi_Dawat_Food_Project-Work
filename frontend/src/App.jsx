@@ -10,7 +10,7 @@ import AdminRoute from "./AdminRoute.jsx";
 import PageMetadata from "./components/PageMetadata.jsx";
 import HolidayNotice from "./components/HolidayNotice.jsx";
 
-const MenuPage = lazy(() => import("./pages/MenuPage.jsx"));
+import MenuPage from "./pages/MenuPage.jsx";
 const OrderConfirmation = lazy(() => import("./pages/OrderReceiptConfirmation.jsx"));
 const AdminPage = lazy(() => import("./pages/AdminPage.jsx"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard.jsx"));
@@ -45,11 +45,11 @@ function Header() {
         className="brand"
       >
         <img
-          src="/images/LOGO.jpeg"
+          src="/images/LOGO-160.jpg"
           alt=""
           className="brand-logo"
-          width="1254"
-          height="1254"
+          width="160"
+          height="160"
           decoding="async"
         />
 
@@ -172,7 +172,7 @@ function Storefront() {
         <div className="site-footer-main">
           <section className="site-footer-brand" aria-label="Tietoa Desi Dawatista / About Desi Dawat">
             <Link to="/" className="site-footer-brand-link">
-              <img src={LETTERHEAD.logo} alt="" width="1254" height="1254" loading="lazy" decoding="async" />
+              <img src="/images/LOGO-160.jpg" alt="" width="160" height="160" loading="lazy" decoding="async" />
               <span>{LETTERHEAD.name}</span>
             </Link>
             <p className="site-footer-business-details">

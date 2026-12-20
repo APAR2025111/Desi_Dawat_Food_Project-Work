@@ -7722,3 +7722,10 @@ body .site-header {
 .checkout-item-choice{display:flex;flex-direction:column;gap:2px}
 .checkout-review-item-choice{font-size:0.85rem;font-weight:600;opacity:0.85}
 /* PageSpeed CLS: keep footer below the fold while pages and menu data load */#main-content{min-height:100vh}
+
+/* Reserve space from first paint to prevent Desktop CLS */
+@media (min-width: 901px) {
+  body:has(.promo-banner) .promo-brand-hours { min-height: 230px; }
+  body:has(.promo-banner) .menu-section .category-tiles { min-height: 68px; }
+}
+body:has(.promo-banner) .featured-dish-card-skeleton { background: #fffaf2; }

@@ -8,6 +8,6 @@ export function screenImageProps(original, apiBase, apiOrigin, sizes = "(max-wid
     if (!m || m[1].includes("..")) return { src: original };
     const b = String(apiBase).replace(/\/+$/, "");
     const url = (w) => `${b}/screen-images/${w}/${m[1]}`;
-    return { src: url(960), srcSet: WIDTHS.map((w) => `${url(w)} ${w}w`).join(", "), sizes };
+    return { src: url(480), srcSet: WIDTHS.map((w) => `${url(w)} ${w}w`).join(", "), sizes };
   } catch { return { src: original }; }
 }

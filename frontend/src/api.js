@@ -276,11 +276,16 @@ export const updateAdminOrderReceipt = (token, orderId, receipt) =>
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(receipt),
   });
-export const getOpeningHours = () =>
-  request("/opening-hours", { cache: "no-store" });
-
-export const getHolidaySettings = () =>
-  request("/holiday-settings", { cache: "no-store" });
+const _deduped = new Map();
+function cachedReq(k, fn, ttl = 5000) {
+  const now = Date.now(), hit = _deduped.get(k);
+  if (hit && (hit.p || now - hit.t < ttl)) return hit.r;
+  const e = { t: now, p: true, r: null };
+  e.r = fn().then((v) => { e.p = false; e.t = Date.now(); return v; }, (err) => { _deduped.delete(k); throw err; });
+  _deduped.set(k, e); return e.r;
+}
+export const getOpeningHours = () => cachedReq("opening-hours", () => request("/opening-hours", { cache: "no-store" }));
+export const getHolidaySettings = () => cachedReq("holiday-settings", () => request("/holiday-settings", { cache: "no-store" }));
 
 export const getAboutPage = () => request("/about");
 
@@ -316,19 +321,15 @@ export const deleteAboutMedia = (token, mediaId) =>
     headers: { Authorization: `Bearer ${token}` },
   });
 
-export const saveOpeningHours = (token, hours) =>
-  request("/admin/opening-hours", {
-    method: "PUT",
-    headers: { Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ hours }),
-  });
+export const saveOpeningHours = (token, hours) => {
+  _deduped.delete("opening-hours");
+  return request("/admin/opening-hours", { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ hours }) });
+};
 
-export const saveHolidaySettings = (token, settings) =>
-  request("/admin/holiday-settings", {
-    method: "PUT",
-    headers: { Authorization: `Bearer ${token}` },
-    body: JSON.stringify(settings),
-  });
+export const saveHolidaySettings = (token, settings) => {
+  _deduped.delete("holiday-settings");
+  return request("/admin/holiday-settings", { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(settings) });
+};
 
   
 export const getAdminInventory = (token) =>

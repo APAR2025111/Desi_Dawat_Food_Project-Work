@@ -1267,7 +1267,7 @@ async function confirmOrder() {
         <ModalDialog onClose={() => setSearchOverlayOpen(false)} initialFocus="input" className="menu-search-dialog"   aria-labelledby="menu-search-title">
           <div className="menu-search-brand-row">
             <div className="menu-search-brand">
-              <img src="/images/LOGO.jpeg" alt={ui("")} width="1254" height="1254" loading="lazy" decoding="async" />
+              <img src="/images/LOGO-160.jpg" alt={ui("")} width="160" height="160" loading="lazy" decoding="async" />
               <div><strong id="menu-search-title">{ui("Desi Dawat")}</strong><span>{ui("Löydä suosikkisi / Find a favourite")}</span></div>
             </div>
             <button type="button" className="menu-search-close" aria-label={ui("Sulje haku / Close search")} onClick={() => setSearchOverlayOpen(false)}>{ui("×")}</button>
@@ -1415,7 +1415,7 @@ async function confirmOrder() {
         </div>
         <div className="promo-brand">
           <div className="promo-brand-identity">
-            <img src="/images/LOGO.jpeg" alt={ui("Desi Dawat Food and Catering logo")} decoding="async" />
+            <img src="/images/LOGO-160.jpg" alt={ui("Desi Dawat Food and Catering logo")} width="160" height="160" decoding="async" />
             <div className="promo-brand-copy">
               <h2>{ui("Desi Dawat")}</h2>
               <p>{ui("FOOD & CATERING")}</p>
@@ -1454,7 +1454,7 @@ async function confirmOrder() {
       <span className="eyebrow">{ui(t("MAKUJA DESI DAWATILTA", "A TASTE OF DESI DAWAT"))}</span>
       <h2><span>{ui(t("Herkullisia suosikkeja", "Made to be savoured"))}</span></h2>
     </div>
-    {ui(featuredSelection.length > 0 && (() => {
+    {featuredSelection.length === 0 && loading && <div className="featured-dish-card featured-dish-card-skeleton" aria-hidden="true" />}{ui(featuredSelection.length > 0 && (() => {
       const featured = featuredSelection[featuredIndex % featuredSelection.length];
       const image = resolveImageUrl(featured.image_url) || getDishImage(featured.item_name);
       const nameLines = localizedLines(featured.item_name || "Today's special");
@@ -1470,7 +1470,7 @@ async function confirmOrder() {
             onPointerUp={handleFood3dPointerUp}
             onPointerCancel={hideFood3d}
           >
-            {image ? <MenuScreenImage src={image} sizes="(max-width: 760px) 100vw, 600px" alt={featured.item_name} fetchPriority="high" width="900" height="507" className="featured-dish-image food-image-3d-image" /> : <div className="featured-dish-image-placeholder">{ui("Desi Dawat")}</div>}
+            {image ? <MenuScreenImage src={image} sizes="(max-width: 760px) 100vw, 440px" alt={featured.item_name} fetchPriority="high" width="900" height="507" className="featured-dish-image food-image-3d-image" /> : <div className="featured-dish-image-placeholder">{ui("Desi Dawat")}</div>}
             <span className="featured-dish-index">{ui(String(featuredIndex + 1).padStart(2, "0"))} / {ui(String(featuredSelection.length).padStart(2, "0"))}</span>
           </div>
           <div className="featured-dish-copy">
