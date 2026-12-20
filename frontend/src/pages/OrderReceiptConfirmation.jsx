@@ -116,8 +116,11 @@ export default function OrderReceiptConfirmation() {
   }, [stripeSessionId, orderId, stripeVerification.status, confirmation?.paymentStatus]);
 
   const items = Array.isArray(confirmation?.items) ? confirmation.items : [];
+  const isStripePaid = (confirmation?.paymentMethod === "stripe" || Boolean(stripeSessionId))
+    && (stripeVerification.status === "paid" || confirmation?.paymentStatus === "paid");
   const isAccepted = (Boolean(confirmation?.accepted) && (confirmation?.paymentMethod !== "stripe" || stripeVerification.status === "paid" || confirmation?.paymentStatus === "paid"))
-    || confirmation?.orderStatus === "confirmed";
+    || confirmation?.orderStatus === "confirmed"
+    || isStripePaid;
   const isPending = confirmation?.orderStatus === "pending" && !isAccepted;
   const isUnverified = !isAccepted && !isPending;
   const orderNumber = isAccepted ? String(confirmation?.receiptNumber || "—") : "—";
@@ -213,13 +216,13 @@ export default function OrderReceiptConfirmation() {
         )}
 
         <div className="confirmation-message">
-          <h3>{ui("Maksaminen / Payment")}</h3>
+          <h3>{language === "fi" ? "Maksaminen" : "Payment"}</h3>
           {confirmation?.paymentMethod === "stripe" || stripeSessionId ? (
             <>
               {ui(stripeVerification.status === "paid" ? (
                 <div className="confirmation-payment-copy">
-                  <p hidden={language !== "fi"}>{ui("Verkkomaksu onnistui:")}{ui(stripeVerification.card_brand || paymentMethodName)}{ui(stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : "")}.</p>
-                  <p><em hidden={language !== "en"}>{ui("Payment successful via")}{ui(stripeVerification.card_brand || paymentMethodName)}{ui(stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : "")}.</em></p>
+                  <p hidden={language !== "fi"}>{ui("Verkkomaksu onnistui: ")}{ui(stripeVerification.card_brand || paymentMethodName)}{ui(stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : "")}.</p>
+                  <p><em hidden={language !== "en"}>{ui("Payment successful via ")}{ui(stripeVerification.card_brand || paymentMethodName)}{ui(stripeVerification.card_last4 ? ` ···· ${stripeVerification.card_last4}` : "")}.</em></p>
                 </div>
               ) : stripeVerification.status === "checking" ? (
                 <p role="status">{ui("Checking your Stripe payment status…")}</p>

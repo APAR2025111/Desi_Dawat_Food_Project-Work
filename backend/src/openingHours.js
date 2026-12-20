@@ -118,7 +118,7 @@ export function getPreferredOrderDecision(rows, preferredTime, now = new Date(),
     .filter((period) => period.open != null && period.close != null);
   const finalClosingTime = Math.max(-1, ...periods.map((period) => period.close));
   const matchingPeriod = periods.find(({ open, close }) => {
-    const lastAllowedTime = Math.min(close + (close === finalClosingTime ? 30 : 0), 23 * 60 + 59);
+    const lastAllowedTime = Math.min(close + (close === finalClosingTime ? 60 : 0), 23 * 60 + 59);
     if (orderType === "delivery") {
       return selectedMinutes >= open && selectedMinutes <= lastAllowedTime;
     }
