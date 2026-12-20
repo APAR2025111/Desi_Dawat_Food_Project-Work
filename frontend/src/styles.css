@@ -7725,7 +7725,8 @@ body .site-header {
 
 /* Reserve space from first paint to prevent Desktop CLS */
 @media (min-width: 901px) {
-  body:has(.promo-banner) .promo-brand-hours { min-height: 230px; }
   body:has(.promo-banner) .menu-section .category-tiles { min-height: 68px; }
 }
 body:has(.promo-banner) .featured-dish-card-skeleton { background: #fffaf2; }
+/* Keep promo logo a true circle (height attr must not stretch it) */
+body:has(.promo-banner) .promo-brand img { height: auto; aspect-ratio: 1 / 1; object-fit: cover; flex-shrink: 0; }
