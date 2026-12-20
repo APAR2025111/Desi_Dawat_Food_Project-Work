@@ -45,7 +45,7 @@ function Header() {
         className="brand"
       >
         <img
-          src="/images/LOGO-160.jpg"
+          src="/images/LOGO-160-v2.jpg"
           alt=""
           className="brand-logo"
           width="160"
@@ -172,7 +172,7 @@ function Storefront() {
         <div className="site-footer-main">
           <section className="site-footer-brand" aria-label="Tietoa Desi Dawatista / About Desi Dawat">
             <Link to="/" className="site-footer-brand-link">
-              <img src="/images/LOGO-160.jpg" alt="" width="160" height="160" loading="lazy" decoding="async" />
+              <img src="/images/LOGO-160-v2.jpg" alt="" width="160" height="160" loading="lazy" decoding="async" />
               <span>{LETTERHEAD.name}</span>
             </Link>
             <p className="site-footer-business-details">

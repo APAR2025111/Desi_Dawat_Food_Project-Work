@@ -1267,7 +1267,7 @@ async function confirmOrder() {
         <ModalDialog onClose={() => setSearchOverlayOpen(false)} initialFocus="input" className="menu-search-dialog"   aria-labelledby="menu-search-title">
           <div className="menu-search-brand-row">
             <div className="menu-search-brand">
-              <img src="/images/LOGO-160.jpg" alt={ui("")} width="160" height="160" loading="lazy" decoding="async" />
+              <img src="/images/LOGO-160-v2.jpg" alt={ui("")} width="160" height="160" loading="lazy" decoding="async" />
               <div><strong id="menu-search-title">{ui("Desi Dawat")}</strong><span>{ui("Löydä suosikkisi / Find a favourite")}</span></div>
             </div>
             <button type="button" className="menu-search-close" aria-label={ui("Sulje haku / Close search")} onClick={() => setSearchOverlayOpen(false)}>{ui("×")}</button>
@@ -1415,7 +1415,7 @@ async function confirmOrder() {
         </div>
         <div className="promo-brand">
           <div className="promo-brand-identity">
-            <img src="/images/LOGO-160.jpg" alt={ui("Desi Dawat Food and Catering logo")} width="160" height="160" decoding="async" />
+            <img src="/images/LOGO-160-v2.jpg" alt={ui("Desi Dawat Food and Catering logo")} width="160" height="160" decoding="async" />
             <div className="promo-brand-copy">
               <h2>{ui("Desi Dawat")}</h2>
               <p>{ui("FOOD & CATERING")}</p>
