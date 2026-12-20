@@ -7721,3 +7721,4 @@ body .site-header {
 .checkout-item-choices{display:grid;gap:10px;margin-bottom:12px}
 .checkout-item-choice{display:flex;flex-direction:column;gap:2px}
 .checkout-review-item-choice{font-size:0.85rem;font-weight:600;opacity:0.85}
+/* PageSpeed CLS: keep footer below the fold while pages and menu data load */#main-content{min-height:100vh}
