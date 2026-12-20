@@ -337,6 +337,15 @@ useEffect(() => {
   const packingMaterialCount = inventoryItems.filter((item) => (item.item_category || "packing_material") === "packing_material").length;
   const foodItemCount = inventoryItems.filter((item) => item.item_category === "food_item").length;
   const storageZoneCounts = countInventoryByZone(inventoryItems);
+  function syncInventoryBatchesWithAvailability(current, nextBatches) {
+    const prevTotal = (current.expiry_batches || []).reduce((sum, b) => sum + (Number(b.quantity) || 0), 0);
+    const hasEnteredQty = nextBatches.some((b) => b.quantity !== "" && b.quantity != null);
+    const nextTotal = nextBatches.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0);
+    let nextAvailability = current.availability;
+    if (hasEnteredQty && nextTotal === 0) nextAvailability = "out_of_stock";
+    else if (nextTotal > 0 && (prevTotal === 0 || current.availability === "out_of_stock")) nextAvailability = "available";
+    return { ...current, expiry_batches: nextBatches, availability: nextAvailability };
+  }
 
 
   async function handleSaveHolidaySettings(event) {
@@ -615,19 +624,19 @@ useEffect(() => {
         <h3 id="inventory-dialog-title">{ui(editingInventoryId ? "Edit inventory item" : "Add inventory item")}</h3>
         {inventoryError && <p className="form-error" role="alert">{ui(inventoryError)}</p>}
         <label>{ui("Item name")}<input required value={editingInventory.item_name} onChange={(event) => setEditingInventory({ ...editingInventory, item_name: event.target.value })} /></label>
-        {editingInventory.item_category === "food_item" && <label>{t("Säilytys", "Storage")}<select value={editingInventory.storage_zone === "freezer" ? "freezer" : "fridge"} onChange={(event) => setEditingInventory({ ...editingInventory, storage_zone: event.target.value })}>{STORAGE_ZONES.map(zone => <option key={zone} value={zone}>{storageZoneLabel(zone, t)}</option>)}</select></label>}
+        {editingInventory.item_category === "food_item" && <label>{t("Säilytys", "Storage")}<select value={STORAGE_ZONES.includes(editingInventory.storage_zone) ? editingInventory.storage_zone : "fridge"} onChange={(event) => setEditingInventory({ ...editingInventory, storage_zone: event.target.value })}>{STORAGE_ZONES.map(zone => <option key={zone} value={zone}>{storageZoneLabel(zone, t)}</option>)}</select></label>}
         <InventorySizeInput value={editingInventory.item_size} onChange={item_size => setEditingInventory({ ...editingInventory, item_size })} />
         <fieldset className="inventory-batches">
           <legend>{t("Määrät ja viimeiset käyttöpäivät", "Quantities and expiry dates")}</legend>
           {editingInventory.expiry_batches.map((batch, index) => <div key={index} className="inventory-batch-row">
-            <label>{ui("Quantity")}<input required aria-label={`${ui("Quantity")} ${index + 1}`} type="number" min="0" step="1" inputMode="numeric" onKeyDown={event => { if ([".", ",", "e", "E", "+", "-"].includes(event.key)) event.preventDefault(); }} value={batch.quantity} onChange={event => { if (!/^[0-9]*$/.test(event.target.value)) return; setEditingInventory({ ...editingInventory, expiry_batches: editingInventory.expiry_batches.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry) }); }} /></label>
+            <label>{ui("Quantity")}<input required aria-label={`${ui("Quantity")} ${index + 1}`} type="number" min="0" step="1" inputMode="numeric" onKeyDown={event => { if ([".", ",", "e", "E", "+", "-"].includes(event.key)) event.preventDefault(); }} value={batch.quantity} onChange={event => { if (!/^[0-9]*$/.test(event.target.value)) return; setEditingInventory((current) => syncInventoryBatchesWithAvailability(current, current.expiry_batches.map((entry, i) => i === index ? { ...entry, quantity: event.target.value } : entry))); }} /></label>
             <label>{ui("Expiry date")}<input aria-label={`${ui("Expiry date")} ${index + 1}`} type="date" value={batch.expiry_date || ""} onChange={event => setEditingInventory({ ...editingInventory, expiry_batches: editingInventory.expiry_batches.map((entry, i) => i === index ? { ...entry, expiry_date: event.target.value } : entry) })} /></label>
-            {editingInventory.expiry_batches.length > 1 && <button type="button" onClick={() => setEditingInventory({ ...editingInventory, expiry_batches: editingInventory.expiry_batches.filter((_, i) => i !== index) })}>{t("Poista erä", "Remove batch")}</button>}
+            {editingInventory.expiry_batches.length > 1 && <button type="button" onClick={() => setEditingInventory((current) => syncInventoryBatchesWithAvailability(current, current.expiry_batches.filter((_, i) => i !== index)))}>{t("Poista erä", "Remove batch")}</button>}
           </div>)}
           <button type="button" disabled={editingInventory.expiry_batches.length >= 100} onClick={() => setEditingInventory({ ...editingInventory, expiry_batches: [...editingInventory.expiry_batches, { quantity: "", expiry_date: "" }] })}>{t("Lisää päiväyserä", "Add expiry batch")}</button>
           <p>{t("Kokonaismäärä", "Total quantity")}: {Math.round(editingInventory.expiry_batches.reduce((total, batch) => total + (Number(batch.quantity) || 0), 0) * 100) / 100}</p>
         </fieldset>
-        <label>{ui("Availability")}<select value={editingInventory.availability} onChange={(event) => setEditingInventory({ ...editingInventory, availability: event.target.value })}><option value="available">{ui("Available")}</option><option value="low_stock">{ui("Low stock")}</option><option value="out_of_stock">{ui("Unavailable")}</option></select></label>
+        <label>{ui("Availability")}<select value={editingInventory.availability} onChange={(event) => setEditingInventory({ ...editingInventory, availability: event.target.value })}><option value="available">{ui("Available")}</option><option value="low_stock">{ui("Low stock")}</option><option value="out_of_stock">{ui("Out of stock")}</option></select></label>
         <label>{ui(t("Kaupan nimi (valinnainen)", "Store name (optional)"))}<select value={editingInventory.store_name || ""} onChange={(event) => setEditingInventory({ ...editingInventory, store_name: event.target.value })}>
           <option value="">{ui(t("Valitse kauppa", "Select a store"))}</option>
           {inventoryStoreOptions.map(store => <option key={store} value={store}>{ui(inventoryStoreLabels[store] || store)}</option>)}
@@ -661,7 +670,7 @@ useEffect(() => {
           {inventorySearch && <button type="button" className="button button-outline inventory-search-clear" onClick={() => setInventorySearch("")}>{t("Tyhjennä", "Clear")}</button>}
           <span className="inventory-search-count" role="status"><strong>{filteredInventoryItems.length} / {inventoryCategoryItems.length}</strong> {t("tuotetta", "items")}</span>
         </div>
-        <p className="inventory-category-total">{ui(inventoryCategoryItems.length)} {activeInventoryCategory === "food_item" ? (activeStorageZone === "freezer" ? t("pakastetuotetta", "freezer foods") : t("jääkaappituotetta", "fridge foods")) : ui("packing materials")}</p>
+        <p className="inventory-category-total">{ui(inventoryCategoryItems.length)} {activeInventoryCategory === "food_item" ? (activeStorageZone === "freezer" ? t("pakastetuotetta", "freezer foods") : activeStorageZone === "normal" ? t("normaalisäilytystuotetta", "normal storage foods") : t("jääkaappituotetta", "fridge foods")) : ui("packing materials")}</p>
 
         <div className="inventory-report">
           <header className="inventory-report-header">
@@ -707,7 +716,7 @@ useEffect(() => {
   </div>)}
 </td>
 
-                  <td>{ui(item.availability || "Not specified")}</td>
+                  <td>{ui((item.availability || "Not specified").replaceAll("_", " "))}</td>
                   <td>{ui(item.store_name || "")}</td>
                   <td className="inventory-actions-cell">
                     <div className="inventory-row-actions">
@@ -720,7 +729,7 @@ useEffect(() => {
                         quantity: item.quantity ?? "",
                         expiry_batches: (item.expiry_batches?.length ? item.expiry_batches : [{ quantity: item.quantity ?? "", expiry_date: item.expiry_date ? String(item.expiry_date).slice(0, 10) : "" }]).map(batch => ({ ...batch, quantity: batch.quantity == null || batch.quantity === "" ? "" : String(Number(batch.quantity)) })),
                         store_name: item.store_name || "",
-                        storage_zone: item.item_category === "food_item" ? (item.storage_zone === "freezer" ? "freezer" : "fridge") : null,
+                        storage_zone: item.item_category === "food_item" ? itemStorageZone(item) : null,
                         rack_number: item.rack_number || "",
                         expiry_date: item.expiry_date ? String(item.expiry_date).slice(0, 10) : "",
                         availability: item.availability || "Available",
@@ -735,7 +744,7 @@ useEffect(() => {
 
               {filteredInventoryItems.length === 0 && (
                 <tr>
-                  <td colSpan={7}>{inventorySearchQuery ? t("Hakua vastaavia tuotteita ei löytynyt.", "No items match your search.") : (activeInventoryCategory === "food_item" && activeStorageZone === "freezer" ? t("Pakastetuotteita ei ole vielä lisätty. Lisää ensimmäinen painamalla + Lisää.", "No freezer foods yet. Press + Add food item to add the first one.") : ui("No inventory items found."))}</td>
+                  <td colSpan={7}>{inventorySearchQuery ? t("Hakua vastaavia tuotteita ei löytynyt.", "No items match your search.") : (activeInventoryCategory === "food_item" && activeStorageZone === "freezer" ? t("Pakastetuotteita ei ole vielä lisätty. Lisää ensimmäinen painamalla + Lisää.", "No freezer foods yet. Press + Add food item to add the first one.") : activeInventoryCategory === "food_item" && activeStorageZone === "normal" ? t("Normaalisäilytystuotteita ei ole vielä lisätty. Lisää ensimmäinen painamalla + Lisää.", "No normal storage foods yet. Press + Add food item to add the first one.") : ui("No inventory items found."))}</td>
                 </tr>
               )}
             </tbody>

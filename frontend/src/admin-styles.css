@@ -3941,7 +3941,7 @@ body .admin-dashboard .flyer-management .other-flyer-tool-card.is-active { borde
 .inventory-category-picker-with-racks { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .inventory-category-picker-with-racks .inventory-category-card { grid-template-columns: 44px minmax(0,1fr) auto 16px; padding: 18px; gap: 12px; }
 @media (max-width: 1050px) { .inventory-category-picker-with-racks { grid-template-columns: 1fr; } }
-.inventory-storage-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
+.inventory-storage-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
 .inventory-storage-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 58px; padding: 12px 16px; border: 1px solid #67483c; border-radius: 13px; color: #fff7ed; background: rgba(255,255,255,.035); text-align: left; cursor: pointer; }
 .inventory-storage-tab strong { color: #f5dc9f; font-size: 1rem; }
 .inventory-storage-tab small { color: #d6c3b3; font-size: .82rem; }
