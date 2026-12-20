@@ -3717,6 +3717,33 @@ const inventoryFields = [
   "notes",
 ];
 
+let inventoryStorageZoneEnsured = false;
+async function ensureNormalStorageZoneColumn() {
+  if (inventoryStorageZoneEnsured) return;
+  try {
+    const [cols] = await pool.query("SHOW COLUMNS FROM inventory_items LIKE 'storage_zone'");
+    const colType = cols?.[0]?.Type || "";
+    if (colType.toLowerCase().startsWith("enum(") && !colType.includes("'normal'")) {
+      await pool.query("ALTER TABLE inventory_items MODIFY COLUMN storage_zone ENUM('fridge','freezer','normal') NULL DEFAULT NULL");
+    }
+    inventoryStorageZoneEnsured = true;
+  } catch (err) { console.warn("storage_zone enum check:", err.code || err.message); }
+}
+function normalizeAvailabilityValue(raw) {
+  return ({ Available: "available", "Low stock": "low_stock", Unavailable: "out_of_stock", "Out of stock": "out_of_stock" })[raw] || raw || "available";
+}
+function resolveInventoryAvailability(qty, rawAvail, prev = null) {
+  const norm = normalizeAvailabilityValue(rawAvail);
+  if (qty != null && qty !== "") {
+    const n = Number(qty);
+    if (Number.isFinite(n)) {
+      if (n <= 0) return "out_of_stock";
+      const wasZeroOrOut = prev && (Number(prev.quantity) === 0 || prev.availability === "out_of_stock");
+      if (wasZeroOrOut || norm === "out_of_stock") return "available";
+    }
+  }
+  return norm;
+}
 function normalizeInventoryCategory(value) {
   if (value === "packing" || value === "packing_material") return "packing";
   if (value === "food" || value === "food_item") return "food";
@@ -3772,16 +3799,17 @@ app.post("/api/admin/inventory", requireAdmin, async (req, res) => {
     }
     const requestedZone = parseInventoryStorageZone(req.body.storage_zone);
     if (requestedZone === null) {
-      return res.status(400).json({ message: "Storage must be fridge or freezer." });
+      return res.status(400).json({ message: "Storage must be fridge, freezer, or normal." });
     }
     const storageZone = storageZoneForCategory(category, requestedZone);
+    if (storageZone === "normal") await ensureNormalStorageZoneColumn();
     // Inventory size API guard: reject labels such as "can" or "pieces" in item_size.
     if (!isValidInventorySize(req.body.item_size)) {
       return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
     }
     const values = inventoryFields.map((field) => {
       if (field === "unit") return req.body.unit || "pieces";
-      if (field === "availability") return ({ Available: "available", "Low stock": "low_stock", Unavailable: "out_of_stock" })[req.body.availability] || req.body.availability || "available";
+      if (field === "availability") return resolveInventoryAvailability(req.body.quantity, req.body.availability);
       const value = req.body[field];
       return value === "" || value === undefined ? null : value;
     });
@@ -3840,11 +3868,18 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
       ? parseInventoryStorageZone(req.body.storage_zone)
       : undefined;
     if (requestedZone === null) {
-      return res.status(400).json({ message: "Storage must be fridge or freezer." });
+      return res.status(400).json({ message: "Storage must be fridge, freezer, or normal." });
     }
     // Inventory size API guard: apply the gm/ml rule when editing existing stock.
     if (Object.prototype.hasOwnProperty.call(req.body, "item_size") && !isValidInventorySize(req.body.item_size)) {
       return res.status(400).json({ message: "Size must use gm, ml, kg or l." });
+    }
+    if (requestedZone === "normal") await ensureNormalStorageZoneColumn();
+    let previousInventoryRow = null;
+    if (Object.prototype.hasOwnProperty.call(req.body, "quantity")) {
+      const [prevRows] = await pool.query("SELECT quantity, availability FROM inventory_items WHERE item_id = ? LIMIT 1", [req.params.id]);
+      previousInventoryRow = prevRows[0] || null;
+      req.body.availability = resolveInventoryAvailability(req.body.quantity, Object.prototype.hasOwnProperty.call(req.body, "availability") ? req.body.availability : previousInventoryRow?.availability, previousInventoryRow);
     }
     const updates = inventoryFields.filter((field) =>
       Object.prototype.hasOwnProperty.call(req.body, field)
@@ -3876,7 +3911,7 @@ app.put("/api/admin/inventory/:id", requireAdmin, async (req, res) => {
     const values = updates.map((field) => {
       if (field === "category") return category;
       if (field === "unit") return req.body.unit || "pieces";
-      if (field === "availability") return ({ Available: "available", "Low stock": "low_stock", Unavailable: "out_of_stock" })[req.body.availability] || req.body.availability || "available";
+      if (field === "availability") return resolveInventoryAvailability(req.body.quantity, req.body.availability, previousInventoryRow);
       const value = req.body[field];
       return value === "" || value === undefined ? null : value;
     });
