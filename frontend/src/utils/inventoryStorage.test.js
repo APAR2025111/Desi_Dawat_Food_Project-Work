@@ -20,7 +20,7 @@ test("counts split food items across all three storage zones", () => {
   assert.deepEqual(counts, { fridge: 2, freezer: 1, normal: 1 });
 });
 test("labels work in English and Finnish", () => {
-  assert.equal(storageZoneLabel("normal", en), "Normal Storage");
+  assert.equal(storageZoneLabel("normal", en), "Normal Storage Foods");
   assert.equal(storageZoneLabel("normal", fi), "Normaali säilytys");
   assert.equal(storageZoneShortLabel("normal"), "Normal");
 });
