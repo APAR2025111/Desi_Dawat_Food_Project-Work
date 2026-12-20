@@ -7732,3 +7732,40 @@ body:has(.promo-banner) .featured-dish-card-skeleton { background: #fffaf2; }
 body:has(.promo-banner) .promo-brand img { height: auto; aspect-ratio: 1 / 1; object-fit: cover; flex-shrink: 0; }
 /* Desktop CLS: reserve loaded two-column opening-hours height (measured 156.8-160px at 1280-1920px) */
 @media (min-width: 1240px) { body:has(.promo-banner) .promo-brand-hours { min-height: 156px; } }
+
+/* ===== Google Reviews Page ===== */
+.reviews-page { padding: 40px 4% 64px; background: linear-gradient(180deg, #fffaf3 0%, #fbf3e6 100%); min-height: 60vh; }
+.reviews-shell { max-width: 1120px; margin: 0 auto; }
+.reviews-header { text-align: center; max-width: 720px; margin: 0 auto 36px; }
+.reviews-eyebrow { margin: 0 0 10px; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #9e6b21; }
+.reviews-header h1 { margin: 0 0 12px; font-size: clamp(1.9rem, 3.6vw, 2.75rem); line-height: 1.15; color: #6f1a22; }
+.reviews-subtitle { margin: 0 0 22px; font-size: 1.05rem; line-height: 1.6; color: #4f3a34; }
+.reviews-rating-badge { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 10px 20px; border-radius: 999px; background: #fff; border: 1px solid #e7d5b8; box-shadow: 0 4px 14px rgba(111, 26, 34, 0.08); }
+.reviews-google-icon { width: 20px; height: 20px; flex-shrink: 0; }
+.reviews-rating-score { font-size: 1.2rem; color: #6f1a22; }
+.reviews-rating-count { font-size: 0.92rem; color: #5c4740; }
+.reviews-stars { display: inline-flex; gap: 2px; line-height: 1; }
+.reviews-star { font-size: 1.05rem; color: #dfd3c3; }
+.reviews-star.filled { color: #e09f1f; }
+.reviews-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-bottom: 36px; }
+.review-card { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; padding: 24px; border-radius: 18px; background: #fff; border: 1px solid #ecdcc4; box-shadow: 0 6px 20px rgba(87, 30, 22, 0.06); }
+.review-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.review-card-text { margin: 0; flex: 1; font-size: 0.97rem; line-height: 1.65; color: #362521; white-space: pre-line; }
+.review-card-author { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid #f3e8d8; }
+.review-avatar { width: 40px; height: 40px; border-radius: 50%; background: #7b1f27; color: #fffaf3; font-weight: 700; font-size: 1rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.review-avatar-img { object-fit: cover; background: #f3e8d8; }
+.review-author-meta { display: flex; flex-direction: column; min-width: 0; }
+.review-author-meta strong { font-size: 0.95rem; color: #6f1a22; }
+.review-author-meta span { font-size: 0.82rem; color: #7c665d; }
+.reviews-state-card { max-width: 640px; margin: 0 auto 32px; padding: 28px 24px; border-radius: 18px; background: #fff; border: 1px solid #ecdcc4; text-align: center; color: #4f3a34; }
+.reviews-state-card p { margin: 0; line-height: 1.6; }
+.reviews-state-hint { margin-top: 8px; font-size: 0.92rem; color: #7c665d; }
+.reviews-cta-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
+.reviews-btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 24px; border-radius: 999px; font-weight: 700; font-size: 0.96rem; text-decoration: none; transition: transform 0.15s ease, background-color 0.15s ease; }
+.reviews-btn:hover { transform: translateY(-1px); }
+.reviews-btn-primary { background: #6f1a22; color: #fffaf3; border: 2px solid #6f1a22; box-shadow: 0 6px 16px rgba(111, 26, 34, 0.22); }
+.reviews-btn-primary:hover { background: #7b1f27; border-color: #7b1f27; }
+.reviews-btn-secondary { background: #fff; color: #6f1a22; border: 2px solid #9e6b21; }
+.reviews-btn-secondary:hover { background: #fff6e8; }
+@media (max-width: 960px) { .reviews-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .reviews-page { padding: 28px 16px 48px; } .reviews-grid { grid-template-columns: 1fr; gap: 16px; } .review-card { padding: 20px; } .reviews-cta-bar { flex-direction: column; align-items: stretch; } .reviews-btn { width: 100%; } }

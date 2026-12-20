@@ -288,6 +288,7 @@ export const getOpeningHours = () => cachedReq("opening-hours", () => request("/
 export const getHolidaySettings = () => cachedReq("holiday-settings", () => request("/holiday-settings", { cache: "no-store" }));
 
 export const getAboutPage = () => request("/about");
+export const getReviews = () => request("/reviews", { cache: "no-store" });
 
 export const saveAboutPage = (token, content) =>
   request("/admin/about", {

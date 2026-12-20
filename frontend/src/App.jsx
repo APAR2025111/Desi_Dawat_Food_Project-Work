@@ -18,6 +18,7 @@ const AdminSectionPage = lazy(() => import("./pages/AdminSectionPage.jsx"));
 const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage.jsx"));
 const PrivacyOrderingPage = lazy(() => import("./pages/PrivacyOrderingPage.jsx"));
 const AboutPage = lazy(() => import("./pages/AboutPage.jsx"));
+const ReviewsPage = lazy(() => import("./pages/ReviewsPage.jsx"));
 const AboutManagementPage = lazy(() => import("./pages/AboutManagementPage.jsx"));
 const FlyerManagement = lazy(() => import("./pages/FlyerManagement.jsx"));
 const OrderNowPage = lazy(() => import("./pages/OrderNowPage.jsx"));
@@ -115,6 +116,7 @@ function Storefront() {
             element={<MenuPage />}
           />
           <Route path="/about" element={<AboutPage />} />
+          <Route path="/reviews" element={<ReviewsPage />} />
           <Route path="/privacy-ordering" element={<PrivacyOrderingPage />} />
           <Route path="/menu-card" element={<FlyerManagement publicMode />} />
           <Route path="/order-form" element={<WhatsAppOrderFormPage />} />
@@ -186,6 +188,7 @@ function Storefront() {
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">{t("Ruokalista", "Menu card")}</Link>
             <Link to="/privacy-ordering">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link>
             <Link to="/about">{t("Meistä", "About us")}</Link>
+            <Link to="/reviews">{t("Arvostelut", "Reviews")}</Link>
             <Link to="/#allergens">{t("Allergeeniopas", "Allergen guide")}</Link>
           </nav>
 

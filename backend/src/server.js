@@ -18,6 +18,7 @@ import { pool } from "./db.js";
 import { requireAdmin, requireCustomer } from "./auth.js";
 import { registerHolidayRoutes } from "./holidaySettings.js";
 import { registerTodaysSpecialRoutes } from "./todaysSpecial.js";
+import { registerGoogleReviewsRoutes } from "./googleReviews.js";
 import { getPreferredOrderDecision } from "./openingHours.js";
 import { BIRTHDAY_DISCOUNT_PERCENT, getBirthdayOfferYear, isValidDateOfBirth } from "./birthdayOffer.js";
 import multer from "multer";
@@ -688,6 +689,7 @@ app.put("/api/admin/about", requireAdmin, async (req, res) => {
 
 const holidayStore = registerHolidayRoutes(app, { requireAdmin });
 const todaysSpecialStore = registerTodaysSpecialRoutes(app, { requireAdmin, pool });
+registerGoogleReviewsRoutes(app, { requireAdmin, pool });
 
 app.get("/api/opening-hours", async (_req, res) => {
   try {

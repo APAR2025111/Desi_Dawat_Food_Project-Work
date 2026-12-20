@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS google_reviews (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  google_review_id VARCHAR(255) NOT NULL UNIQUE,
+  author_name VARCHAR(255) NOT NULL,
+  author_photo_url TEXT NULL,
+  rating TINYINT NOT NULL,
+  relative_date VARCHAR(120) NULL,
+  review_time DATETIME NULL,
+  text TEXT NULL,
+  language VARCHAR(16) NULL,
+  is_visible TINYINT(1) NOT NULL DEFAULT 1,
+  first_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_synced_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS google_reviews_meta (
+  id TINYINT PRIMARY KEY DEFAULT 1,
+  place_id VARCHAR(255) NULL,
+  overall_rating DECIMAL(3,2) NULL,
+  total_ratings INT NOT NULL DEFAULT 0,
+  last_synced_at TIMESTAMP NULL
+) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
