@@ -201,6 +201,7 @@ function buildOpeningHoursRows(hours) {
 
 export default function MenuPage() {
   const { ui } = useLanguage();
+  const [showDirectDeliveryModal, setShowDirectDeliveryModal] = useState(false);
   const { language, t } = useLanguage();
   const localizedLines = (value) => {
     return getLocalizedMenuLines(value, language);
@@ -1304,10 +1305,22 @@ async function confirmOrder() {
             <p className="promo-subtitle">
               <span>{ui(t("Tuoretta kasvisruokaa", "Fresh vegetarian food"))}</span>
             </p>
-            <div className="promo-direct-order-callout" aria-label={ui("Order directly from our website")}>
-              <span className="promo-direct-order-label">{ui(t("TILAA SUORAAN VERKKOSIVUILTAMME", "ORDER DIRECTLY ON OUR WEBSITE"))}</span>
-              <strong>{ui(t("Keittiöstämme suoraan kotiovellesi", "From Our Kitchen to Your Doorstep"))}</strong>
-            </div>
+            <button
+            type="button"
+            className="promo-direct-order-callout promo-direct-order-callout-btn"
+            aria-label={ui(t("Lue lisää suorasta toimituksestamme", "Learn more about our direct delivery"))}
+            onClick={() => setShowDirectDeliveryModal(true)}
+          >
+            <span className="promo-direct-order-label">
+              {ui(t("TILAA SUORAAN VERKKOSIVUILTAMME", "ORDER DIRECTLY ON OUR WEBSITE"))}
+            </span>
+            <strong>
+              {ui(t("Keittiöstämme suoraan kotiovellesi", "From Our Kitchen to Your Doorstep"))}
+            </strong>
+            <span className="promo-direct-order-hint">
+              {t("Lue lisää ↗", "Learn more ↗")}
+            </span>
+          </button>
             <div className="promo-services">
               <div className="promo-service">
                 <span className="promo-icon" aria-hidden="true">🚚</span>
@@ -2182,6 +2195,69 @@ async function confirmOrder() {
 )}
         </section>
       )}
-    </>
+    
+      {showDirectDeliveryModal && (
+        <div
+          className="dd-direct-delivery-backdrop"
+          role="presentation"
+          onClick={() => setShowDirectDeliveryModal(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setShowDirectDeliveryModal(false);
+          }}
+        >
+          <div
+            className="dd-direct-delivery-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dd-direct-delivery-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="dd-direct-delivery-close"
+              aria-label={t("Sulje", "Close")}
+              onClick={() => setShowDirectDeliveryModal(false)}
+            >
+              ×
+            </button>
+            <span className="dd-direct-delivery-eyebrow">
+              {t("DESI DAWAT · SUORA TOIMITUS", "DESI DAWAT · DIRECT DELIVERY")}
+            </span>
+            <h2 id="dd-direct-delivery-title" className="dd-direct-delivery-title">
+              {t("🍛 Keittiöstämme suoraan kotiovellesi", "🍛 From Our Kitchen to Your Doorstep")}
+            </h2>
+            <div className="dd-direct-delivery-body">
+              <p>
+                {t(
+                  "🏠 Toimitamme ruoan suoraan omasta keittiöstämme kotiovellesi ilman välikäsiä tai ylimääräistä käsittelyä.",
+                  "🏠 We deliver straight from our kitchen to your door, with no middlemen or extra handling."
+                )}
+              </p>
+              <p>
+                {t(
+                  "✨ Näin voimme pitää sekä laadun että hinnat täysin omissa käsissämme.",
+                  "✨ That lets us keep both the quality and the prices in our own hands."
+                )}
+              </p>
+              <p>
+                {t(
+                  "❤️ Jokainen ateria saapuu luoksesi tuoreena, lämpimänä ja juuri sellaisena kuin sen valmistimme.",
+                  "❤️ Every meal reaches you fresh, warm, and just the way we made it."
+                )}
+              </p>
+            </div>
+            <div className="dd-direct-delivery-actions">
+              <button
+                type="button"
+                className="dd-direct-delivery-ok"
+                onClick={() => setShowDirectDeliveryModal(false)}
+              >
+                {t("Selvä", "Got it")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+</>
   );
 }
