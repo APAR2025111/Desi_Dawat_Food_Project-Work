@@ -7730,3 +7730,5 @@ body .site-header {
 body:has(.promo-banner) .featured-dish-card-skeleton { background: #fffaf2; }
 /* Keep promo logo a true circle (height attr must not stretch it) */
 body:has(.promo-banner) .promo-brand img { height: auto; aspect-ratio: 1 / 1; object-fit: cover; flex-shrink: 0; }
+/* Desktop CLS: reserve loaded two-column opening-hours height (measured 156.8-160px at 1280-1920px) */
+@media (min-width: 1240px) { body:has(.promo-banner) .promo-brand-hours { min-height: 156px; } }

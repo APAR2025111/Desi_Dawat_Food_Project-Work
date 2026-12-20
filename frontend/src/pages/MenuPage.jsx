@@ -1454,7 +1454,7 @@ async function confirmOrder() {
       <span className="eyebrow">{ui(t("MAKUJA DESI DAWATILTA", "A TASTE OF DESI DAWAT"))}</span>
       <h2><span>{ui(t("Herkullisia suosikkeja", "Made to be savoured"))}</span></h2>
     </div>
-    {featuredSelection.length === 0 && loading && <div className="featured-dish-card featured-dish-card-skeleton" aria-hidden="true" />}{ui(featuredSelection.length > 0 && (() => {
+    {featuredSelection.length === 0 && (loading || items.length > 0) && <div className="featured-dish-card featured-dish-card-skeleton" aria-hidden="true" />}{ui(featuredSelection.length > 0 && (() => {
       const featured = featuredSelection[featuredIndex % featuredSelection.length];
       const image = resolveImageUrl(featured.image_url) || getDishImage(featured.item_name);
       const nameLines = localizedLines(featured.item_name || "Today's special");
