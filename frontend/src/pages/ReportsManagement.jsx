@@ -759,7 +759,7 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
                       {["pending", "preparing", "completed"].map((orderStatus) => <option key={orderStatus} value={orderStatus}>{ui(orderStatus === "pending" && order.payment_method === "stripe" && order.payment_status === "paid" ? "Pending · awaiting restaurant confirmation" : orderStatus.charAt(0).toUpperCase() + orderStatus.slice(1))}</option>)}
                     </select>
                   </label>
-                  {waitingForPayment && <button type="button" className="button button-danger" disabled={Boolean(updatingStatuses[order.order_id])} onClick={() => removeReceiptOrder(order)}>{ui("Cancel")}</button>}
+                  {status === "pending" && <button type="button" className="button button-danger" disabled={Boolean(updatingStatuses[order.order_id])} onClick={() => removeReceiptOrder(order)}>{ui("Cancel")}</button>}
                 </div>
               </article>;
             })}
