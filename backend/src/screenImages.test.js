@@ -17,7 +17,7 @@ test("screen previews resize, cache, preserve originals and reject unsafe reques
  const server = await new Promise(resolve => { const listener = app.listen(0,"127.0.0.1",()=>resolve(listener)); });
  const base = `http://127.0.0.1:${server.address().port}/screen`;
  try {
-  const response = await fetch(`${base}/food.png?width=480`);
+  const response = await fetch(`${base}/480/food.png`);
   assert.equal(response.status,200); assert.match(response.headers.get("content-type"),/image\/webp/);
   const bytes = Buffer.from(await response.arrayBuffer()); const metadata = await sharp(bytes).metadata();
   assert.equal(metadata.width,480); assert.equal(metadata.height,320); assert.ok(bytes.length < source.length);

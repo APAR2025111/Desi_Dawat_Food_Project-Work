@@ -638,7 +638,7 @@ app.post("/api/admin/orders/refresh-stripe-payments", requireAdmin, async (_req,
 });
 
 app.use("/api/screen-images", createScreenImageRouter(uploadDir));
-app.use("/uploads", express.static(uploadDir, { maxAge: "7d", etag: true, lastModified: true }));
+app.use("/uploads", express.static(uploadDir, { maxAge: "365d", immutable: true, etag: true, lastModified: true }));
 app.use("/api/admin/documents", createDocumentRouter({
   pool,
   requireAdmin,
@@ -3741,7 +3741,7 @@ app.delete("/api/admin/about/media/:id", requireAdmin, async (req, res) => {
   }
 });
 
-app.use("/uploads", express.static(uploadDir, { maxAge: "7d", etag: true, lastModified: true }));
+app.use("/uploads", express.static(uploadDir, { maxAge: "365d", immutable: true, etag: true, lastModified: true }));
 
 // Inventory size validation: the Size column accepts gm/ml measurements only; package counts belong in Unit.
 function isValidInventorySize(value) {

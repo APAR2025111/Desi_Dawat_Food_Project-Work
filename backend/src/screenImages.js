@@ -16,9 +16,9 @@ export function createScreenImageRouter(uploadDir) {
   };
   const release = () => { if (waiting.length) waiting.shift()(); else active--; };
   const widths = new Set([480, 960, 1440]);
-  router.get("/:filename", async (req, res) => {
+  async function handle(req, res) {
     const name = req.params.filename;
-    const width = Number(req.query.width);
+    const width = Number(req.params.width ?? req.query.width);
     if (!/^[a-z0-9][a-z0-9._-]{0,180}\.(?:png|jpe?g|webp)$/i.test(name) || name.includes("..") || !widths.has(width)) {
       return res.status(400).end();
     }
@@ -38,7 +38,7 @@ export function createScreenImageRouter(uploadDir) {
             try {
               bytes = await sharp(source, { limitInputPixels: 40000000, animated: false })
                 .rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 82, effort: 4 }).toBuffer();
-            } finally { release(); }
+            } catch { return false; } finally { release(); }
             // Avoid making a small existing image heavier.
             if (bytes.length >= stat.size) return false;
             await fs.mkdir(cacheDir, { recursive: true });
@@ -50,12 +50,14 @@ export function createScreenImageRouter(uploadDir) {
           pending.set(key, job);
           job.finally(() => pending.delete(key)).catch(() => {});
         }
-        if (!(await pending.get(key))) return res.set("Cache-Control", "public, max-age=3600").sendFile(source);
+        if (!(await pending.get(key))) return res.set("Cache-Control", "public, max-age=31536000, immutable").sendFile(source);
       }
-      return res.set("Cache-Control", "public, max-age=86400").type("webp").sendFile(target);
+      return res.set("Cache-Control", "public, max-age=31536000, immutable").type("webp").sendFile(target);
     } catch (error) {
       return res.status(error.code === "ENOENT" ? 404 : 422).end();
     }
-  });
+  }
+  router.get("/:width/:filename", handle);
+  router.get("/:filename", handle);
   return router;
 }
