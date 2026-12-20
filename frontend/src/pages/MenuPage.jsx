@@ -797,7 +797,9 @@ function handleFood3dPointerUp(event) {
     const name = String(missing.item_name || "").split("|")[language === "fi" ? 1 : 0]?.trim() || missing.item_name;
     setCheckoutError(t("Valitse vaihtoehto tuotteelle " + name + " (" + rule.fi.toLowerCase() + ").", "Please choose an option for " + name + " (" + rule.en.toLowerCase() + ")."));
     setTimeout(() => {
-      const el = document.getElementById("checkout-choice-" + missing.item_id) || document.getElementById("cart-choice-" + missing.item_id);
+      const el = checkoutOpen
+        ? (document.getElementById("checkout-choice-" + missing.item_id) || document.getElementById("cart-choice-" + missing.item_id))
+        : (document.getElementById("cart-choice-" + missing.item_id) || document.getElementById("checkout-choice-" + missing.item_id));
       if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus({ preventScroll: true }); }
     }, 0);
     return true;
@@ -1057,6 +1059,7 @@ function handleFood3dPointerUp(event) {
       setCheckoutError("Please add at least one dish to your cart.");
       return;
     }
+    if (reportMissingItemChoice()) return;
     setCheckoutError("");
     setCheckoutOpen(true);
     setTimeout(() => {
@@ -2180,6 +2183,7 @@ async function confirmOrder() {
                     setPaymentMethod("pay_on_delivery");
                     setShowDeliveryReviewPrompt(false);
                     setCheckoutError("");
+                    if (reportMissingItemChoice()) return;
                     setIsReviewingOrder(true);
                   }}>{t("Jatka ja maksa toimitettaessa", "Continue with Pay on delivery")}</button>
                 </div>
