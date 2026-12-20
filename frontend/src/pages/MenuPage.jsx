@@ -199,6 +199,20 @@ function buildOpeningHoursRows(hours) {
   return rows;
 }
 
+const ITEM_CHOICE_RULES = [
+  { code: "16", match: "soft drink", choices: ["Coke", "Pepsi", "Jaffa"], en: "Choose a drink", fi: "Valitse juoma" },
+  { code: "19", match: "regular curry meal for one", choices: ["Chole", "Rajma"], en: "Choose a curry", fi: "Valitse curry" },
+  { code: "20", match: "paneer curry meal for one", choices: ["Paneer Tikka Masala", "Butter Paneer Masala"], en: "Choose a curry", fi: "Valitse curry" },
+  { code: "22", match: "paneer curry meal for two", choices: ["Paneer Tikka Masala", "Butter Paneer Masala"], en: "Choose a curry", fi: "Valitse curry" },
+  { code: "23", match: "signature curry meal for two", choices: ["Paneer Tikka Masala", "Butter Paneer Masala"], en: "Choose a curry", fi: "Valitse curry" },
+];
+function getItemChoiceRule(item) {
+  if (!item) return null;
+  const code = String(item.display_code ?? "").trim();
+  const name = String(item.item_name || "").split("|")[0].toLowerCase().replace(/s+/g, " ").trim();
+  return ITEM_CHOICE_RULES.find((rule) => rule.code === code) || ITEM_CHOICE_RULES.find((rule) => name.includes(rule.match)) || null;
+}
+
 export default function MenuPage() {
   const { ui } = useLanguage();
   const [showDirectDeliveryModal, setShowDirectDeliveryModal] = useState(false);
@@ -262,6 +276,9 @@ export default function MenuPage() {
   const [manualDeliveryMinute, setManualDeliveryMinute] = useState("00");
   const [scheduleNow, setScheduleNow] = useState(() => new Date());
   const [customerNotes, setCustomerNotes] = useState("");
+  const [itemChoices, setItemChoices] = useState(() => {
+    try { const saved = JSON.parse(sessionStorage.getItem("desiDawatItemChoices") || "{}"); return saved && typeof saved === "object" ? saved : {}; } catch { return {}; }
+  });
   const [checkoutError, setCheckoutError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -762,6 +779,62 @@ function handleFood3dPointerUp(event) {
     });
   }
 
+  function choiceRuleFor(cartItem) {
+    const menuItem = items.find((entry) => entry.item_id === cartItem.item_id);
+    return getItemChoiceRule({ ...(menuItem || {}), ...cartItem, display_code: cartItem.display_code ?? menuItem?.display_code, item_name: cartItem.item_name || menuItem?.item_name });
+  }
+  function setItemChoice(itemId, value) {
+    setItemChoices((current) => ({ ...current, [itemId]: value }));
+    setCheckoutError("");
+  }
+  function findMissingItemChoice() {
+    return cart.find((cartItem) => Number(cartItem.quantity) > 0 && choiceRuleFor(cartItem) && !itemChoices[cartItem.item_id]);
+  }
+  function reportMissingItemChoice() {
+    const missing = findMissingItemChoice();
+    if (!missing) return false;
+    const rule = choiceRuleFor(missing);
+    const name = String(missing.item_name || "").split("|")[language === "fi" ? 1 : 0]?.trim() || missing.item_name;
+    setCheckoutError(t("Valitse vaihtoehto tuotteelle " + name + " (" + rule.fi.toLowerCase() + ").", "Please choose an option for " + name + " (" + rule.en.toLowerCase() + ")."));
+    setTimeout(() => {
+      const el = document.getElementById("checkout-choice-" + missing.item_id) || document.getElementById("cart-choice-" + missing.item_id);
+      if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus({ preventScroll: true }); }
+    }, 0);
+    return true;
+  }
+  function buildCustomerNotesWithChoices() {
+    const base = customerNotes.trim();
+    const parts = cart.filter((cartItem) => choiceRuleFor(cartItem) && itemChoices[cartItem.item_id])
+      .map((cartItem) => String(cartItem.item_name || "").split("|")[0].trim() + ": " + itemChoices[cartItem.item_id]);
+    if (!parts.length) return base;
+    const line = "Item choices: " + parts.join("; ");
+    return (line + (base ? String.fromCharCode(10) + base : "")).slice(0, 900);
+  }
+  function renderItemChoiceSelect(cartItem, idPrefix) {
+    const rule = choiceRuleFor(cartItem);
+    if (!rule) return null;
+    const id = idPrefix + cartItem.item_id;
+    return (
+      <label className="item-choice-field" htmlFor={id}>
+        <span>{ui(t(rule.fi, rule.en))} *</span>
+        <select id={id} required value={itemChoices[cartItem.item_id] || ""} onChange={(event) => setItemChoice(cartItem.item_id, event.target.value)}>
+          <option value="">{ui(t("Valitse…", "Select…"))}</option>
+          {rule.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+        </select>
+      </label>
+    );
+  }
+  useEffect(() => {
+    setItemChoices((current) => {
+      const next = {};
+      cart.forEach((cartItem) => { if (Number(cartItem.quantity) > 0 && current[cartItem.item_id]) next[cartItem.item_id] = current[cartItem.item_id]; });
+      return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+    });
+  }, [cart]);
+  useEffect(() => {
+    try { sessionStorage.setItem("desiDawatItemChoices", JSON.stringify(itemChoices)); } catch { /* ignore */ }
+  }, [itemChoices]);
+
   function addToCart(item) {
     setCart((previousCart) => {
       const existingItem = previousCart.find(
@@ -995,6 +1068,7 @@ function handleFood3dPointerUp(event) {
   }  // Submit the checkout form to the backend.
 function handleCheckoutSubmit(event) {
   event.preventDefault();
+  if (reportMissingItemChoice()) return;
   const validationError = validateCheckoutDetails({
     name: customerName,
     phone: customerPhone,
@@ -1029,6 +1103,7 @@ async function prepareOrderReview(time = checkoutPreferredTime) {
   setCheckoutError("");
   setCheckoutOffer(null);
   if (cart.length === 0) return setCheckoutError("Your cart is empty.");
+  if (reportMissingItemChoice()) return;
   const validationError = validateCheckoutDetails({
     name: customerName,
     phone: customerPhone,
@@ -1092,6 +1167,7 @@ async function confirmOrder() {
     return;
   }
   setCheckoutError("");
+  if (reportMissingItemChoice()) return;
   setIsSubmittingOrder(true);
   try {
     const data = await submitOrder({
@@ -1107,7 +1183,7 @@ async function confirmOrder() {
       preferred_date: preferredDate,
       preferred_time: checkoutPreferredTime,
       delivery_charge_manual_review: orderType === "delivery" && manualDeliveryReview,
-      customer_notes: customerNotes.trim(),
+      customer_notes: buildCustomerNotesWithChoices(),
       apply_signup_offer: offerDiscount > 0 && !reviewedOffer.birthday && !reviewedOffer.surpriseReward,
       apply_birthday_offer: Boolean(reviewedOffer?.birthday && !reviewedOffer?.surpriseReward),
       apply_surprise_reward_id: reviewedOffer?.surpriseReward?.reward_id || null,
@@ -1132,7 +1208,7 @@ async function confirmOrder() {
       deliveryAddress: orderType === "delivery" ? deliveryAddress.trim() : "",
       preferredDate,
       preferredTime: checkoutPreferredTime,
-      customerNotes: customerNotes.trim(),
+      customerNotes: buildCustomerNotesWithChoices(),
       createdAt: new Date().toISOString(),
       subtotal: Number(data.food_subtotal ?? cartTotal),
       discountAmount: Number(data.discount_amount ?? 0),
@@ -1632,6 +1708,7 @@ async function confirmOrder() {
                       {ui(t("Poista", "Remove"))}
                     </button>
                   </div>
+                  {renderItemChoiceSelect(item, "cart-choice-")}
                   <strong>
                     {ui(euro.format(Number(item.price_eur) * item.quantity))}
                   </strong>
@@ -2037,6 +2114,16 @@ async function confirmOrder() {
                 <span className="checkout-card-step">04</span>
                 <div><h3 id="checkout-notes-title">{ui(t("Allergiatiedot (jos on)", "Allergy details (if any)"))}</h3></div>
               </header>
+              {cart.some((cartItem) => choiceRuleFor(cartItem)) && (
+                <div className="checkout-item-choices">
+                  {cart.filter((cartItem) => choiceRuleFor(cartItem)).map((cartItem) => (
+                    <div key={cartItem.item_id} className="checkout-item-choice">
+                      <strong>{ui(localizedLines(cartItem.item_name)[0] || cartItem.item_name)}</strong>
+                      {renderItemChoiceSelect(cartItem, "checkout-choice-")}
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="checkout-field">
                 <textarea
                   id="customer-notes"
@@ -2137,6 +2224,7 @@ async function confirmOrder() {
               </div>
               <div className="checkout-review-item-meta">
                 <span className="checkout-review-item-quantity">{ui(t("Määrä", "Qty"))} {ui(quantity)}</span>
+                {itemChoices[item.item_id] && <span className="checkout-review-item-choice">{itemChoices[item.item_id]}</span>}
                 <span>{ui(euro.format(unitPrice))} / {ui(t("kpl", "each"))}</span>
               </div>
               <strong className="checkout-review-item-total">{ui(euro.format(unitPrice * quantity))}</strong>

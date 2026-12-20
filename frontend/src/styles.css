@@ -7713,3 +7713,11 @@ body .site-header {
 .dd-direct-delivery-ok:hover {
   background: #5e1620;
 }
+
+/* Required item choices (drinks / curries) */
+.item-choice-field{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:0.9rem;width:100%}
+.item-choice-field span{font-weight:600}
+.item-choice-field select{padding:8px 10px;border-radius:8px;border:1px solid #c9a46a;background:#fff;font-size:0.95rem;max-width:100%}
+.checkout-item-choices{display:grid;gap:10px;margin-bottom:12px}
+.checkout-item-choice{display:flex;flex-direction:column;gap:2px}
+.checkout-review-item-choice{font-size:0.85rem;font-weight:600;opacity:0.85}
