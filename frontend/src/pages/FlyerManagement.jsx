@@ -2321,7 +2321,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
           <section className="flyer-download-panel" aria-label={ui("Other flyer and information downloads")}>
             <h3>{ui(t("Muut esitteet ja tiedot", "Other flyers and information" ))}</h3>
           <div className="other-flyer-card-grid" role="group" aria-label={t("Esitetyökalut", "Flyer tools")}>
-            <div id="other-flyer-self-check" className="other-flyer-tool-card is-inline" style={{ cursor: "default", alignItems: "flex-start", flexDirection: "column", gap: "10px" }}>
+            <div id="other-flyer-self-check" className="other-flyer-tool-card is-inline" style={{ cursor: "default", alignItems: "flex-start", flexDirection: "column", gap: "10px", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflow: "hidden" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%" }}>
                 <span className="other-flyer-tool-icon" aria-hidden="true">{ui("✓")}</span>
                 <span className="other-flyer-tool-copy">
@@ -2336,7 +2336,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
                 <button type="button" className="button button-outline" onClick={() => setMessage(printSelfCheckPlan(selfCheckMonth, language) ? "Self-check plan opened. Print or Save as PDF (A4, no browser headers or footers)." : "Please allow pop-ups to open the self-check plan.")}>{ui(t("Tulosta omavalvontasuunnitelma", "Print self-check plan"))}</button>
               </div>
             </div>
-            <div id="other-flyer-letterhead" className="other-flyer-tool-card is-inline" style={{ cursor: "default", alignItems: "flex-start", flexDirection: "column", gap: "10px" }}>
+            <div id="other-flyer-letterhead" className="other-flyer-tool-card is-inline" style={{ cursor: "default", alignItems: "flex-start", flexDirection: "column", gap: "10px", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflow: "hidden" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%" }}>
                 <span className="other-flyer-tool-icon" aria-hidden="true">{ui("▤")}</span>
                 <span className="other-flyer-tool-copy">
@@ -2344,8 +2344,8 @@ export default function FlyerManagement({ token, publicMode = false }) {
                   <small>{ui(t("Kirjelomake, ohjeet ja paikallinen mainos.", "Letterhead, information and community flyer."))}</small>
                 </span>
               </div>
-              <div style={{ width: "100%", display: "grid", gap: "10px", marginTop: "4px" }}>
-                <div className="flyer-download-actions other-flyer-actions">
+              <div style={{ width: "100%", minWidth: 0, display: "grid", gap: "10px", marginTop: "4px" }}>
+                <div className="flyer-download-actions other-flyer-actions" style={{ display: "flex", flexWrap: "wrap", gap: "8px", width: "100%", minWidth: 0 }}>
               <button type="button" className="button button-outline flyer-letterhead-button" onClick={() => setMessage(printBlankLetterhead() ? "Blank letterhead opened. Choose Print or Save as PDF." : "Please allow pop-ups to print the blank letterhead.")}>{ui(t("Tulosta tyhjä kirjelomake", "Print blank letterhead" ))}</button>
               <button type="button" onClick={() => downloadInfoImage("order")} disabled={Boolean(downloadingInfoImage)}>
                 {ui(downloadingInfoImage === "order" ? t("Valmistellaan...", "Preparing...") : t("Tilausohjeet", "Order instructions"))}
@@ -2358,7 +2358,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
               </button>
             </div>
           {/* COMMUNITY FLYER START: removable download control for the coded local-group advertisement. */}
-          <div className="flyer-download-row community-flyer-download-row">
+          <div className="flyer-download-row community-flyer-download-row" style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box", flexWrap: "wrap" }}>
             <span>{ui(t("Paikallisen ryhmän mainos", "Local community advertisement" ))}</span>
             <div className="flyer-download-actions">
               <button type="button" onClick={downloadCommunityFlyer} disabled={downloadingCommunityFlyer || loading}>
