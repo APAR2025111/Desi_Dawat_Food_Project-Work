@@ -370,6 +370,7 @@ async function markStripeOrderPaid(orderId, session, details = stripeCardDetails
   await pool.execute(
     `UPDATE customer_orders
      SET payment_status = IF(payment_status IN ('refunded', 'partially_refunded'), payment_status, 'paid'),
+         order_status = IF(order_status = 'pending', 'confirmed', order_status),
          stripe_payment_intent_id = COALESCE(?, stripe_payment_intent_id),
          stripe_card_brand = COALESCE(?, stripe_card_brand),
          stripe_card_last4 = COALESCE(?, stripe_card_last4)
@@ -550,7 +551,7 @@ app.post("/api/stripe/checkout/verify", async (req, res) => {
       payment_status: session.payment_status === "paid" ? "paid" : session.status === "expired" ? "expired" : orders[0].payment_status,
       card_brand: card.brand,
       card_last4: card.last4,
-      order_status: orders[0].order_status,
+      order_status: session.payment_status === "paid" && orders[0].order_status === "pending" ? "confirmed" : orders[0].order_status,
     });
   } catch (error) {
     console.error("Stripe Checkout return verification failed:", error.code || "UNKNOWN");
