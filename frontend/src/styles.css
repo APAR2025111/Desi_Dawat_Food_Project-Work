@@ -7791,3 +7791,5 @@ body .site-header .header-reviews-badge:hover, body .site-header .header-reviews
 .header-reviews-stars { color: #d4931a; letter-spacing: 1px; font-size: 13px; }
 .header-reviews-count { color: #5c3d32; font-weight: 600; }
 @media (max-width: 720px) { .site-header .brand-group { gap: 10px; } body .site-header .header-reviews-badge { padding: 5px 10px !important; font-size: 12.5px !important; } }
+
+.footer-review-stars { color: #f4c553; letter-spacing: 1px; margin-right: 4px; }

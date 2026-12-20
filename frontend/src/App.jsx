@@ -192,7 +192,7 @@ function Storefront() {
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">{t("Ruokalista", "Menu card")}</Link>
             <Link to="/privacy-ordering">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link>
             <Link to="/about">{t("Meistä", "About us")}</Link>
-            <button type="button" className="site-footer-link-btn" onClick={() => setReviewsOpen(true)}>{t("Jätäthän meille Google-arvostelun 🙏", "Please drop a Google review for us 🙏")}</button>
+            <button type="button" className="site-footer-link-btn" onClick={() => setReviewsOpen(true)}><span className="footer-review-stars" aria-hidden="true">★★★★★</span> {t("Jätäthän meille Google-arvostelun", "Please drop a Google review for us")}</button>
             <Link to="/#allergens">{t("Allergeeniopas", "Allergen guide")}</Link>
           </nav>
 
