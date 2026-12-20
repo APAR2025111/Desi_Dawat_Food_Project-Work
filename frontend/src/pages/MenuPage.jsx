@@ -796,10 +796,9 @@ function handleFood3dPointerUp(event) {
     const rule = choiceRuleFor(missing);
     const name = String(missing.item_name || "").split("|")[language === "fi" ? 1 : 0]?.trim() || missing.item_name;
     setCheckoutError(t("Valitse vaihtoehto tuotteelle " + name + " (" + rule.fi.toLowerCase() + ").", "Please choose an option for " + name + " (" + rule.en.toLowerCase() + ")."));
+    if (checkoutOpen) setCheckoutOpen(false);
     setTimeout(() => {
-      const el = checkoutOpen
-        ? (document.getElementById("checkout-choice-" + missing.item_id) || document.getElementById("cart-choice-" + missing.item_id))
-        : (document.getElementById("cart-choice-" + missing.item_id) || document.getElementById("checkout-choice-" + missing.item_id));
+      const el = document.getElementById("cart-choice-" + missing.item_id);
       if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus({ preventScroll: true }); }
     }, 0);
     return true;
@@ -2117,16 +2116,6 @@ async function confirmOrder() {
                 <span className="checkout-card-step">04</span>
                 <div><h3 id="checkout-notes-title">{ui(t("Allergiatiedot (jos on)", "Allergy details (if any)"))}</h3></div>
               </header>
-              {cart.some((cartItem) => choiceRuleFor(cartItem)) && (
-                <div className="checkout-item-choices">
-                  {cart.filter((cartItem) => choiceRuleFor(cartItem)).map((cartItem) => (
-                    <div key={cartItem.item_id} className="checkout-item-choice">
-                      <strong>{ui(localizedLines(cartItem.item_name)[0] || cartItem.item_name)}</strong>
-                      {renderItemChoiceSelect(cartItem, "checkout-choice-")}
-                    </div>
-                  ))}
-                </div>
-              )}
               <div className="checkout-field">
                 <textarea
                   id="customer-notes"
