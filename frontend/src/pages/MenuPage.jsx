@@ -337,7 +337,7 @@ export default function MenuPage() {
     const currentMinutes = Number(nowParts.find((part) => part.type === "hour")?.value) * 60
       + Number(nowParts.find((part) => part.type === "minute")?.value)
       + Number(nowParts.find((part) => part.type === "second")?.value) / 60;
-    return slots.filter((time) => parseClockMinutes(time) >= Math.ceil(currentMinutes));
+    return slots.filter((time) => parseClockMinutes(time) >= Math.ceil(currentMinutes) + 60);
   }, [selectedDateOpeningHours, preferredDate, todayDateValue, scheduleNow, isSelectedDateHoliday]);
   const deliveryTimeRanges = useMemo(() => {
     if (isSelectedDateHoliday) return [];
@@ -349,7 +349,7 @@ export default function MenuPage() {
     const currentMinutes = Number(nowParts.find((part) => part.type === "hour")?.value) * 60
       + Number(nowParts.find((part) => part.type === "minute")?.value)
       + Number(nowParts.find((part) => part.type === "second")?.value) / 60;
-    const earliestAvailable = Math.ceil(currentMinutes);
+    const earliestAvailable = Math.ceil(currentMinutes) + 60;
     return ranges
       .map((range) => ({ ...range, start: Math.max(range.start, earliestAvailable) }))
       .filter((range) => range.start <= range.end);
