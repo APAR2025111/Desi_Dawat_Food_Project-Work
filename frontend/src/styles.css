@@ -7769,3 +7769,10 @@ body:has(.promo-banner) .promo-brand img { height: auto; aspect-ratio: 1 / 1; ob
 .reviews-btn-secondary:hover { background: #fff6e8; }
 @media (max-width: 960px) { .reviews-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .reviews-page { padding: 28px 16px 48px; } .reviews-grid { grid-template-columns: 1fr; gap: 16px; } .review-card { padding: 20px; } .reviews-cta-bar { flex-direction: column; align-items: stretch; } .reviews-btn { width: 100%; } }
+.reviews-page-compact { display: flex; align-items: center; justify-content: center; padding: 48px 16px 64px; min-height: 46vh; }
+.reviews-compact-card { max-width: 440px; width: 100%; margin: 0 auto; padding: 30px 26px; border-radius: 18px; background: #fff; border: 1px solid #ecdcc4; box-shadow: 0 8px 22px rgba(111, 26, 34, 0.08); text-align: center; }
+.reviews-compact-heading { margin: 0 0 18px; font-size: clamp(1.45rem, 2.8vw, 1.7rem); line-height: 1.2; color: #6f1a22; }
+.reviews-badge-wrap { margin: 0 0 20px; }
+.reviews-rating-link { text-decoration: none; padding: 10px 18px; transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+.reviews-rating-link:hover { transform: translateY(-1px); border-color: #c9a46a; box-shadow: 0 6px 16px rgba(111, 26, 34, 0.14); }
+.reviews-rating-arrow { font-size: 0.88rem; color: #9e6b21; font-weight: 700; }
