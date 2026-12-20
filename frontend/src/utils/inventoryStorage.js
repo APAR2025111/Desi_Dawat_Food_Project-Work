@@ -2,7 +2,7 @@ export const STORAGE_ZONES = ["fridge", "freezer", "normal"];
 const LABELS = {
   fridge: { fi: "Jääkaappituotteet (alle 8 °C)", en: "Fridge Foods (below 8 °C)", short: "< 8 °C" },
   freezer: { fi: "Pakastetuotteet (alle −16 °C)", en: "Freezer Foods (below −16 °C)", short: "< −16 °C" },
-  normal: { fi: "Normaali säilytys", en: "Normal Storage", short: "Normal" },
+  normal: { fi: "Normaali säilytys", en: "Normal Storage Foods", short: "Normal" },
 };
 export function itemStorageZone(item) {
   if (item?.item_category !== "food_item") return null;
