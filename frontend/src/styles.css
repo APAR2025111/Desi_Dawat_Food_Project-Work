@@ -7783,3 +7783,11 @@ body .site-footer-column .site-footer-link-btn:hover, body .site-footer-column .
 .reviews-modal-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #e7d5b8; background: #fffaf3; color: #6f1a22; font-size: 1.25rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .reviews-modal-close:hover { background: #f6e7cf; }
 @keyframes reviewsFadeIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+
+.site-header .brand-group { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+body .site-header .header-reviews-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px !important; margin: 0 !important; min-height: 0 !important; border-radius: 999px !important; background: #fff9ef !important; border: 1px solid #d7b67c !important; color: #4a231e !important; font: 600 13.5px/1 system-ui, -apple-system, 'Segoe UI', sans-serif !important; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 6px rgba(74, 35, 30, 0.08) !important; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+body .site-header .header-reviews-badge:hover, body .site-header .header-reviews-badge:focus-visible { background: #fff4df !important; border-color: #c2984e !important; transform: translateY(-1px); box-shadow: 0 4px 10px rgba(74, 35, 30, 0.13) !important; }
+.header-reviews-score { color: #6f1a22; font-weight: 700; }
+.header-reviews-stars { color: #d4931a; letter-spacing: 1px; font-size: 13px; }
+.header-reviews-count { color: #5c3d32; font-weight: 600; }
+@media (max-width: 720px) { .site-header .brand-group { gap: 10px; } body .site-header .header-reviews-badge { padding: 5px 10px !important; font-size: 12.5px !important; } }

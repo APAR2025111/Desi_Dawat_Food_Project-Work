@@ -29,7 +29,7 @@ const CustomerOffers = lazy(() => import("./pages/CustomerAccountPage.jsx").then
 const CustomerProfile = lazy(() => import("./pages/CustomerAccountPage.jsx").then((module) => ({ default: module.CustomerProfile })));
 const MemberRewards = lazy(() => import("./pages/CustomerAccountPage.jsx").then((module) => ({ default: module.MemberRewards })));
 
-function Header() {
+function Header({ onOpenReviews }) {
   const { language, setLanguage, t } = useLanguage();
   const { customer, signOut } = useCustomerAccount();
   const { pathname } = useLocation();
@@ -41,6 +41,7 @@ function Header() {
 
   return (
     <header className="site-header" role="banner">
+      <div className="brand-group">
       <Link
         to="/"
         className="brand"
@@ -61,6 +62,8 @@ function Header() {
           </small>
         </span>
       </Link>
+      <HeaderReviewsBadge onOpen={onOpenReviews} />
+      </div>
 
       <nav role="navigation" aria-label="Main navigation" className={customer ? "signed-in-navigation" : undefined}>
         <NavLink to="/" end>
@@ -106,7 +109,7 @@ function Storefront() {
   return (
     <div className="app-shell">
       <PageMetadata />
-      <Header />
+      <Header onOpenReviews={() => setReviewsOpen(true)} />
       <HolidayNotice />
 
       <main id="main-content" role="main">
@@ -189,7 +192,7 @@ function Storefront() {
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">{t("Ruokalista", "Menu card")}</Link>
             <Link to="/privacy-ordering">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link>
             <Link to="/about">{t("Meistä", "About us")}</Link>
-            <button type="button" className="site-footer-link-btn" onClick={() => setReviewsOpen(true)}>{t("Arvostelut", "Reviews")}</button>
+            <button type="button" className="site-footer-link-btn" onClick={() => setReviewsOpen(true)}>{t("Jätäthän meille Google-arvostelun 🙏", "Please drop a Google review for us 🙏")}</button>
             <Link to="/#allergens">{t("Allergeeniopas", "Allergen guide")}</Link>
           </nav>
 
