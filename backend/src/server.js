@@ -559,9 +559,53 @@ app.post("/api/stripe/checkout/verify", async (req, res) => {
   }
 });
 
+let lastAbandonedStripeSweepAt = 0;
+async function expireAbandonedStripeOrders(force = false) {
+  const now = Date.now();
+  if (!force && now - lastAbandonedStripeSweepAt < 30_000) return 0;
+  lastAbandonedStripeSweepAt = now;
+  try {
+    const [staleOrders] = await pool.query(
+      `SELECT order_id, stripe_checkout_session_id
+       FROM customer_orders
+       WHERE payment_method = 'stripe'
+         AND payment_status = 'pending'
+         AND order_status NOT IN ('completed', 'cancelled')
+         AND stripe_checkout_session_id IS NOT NULL
+         AND created_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+       ORDER BY created_at ASC, order_id ASC
+       LIMIT 25`
+    );
+    let cancelled = 0;
+    for (const order of staleOrders) {
+      try {
+        const session = await retrieveStripeCheckoutSession(order.stripe_checkout_session_id);
+        if (Number(session.metadata?.order_id) !== Number(order.order_id)) continue;
+        if (session.payment_status === "paid") {
+          await markStripeOrderPaid(order.order_id, session);
+          continue;
+        }
+        const types = Array.isArray(session.payment_method_types) ? session.payment_method_types : [];
+        const isAsyncBankTransfer = types.length === 1 && (types[0] === "customer_balance" || types[0] === "sepa_debit");
+        if (!isAsyncBankTransfer && (session.payment_status === "unpaid" || session.status === "expired")) {
+          await failStripeOrderAndReleaseOffers(order.order_id, order.stripe_checkout_session_id, "expired");
+          cancelled += 1;
+        }
+      } catch (sweepError) {
+        console.error("Abandoned Stripe order sweep failed:", sweepError.code || "UNKNOWN");
+      }
+    }
+    return cancelled;
+  } catch (error) {
+    console.error("expireAbandonedStripeOrders query failed:", error.code || "UNKNOWN");
+    return 0;
+  }
+}
+
 // Reconcile pending Stripe sessions when an admin opens or refreshes the order report.
 app.post("/api/admin/orders/refresh-stripe-payments", requireAdmin, async (_req, res) => {
   try {
+    await expireAbandonedStripeOrders(true);
     const [pendingOrders] = await pool.query(
       `SELECT order_id, stripe_checkout_session_id
        FROM customer_orders
@@ -2664,6 +2708,7 @@ app.get("/api/admin/orders/:id/receipt.pdf", requireAdmin, async (req, res) => {
 /* Admin: list customer orders with their ordered dishes. */
 app.get("/api/admin/orders", requireAdmin, async (req, res) => {
   try {
+    await expireAbandonedStripeOrders();
     if (req.query.dashboard === "live") return res.json(await pollLiveOrders(pool));
     if (req.query.dashboard === "1") {
       try { return res.json(await orderDashboard(pool, req.query)); }
