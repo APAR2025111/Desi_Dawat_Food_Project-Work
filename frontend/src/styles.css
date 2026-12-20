@@ -7793,3 +7793,9 @@ body .site-header .header-reviews-badge:hover, body .site-header .header-reviews
 @media (max-width: 720px) { .site-header .brand-group { gap: 10px; } body .site-header .header-reviews-badge { padding: 5px 10px !important; font-size: 12.5px !important; } }
 
 body .site-footer .footer-review-stars { color: #f4c553 !important; letter-spacing: 1px; margin-right: 4px; }
+
+body .site-footer-order .site-footer-review-cta { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 12px !important; padding: 0 !important; min-height: 0 !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; cursor: pointer; text-align: left; }
+body .site-footer-order .site-footer-review-cta:hover, body .site-footer-order .site-footer-review-cta:focus-visible { background: transparent !important; border: 0 !important; box-shadow: none !important; transform: none !important; }
+body .site-footer .footer-review-cta-text { color: #eadbd1 !important; font-size: 0.98rem; line-height: 1.45; text-decoration: none; text-underline-offset: 4px; transition: color .18s ease; }
+body .site-footer-order .site-footer-review-cta:hover .footer-review-cta-text, body .site-footer-order .site-footer-review-cta:focus-visible .footer-review-cta-text { color: #f6d889 !important; text-decoration: underline; }
+body .site-footer-order .footer-review-stars { color: #f4c553 !important; font-size: 1.05rem; letter-spacing: 2px; line-height: 1.2; margin-right: 0; }

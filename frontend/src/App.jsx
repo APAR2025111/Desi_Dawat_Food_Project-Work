@@ -192,7 +192,6 @@ function Storefront() {
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">{t("Ruokalista", "Menu card")}</Link>
             <Link to="/privacy-ordering">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link>
             <Link to="/about">{t("Meistä", "About us")}</Link>
-            <button type="button" className="site-footer-link-btn" onClick={() => setReviewsOpen(true)}><span className="footer-review-stars" aria-hidden="true">★★★★★</span> {t("Jätäthän meille Google-arvostelun", "Please drop a Google review for us")}</button>
             <Link to="/#allergens">{t("Allergeeniopas", "Allergen guide")}</Link>
           </nav>
 
@@ -213,6 +212,10 @@ function Storefront() {
               <span>{t("Tilaa WhatsAppilla", "Order on WhatsApp")}</span>
               <span className="site-footer-order-arrow" aria-hidden="true">↗</span>
             </Link>
+            <button type="button" className="site-footer-review-cta" onClick={() => setReviewsOpen(true)}>
+              <span className="footer-review-cta-text">{t("Jätäthän meille Google-arvostelun", "Please leave us a Google review")}</span>
+              <span className="footer-review-stars" aria-hidden="true">★★★★★</span>
+            </button>
           </section>
         </div>
         <div className="site-footer-bottom">
