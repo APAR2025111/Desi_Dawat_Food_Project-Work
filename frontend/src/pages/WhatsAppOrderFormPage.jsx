@@ -1,4 +1,4 @@
-﻿import { getHolidaySettings } from "../api.js";
+﻿import { getHolidaySettings, getOpeningHours } from "../api.js";
 import { getHolidayNoticeContent, isHolidayActiveToday } from "../utils/holidaySettings.js";
 import { businessDateKey } from "../utils/businessTime.js";
 import { Link, useNavigate } from "react-router-dom";
@@ -88,9 +88,51 @@ function getOpeningHour(date) {
   return [0, 6].includes(date.getDay()) ? 16 : 19;
 }
 
-function getDefaultOrderTime(now = new Date()) {
+function parseTimeStrToMinutes(value) {
+  const match = String(value || "").match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const h = Number(match[1]), m = Number(match[2]);
+  return h >= 0 && h <= 23 && m >= 0 && m <= 59 ? h * 60 + m : null;
+}
+
+function formatMinutesHHMM(totalMinutes) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+  return `${String(Math.floor(clamped / 60)).padStart(2, "0")}:${String(clamped % 60).padStart(2, "0")}`;
+}
+
+function getDefaultOrderTime(now = new Date(), openingHoursRows = null) {
   const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
-  return oneHourFromNow.toTimeString().slice(0, 5);
+  const candidateMin = oneHourFromNow.getHours() * 60 + oneHourFromNow.getMinutes();
+
+  if (Array.isArray(openingHoursRows) && openingHoursRows.length) {
+    const dow = now.getDay();
+    const dayKey = dow === 0 ? "sun" : dow === 6 ? "sat" : dow === 5 ? "fri" : "mon_thu";
+    const row = openingHoursRows.find((r) => r && r.day_key === dayKey);
+    if (row && Number(row.is_closed) !== 1) {
+      const windows = [];
+      if (Number(row.morning_closed) !== 1 && row.morning_open && row.morning_close) {
+        const s = parseTimeStrToMinutes(row.morning_open), e = parseTimeStrToMinutes(row.morning_close);
+        if (s != null && e != null && e > s) windows.push([s, e]);
+      }
+      if (Number(row.evening_closed) !== 1 && row.evening_open && row.evening_close) {
+        const s = parseTimeStrToMinutes(row.evening_open), e = parseTimeStrToMinutes(row.evening_close);
+        if (s != null && e != null && e > s) windows.push([s, e]);
+      }
+      if (!windows.length && row.open_time && row.close_time) {
+        const s = parseTimeStrToMinutes(row.open_time), e = parseTimeStrToMinutes(row.close_time);
+        if (s != null && e != null && e > s) windows.push([s, e]);
+      }
+      if (windows.length) {
+        const matching = windows.find(([, closeMin]) => candidateMin <= closeMin);
+        if (matching) return formatMinutesHHMM(Math.max(candidateMin, matching[0]));
+        return formatMinutesHHMM(windows[windows.length - 1][1]);
+      }
+    }
+  }
+
+  const fallbackOpenMin = getOpeningHour(now) * 60;
+  const fallbackCloseMin = 21 * 60;
+  return formatMinutesHHMM(Math.min(fallbackCloseMin, Math.max(candidateMin, fallbackOpenMin)));
 }
 
 export default function WhatsAppOrderFormPage() {
@@ -111,9 +153,11 @@ export default function WhatsAppOrderFormPage() {
   const [error, setError] = useState("");
   const [openInfoPanel, setOpenInfoPanel] = useState(null);
   const [holidaySettings, setHolidaySettings] = useState(null);
+  const [openingHours, setOpeningHours] = useState(null);
 
   useEffect(() => {
     let active = true;
+    getOpeningHours().then((hrs) => { if (active && Array.isArray(hrs)) setOpeningHours(hrs); }).catch(() => {});
     getHolidaySettings()
       .then((data) => {
         if (active && data) setHolidaySettings(data);
@@ -131,9 +175,10 @@ export default function WhatsAppOrderFormPage() {
   const [defaultTime, setDefaultTime] = useState(() => getDefaultOrderTime());
   const orderTime = chosenTime ?? defaultTime;
   useEffect(() => {
-    const timer = window.setInterval(() => setDefaultTime(getDefaultOrderTime()), 1000);
+    setDefaultTime(getDefaultOrderTime(new Date(), openingHours));
+    const timer = window.setInterval(() => setDefaultTime(getDefaultOrderTime(new Date(), openingHours)), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [openingHours]);
   const whatsappOrderSent = useRef(false);
   // When the customer returns from WhatsApp (including a back-forward cache restore), start a fresh order.
   useEffect(() => {
@@ -177,7 +222,7 @@ export default function WhatsAppOrderFormPage() {
     const now = new Date();
     const defaultDate = new Date(now.getTime() + 60 * 60 * 1000);
     const date = localDateString(chosenTime === null ? defaultDate : now);
-    const time = chosenTime === null ? getDefaultOrderTime(now) : String(values.get("order_time") || "");
+    const time = chosenTime === null ? getDefaultOrderTime(now, openingHours) : String(values.get("order_time") || "");
     const requestedAt = new Date(`${date}T${time}`);
     if (!date || !time || Number.isNaN(requestedAt.getTime())) {
       setError("Valitse toivomasi aika. / Please choose your preferred time.");
