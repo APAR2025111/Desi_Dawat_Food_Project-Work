@@ -18,7 +18,7 @@ const AdminSectionPage = lazy(() => import("./pages/AdminSectionPage.jsx"));
 const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage.jsx"));
 const PrivacyOrderingPage = lazy(() => import("./pages/PrivacyOrderingPage.jsx"));
 const AboutPage = lazy(() => import("./pages/AboutPage.jsx"));
-import ReviewsPage, { ReviewsModal } from "./pages/ReviewsPage.jsx";
+import ReviewsPage, { HeaderReviewsBadge, ReviewsModal } from "./pages/ReviewsPage.jsx";
 const AboutManagementPage = lazy(() => import("./pages/AboutManagementPage.jsx"));
 const FlyerManagement = lazy(() => import("./pages/FlyerManagement.jsx"));
 const OrderNowPage = lazy(() => import("./pages/OrderNowPage.jsx"));
