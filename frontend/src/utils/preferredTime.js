@@ -16,7 +16,7 @@ export function getPreferredTimeSlots(day) {
   const slots = new Set();
 
   validPeriods.forEach(({ open, close }) => {
-    const lastSlot = Math.min(close + (close === finalClosingTime ? 30 : 0), 23 * 60 + 30);
+    const lastSlot = Math.min(close + (close === finalClosingTime ? 60 : 0), 23 * 60 + 59);
 
     const firstSlot = open + 30;
     for (let minutes = firstSlot; minutes <= lastSlot; minutes += 30) {

@@ -127,7 +127,7 @@ function getDeliveryTimeRanges(day) {
   const finalClosingTime = Math.max(-1, ...periods.map((period) => period.end));
   return periods.map((period) => ({
     ...period,
-    end: Math.min(period.end + (period.end === finalClosingTime ? 30 : 0), 23 * 60 + 59),
+    end: Math.min(period.end + (period.end === finalClosingTime ? 60 : 0), 23 * 60 + 59),
   }));
 }
 
@@ -362,19 +362,15 @@ export default function MenuPage() {
   const minuteDialRef = useRef(null);
   // Delivery uses separate hour/minute controls. Read their displayed values
   // directly so checkout cannot validate a stale preferredTime state value.
-  const selectedPreferredTime = orderType === "delivery"
-    ? (manualHourValue && /^\d{1,2}$/.test(String(manualDeliveryMinute)) && Number(manualDeliveryMinute) <= 59
-      ? `${String(manualHourValue).padStart(2, "0")}:${String(Number(manualDeliveryMinute)).padStart(2, "0")}`
-      : "")
-    : preferredTime;
+  const selectedPreferredTime = manualHourValue && /^\d{1,2}$/.test(String(manualDeliveryMinute)) && Number(manualDeliveryMinute) <= 59
+    ? `${String(manualHourValue).padStart(2, "0")}:${String(Number(manualDeliveryMinute)).padStart(2, "0")}`
+    : "";
   const checkoutPreferredTime = isReviewingOrder ? reviewedTime : selectedPreferredTime;
   const isPreferredTimeValid = (time, now = scheduleNow) => {
     if (!parseOrderDate(preferredDate) || preferredDate < getHelsinkiDateInputValue(now)) return false;
     if (isDateInHolidayRange(preferredDate, holidaySettings)) return false;
     if (!/^\d{2}:\d{2}$/.test(time)) return false;
-    const inOpeningHours = orderType === "delivery"
-      ? isTimeWithinDeliveryHours(time, deliveryTimeRanges)
-      : preferredTimeSlots.includes(time);
+    const inOpeningHours = isTimeWithinDeliveryHours(time, deliveryTimeRanges);
     if (!inOpeningHours) return false;
     if (preferredDate === getHelsinkiDateInputValue(now)) {
       const nowParts = new Intl.DateTimeFormat("en-US", {
@@ -400,13 +396,6 @@ export default function MenuPage() {
   }, [cart]);
   useEffect(() => {
     if (hoursLoading || hasInitializedDeliveryTime.current) return;
-    if (orderType !== "delivery") {
-      const firstPickupTime = preferredTimeSlots[0];
-      if (!firstPickupTime) return;
-      setPreferredTime(firstPickupTime);
-      hasInitializedDeliveryTime.current = true;
-      return;
-    }
     if (!deliveryHours.length) return;
     const firstAvailable = deliveryTimeRanges
       .map(({ start, end }) => start <= end ? start : null)
@@ -424,7 +413,7 @@ export default function MenuPage() {
     hasInitializedDeliveryTime.current = true;
   }, [deliveryHours, deliveryTimeRanges, hoursLoading, manualDeliveryHour, orderType, preferredDate, preferredTimeSlots, todayDateValue]);
   useEffect(() => {
-    if (isReviewingOrder || orderType !== "delivery" || hoursLoading || !deliveryHours.length) return;
+    if (isReviewingOrder || hoursLoading || !deliveryHours.length) return;
     const currentTime = `${String(manualHourValue).padStart(2, "0")}:${String(manualDeliveryMinute).padStart(2, "0")}`;
     if (isTimeWithinDeliveryHours(currentTime, deliveryTimeRanges)) return;
 
@@ -1907,7 +1896,7 @@ async function confirmOrder() {
                 <label htmlFor="preferred-order-time">
                   {ui(orderType === "delivery" ? t("Toivottu toimitusaika", "Preferred delivery time") : t("Toivottu noutoaika", "Preferred pickup time"))} *
                 </label>
-                {orderType === "delivery" ? (
+                {true ? (
                   <>
                     <div className="delivery-time-entry">
                       <div className="delivery-manual-time" id="preferred-order-time">
@@ -1990,7 +1979,7 @@ async function confirmOrder() {
               <span>{ui(t("Toimitusaika voi vaihdella tilausjonon mukaan. Jos aika muuttuu, ilmoitamme siitä ennen ruoan valmistamista. Jos uusi aika ei sovi, voit peruuttaa tilauksesi ja saada täyden hyvityksen.", "The delivery time may vary depending on the order queue. If it changes, we\u2019ll let you know before preparing your order. If the new time doesn\u2019t suit you, you may cancel your order for a full refund."))}</span>
             </aside>
             </section>
-            {deliveryTimePickerOpen && orderType === "delivery" && (
+            {deliveryTimePickerOpen && (
               <div className="delivery-time-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeliveryTimePickerOpen(false); }}>
                 <ModalDialog onClose={() => setDeliveryTimePickerOpen(false)} className="delivery-time-picker"   aria-labelledby="delivery-time-picker-title" >
                   <button type="button" className="delivery-time-picker-close" aria-label={ui("Close time picker")} onClick={() => setDeliveryTimePickerOpen(false)}>{ui("×")}</button>
