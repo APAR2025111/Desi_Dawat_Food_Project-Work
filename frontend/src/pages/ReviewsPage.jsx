@@ -24,7 +24,7 @@ function Stars({ rating = 5, label }) {
   );
 }
 
-export default function ReviewsPage() {
+function ReviewsCard({ onClose }) {
   const { t } = useLanguage();
   const [data, setData] = useState(null);
 
@@ -43,26 +43,52 @@ export default function ReviewsPage() {
   const countLabel = total === 1 ? t("1 arvostelu Googlessa", "1 Google review") : t(`${total} arvostelua Googlessa`, `${total} Google reviews`);
 
   return (
+    <div className="reviews-compact-card reviews-modal-card">
+      {onClose && (
+        <button type="button" className="reviews-modal-close" onClick={onClose} aria-label={t("Sulje", "Close")}>×</button>
+      )}
+      <p className="reviews-eyebrow">{t("Google-arvostelut · Desi Dawat Oulu", "Google Reviews · Desi Dawat Oulu")}</p>
+      <h2 id="reviews-page-heading" className="reviews-compact-heading">{t("Mitä asiakkaat sanovat", "What customers say")}</h2>
+      {(score || total > 0) && (
+        <div className="reviews-badge-wrap">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="reviews-rating-badge reviews-rating-link">
+            <GoogleG />
+            {score && <strong className="reviews-rating-score">{score}</strong>}
+            <Stars rating={hasRating ? Number(data.overallRating) : 5} label={score ? `${score} / 5` : "5 / 5"} />
+            {total > 0 && <span className="reviews-rating-count">{countLabel}</span>}
+            <span className="reviews-rating-arrow" aria-hidden="true">↗</span>
+          </a>
+        </div>
+      )}
+      <div className="reviews-cta-bar">
+        <a href={url} target="_blank" rel="noopener noreferrer" className="reviews-btn reviews-btn-primary">{t("Jätä Google-arvostelu", "Leave a Google review")}</a>
+      </div>
+    </div>
+  );
+}
+
+export function ReviewsModal({ open, onClose }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div className="reviews-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reviews-page-heading" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <ReviewsCard onClose={onClose} />
+    </div>
+  );
+}
+
+export default function ReviewsPage() {
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  return (
     <section className="reviews-page reviews-page-compact" aria-labelledby="reviews-page-heading">
       <div className="reviews-shell">
-        <div className="reviews-compact-card">
-          <p className="reviews-eyebrow">{t("Google-arvostelut · Desi Dawat Oulu", "Google Reviews · Desi Dawat Oulu")}</p>
-          <h1 id="reviews-page-heading" className="reviews-compact-heading">{t("Mitä asiakkaat sanovat", "What customers say")}</h1>
-          {(score || total > 0) && (
-            <div className="reviews-badge-wrap">
-              <a href={url} target="_blank" rel="noopener noreferrer" className="reviews-rating-badge reviews-rating-link">
-                <GoogleG />
-                {score && <strong className="reviews-rating-score">{score}</strong>}
-                <Stars rating={hasRating ? Number(data.overallRating) : 5} label={score ? `${score} / 5` : "5 / 5"} />
-                {total > 0 && <span className="reviews-rating-count">{countLabel}</span>}
-                <span className="reviews-rating-arrow" aria-hidden="true">↗</span>
-              </a>
-            </div>
-          )}
-          <div className="reviews-cta-bar">
-            <a href={url} target="_blank" rel="noopener noreferrer" className="reviews-btn reviews-btn-primary">{t("Jätä Google-arvostelu", "Leave a Google review")}</a>
-          </div>
-        </div>
+        <ReviewsCard />
       </div>
     </section>
   );

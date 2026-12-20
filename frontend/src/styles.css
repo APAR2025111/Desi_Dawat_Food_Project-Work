@@ -7776,3 +7776,10 @@ body:has(.promo-banner) .promo-brand img { height: auto; aspect-ratio: 1 / 1; ob
 .reviews-rating-link { text-decoration: none; padding: 10px 18px; transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
 .reviews-rating-link:hover { transform: translateY(-1px); border-color: #c9a46a; box-shadow: 0 6px 16px rgba(111, 26, 34, 0.14); }
 .reviews-rating-arrow { font-size: 0.88rem; color: #9e6b21; font-weight: 700; }
+.site-footer-link-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.site-footer-link-btn:hover { text-decoration: underline; }
+.reviews-modal-backdrop { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(36, 16, 14, 0.52); backdrop-filter: blur(2px); }
+.reviews-modal-card { position: relative; max-width: 420px; animation: reviewsFadeIn 0.16s ease-out; }
+.reviews-modal-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #e7d5b8; background: #fffaf3; color: #6f1a22; font-size: 1.25rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.reviews-modal-close:hover { background: #f6e7cf; }
+@keyframes reviewsFadeIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }

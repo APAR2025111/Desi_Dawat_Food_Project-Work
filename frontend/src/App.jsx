@@ -1,6 +1,6 @@
 import PasswordRecoveryPage from "./pages/PasswordRecoveryPage.jsx";
 
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { CustomerAccountProvider, useCustomerAccount } from "./CustomerAccount.jsx";
 import { LETTERHEAD } from "./letterhead.js";
@@ -18,7 +18,7 @@ const AdminSectionPage = lazy(() => import("./pages/AdminSectionPage.jsx"));
 const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage.jsx"));
 const PrivacyOrderingPage = lazy(() => import("./pages/PrivacyOrderingPage.jsx"));
 const AboutPage = lazy(() => import("./pages/AboutPage.jsx"));
-const ReviewsPage = lazy(() => import("./pages/ReviewsPage.jsx"));
+import ReviewsPage, { ReviewsModal } from "./pages/ReviewsPage.jsx";
 const AboutManagementPage = lazy(() => import("./pages/AboutManagementPage.jsx"));
 const FlyerManagement = lazy(() => import("./pages/FlyerManagement.jsx"));
 const OrderNowPage = lazy(() => import("./pages/OrderNowPage.jsx"));
@@ -102,6 +102,7 @@ export default function App() {
 
 function Storefront() {
   const { t } = useLanguage();
+  const [reviewsOpen, setReviewsOpen] = useState(false);
   return (
     <div className="app-shell">
       <PageMetadata />
@@ -188,7 +189,7 @@ function Storefront() {
             <Link to="/menu-card" target="_blank" rel="noopener noreferrer">{t("Ruokalista", "Menu card")}</Link>
             <Link to="/privacy-ordering">{t("Tietosuoja ja tilaaminen", "Privacy & Ordering")}</Link>
             <Link to="/about">{t("Meistä", "About us")}</Link>
-            <Link to="/reviews">{t("Arvostelut", "Reviews")}</Link>
+            <button type="button" className="site-footer-link-btn" onClick={() => setReviewsOpen(true)}>{t("Arvostelut", "Reviews")}</button>
             <Link to="/#allergens">{t("Allergeeniopas", "Allergen guide")}</Link>
           </nav>
 
@@ -216,6 +217,7 @@ function Storefront() {
           <span>{t("Kasvisintialainen keittiö · Oulu, Suomi", "Vegetarian Indian Kitchen · Oulu, Finland")}</span>
         </div>
       </footer>
+      <ReviewsModal open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
     </div>
   );
 }
