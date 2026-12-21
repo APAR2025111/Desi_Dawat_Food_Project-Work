@@ -2207,7 +2207,7 @@ export default function FlyerManagement({ token, publicMode = false }) {
             <div className={publicMode ? "form-grid" : "form-grid flyer-day-only-grid flyer-daywise-choice-row"}>
               <label>{ui(t("Valitse päivä", "Select day" ))}
                 <select value={day} onChange={(event) => { setDay(event.target.value); setSelectedIds([]); setCustomSpecialItems([]); setImageUrl((previous) => { if (previous) URL.revokeObjectURL(previous); return ""; }); setDaywiseAction(""); setMessage(t("Päivä vaihdettu. Valitse tämän päivän annokset.", "Day changed. Choose dishes for this day.")); }}>
-                  {flyerDays.filter(([key]) => key !== "all-menu").map(([key, label]) => <option key={key} value={key}>{ui(label)}</option>)}
+                  {flyerDays.filter(([key]) => key !== "all-menu").map(([key, label]) => { const [enLabel, fiLabel] = label.split(" / "); return <option key={key} value={key}>{t(fiLabel || label, enLabel)}</option>; })}
                 </select>
               </label>
               {!publicMode && format !== "welcome-message" && format !== "today-special" && <div className="flyer-daywise-sub-buttons" role="group" aria-label={ui("Daily flyer item options")} ref={daywiseButtonsRef}>
@@ -2329,11 +2329,11 @@ export default function FlyerManagement({ token, publicMode = false }) {
                   <small>{ui(t("Valitse kuukausi ja tulosta seurantalomake.", "Monthly plan and hygiene record."))}</small>
                 </span>
               </div>
-              <div className="flyer-download-actions" style={{ width: "100%", marginTop: "4px" }}>
+              <div className="flyer-download-actions" style={{ width: "100%", marginTop: "4px", alignItems: "flex-end" }}>
                 <label>{ui(t("Kuukausi", "Month"))}
-                  <input type="month" min="1000-01" max="9999-12" value={selfCheckMonth} onChange={(event) => { if (event.target.value) setSelfCheckMonth(event.target.value); }} />
+                  <input type="month" min="1000-01" max="9999-12" value={selfCheckMonth} onChange={(event) => { if (event.target.value) setSelfCheckMonth(event.target.value); }} style={{ height: "42px", boxSizing: "border-box" }} />
                 </label>
-                <button type="button" className="button button-outline" onClick={() => setMessage(printSelfCheckPlan(selfCheckMonth, language) ? "Self-check plan opened. Print or Save as PDF (A4, no browser headers or footers)." : "Please allow pop-ups to open the self-check plan.")}>{ui(t("Tulosta omavalvontasuunnitelma", "Print self-check plan"))}</button>
+                <button type="button" className="button button-outline" style={{ height: "42px", minHeight: "42px", padding: "0 16px", display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }} onClick={() => setMessage(printSelfCheckPlan(selfCheckMonth, language) ? "Self-check plan opened. Print or Save as PDF (A4, no browser headers or footers)." : "Please allow pop-ups to open the self-check plan.")}>{ui(t("Tulosta omavalvontasuunnitelma", "Print self-check plan"))}</button>
               </div>
             </div>
             <div id="other-flyer-letterhead" className="other-flyer-tool-card is-inline" style={{ cursor: "default", alignItems: "flex-start", flexDirection: "column", gap: "10px", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflow: "hidden" }}>
