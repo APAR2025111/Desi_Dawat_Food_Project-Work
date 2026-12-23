@@ -10,6 +10,82 @@ import { downloadReceiptFirstPageImage } from "../utils/receiptImage.js";
 // Reports dashboard: provide date/status-filtered order summaries and printable customer receipts.
 const scheduledDateKey = order => String(order.scheduled_date || order.preferred_date || "").slice(0,10) || businessDateKey(order.created_at);
 const money = (value) => Number(value || 0).toFixed(2);
+
+// WhatsApp sending from the receipt preview: phone normalization + owner-approved messages.
+// The message follows the admin language toggle: Finnish only (fi), English only (en), or both when "both" is selected.
+function normalizeWhatsAppPhone(raw) {
+  let value = String(raw || "").trim().replace(/[\s\-().\/]/g, "");
+  if (value.startsWith("+")) value = value.slice(1);
+  value = value.replace(/\D/g, "");
+  if (value.startsWith("00")) value = value.slice(2);
+  else if (value.startsWith("0")) value = "358" + value.slice(1);
+  return /^\d{8,15}$/.test(value) ? value : "";
+}
+
+function whatsAppMessageLanguage(language) {
+  const value = String(language || "").toLowerCase();
+  if (value === "fi") return "fi";
+  if (value === "en") return "en";
+  return "both";
+}
+
+function joinWhatsAppLanguages(fiLines, enLines, language) {
+  const mode = whatsAppMessageLanguage(language);
+  if (mode === "fi") return fiLines.join("\n");
+  if (mode === "en") return enLines.join("\n");
+  return [...fiLines, "", "---", "", ...enLines].join("\n");
+}
+
+function buildOrderEstimateWhatsAppMessage(order, pdfUrl, language) {
+  const name = String(order?.customer_name || "").trim();
+  const id = order?.receipt_number || order?.order_id || "";
+  const total = money(order?.total_amount);
+  const mode = whatsAppMessageLanguage(language);
+  const fi = [
+    name ? "Hei " + name + "! 🙏" : "Hei! 🙏",
+    "Lämmin kiitos tilauksestasi Desi Dawatilta (Tilaus #" + id + ", yhteensä €" + total + ").",
+    "Tässä on tilausarviosi sekä maksutiedot (MobilePay, OP-tilisiirto tai käteinen):",
+    pdfUrl,
+    "Voit maksaa sinulle sopivana hetkenä.",
+  ];
+  const en = [
+    name ? "Hi " + name + "! 🙏" : "Hi! 🙏",
+    "Thank you so much for ordering from Desi Dawat (Order #" + id + ", total €" + total + ").",
+    "Here is your order estimate along with payment details (MobilePay, OP bank transfer, or cash):",
+    pdfUrl,
+    "Please pay at your convenience.",
+  ];
+  if (mode === "fi") return [...fi, "", "Lämpimin terveisin,", "Desi Dawat, Oulu"].join("\n");
+  if (mode === "en") return [...en, "", "Warm regards,", "Desi Dawat, Oulu"].join("\n");
+  return [...fi, "", "---", "", ...en, "", "Lämpimin terveisin / Warm regards,", "Desi Dawat, Oulu"].join("\n");
+}
+
+function buildGoogleReviewWhatsAppMessage(language) {
+  const reviewLink = "https://maps.app.goo.gl/qh8XuuHZNH33W9Su9";
+  const fi = [
+    "Hei! 😊",
+    "",
+    "Toivottavasti ruoka maistui ja piditte siitä! ❤️",
+    "",
+    "Jos teillä on hetki aikaa, olisimme todella kiitollisia, jos voisitte jättää meille arvostelun Google Mapsiin. Jos ette ehdi, ei tietenkään haittaa lainkaan. 😊🙏",
+    "",
+    reviewLink,
+    "",
+    "Kiitos paljon tuestanne! ❤️",
+  ];
+  const en = [
+    "Hi! 😊",
+    "",
+    "We hope you enjoyed the food and loved it! ❤️",
+    "",
+    "If you have a moment, we would be truly grateful if you could leave us a review on Google Maps. If you don't get time, it's completely fine too. 😊🙏",
+    "",
+    reviewLink,
+    "",
+    "Thank you so much for your support! ❤️",
+  ];
+  return joinWhatsAppLanguages(fi, en, language);
+}
 const paymentLabel = (order) => {
   if (order.payment_method === "iban_transfer") return "Bank transfer";
   if (order.payment_method === "mobile_scan_pay") return "MobilePay QR";
@@ -488,6 +564,46 @@ export default function ReportsManagement({ token }) {
       setMessage(`PDF receipt downloaded for #${receiptNo}.`);
     } catch (pdfError) {
       setError(pdfError.message || "Could not download the PDF receipt.");
+    }
+  }
+
+  // Runs only after the owner confirms in the pop-up. Opens WhatsApp with the prepared message; nothing is sent automatically.
+  async function sendPreviewWhatsAppMessage(order, action) {
+    if (!order) return;
+    const phone = normalizeWhatsAppPhone(order.customer_phone);
+    if (!phone) {
+      setPreviewPlaceholderNotice(ui("This order has no valid customer phone number, so WhatsApp cannot be opened. / Tällä tilauksella ei ole kelvollista puhelinnumeroa, joten WhatsAppia ei voi avata."));
+      return;
+    }
+    // Open the tab during the click so the browser does not block it while the link is prepared.
+    const waWindow = window.open("", "_blank");
+    if (waWindow) waWindow.opener = null;
+    try {
+      let message;
+      if (action === "ask_review") {
+        message = buildGoogleReviewWhatsAppMessage(language);
+      } else {
+        const response = await fetch(API_BASE + "/admin/orders/" + order.order_id + "/customer-estimate-link", {
+          headers: { Authorization: "Bearer " + token },
+        });
+        if (!response.ok) {
+          const detail = await response.text().catch(() => "");
+          let detailMessage = "";
+          try { detailMessage = JSON.parse(detail)?.error || ""; } catch { detailMessage = detail; }
+          throw new Error(detailMessage || "Could not create the customer order estimate link.");
+        }
+        const payload = await response.json();
+        const pdfUrl = String(payload?.url || "").trim();
+        if (!/^https?:\/\//i.test(pdfUrl)) throw new Error("Could not create the customer order estimate link.");
+        message = buildOrderEstimateWhatsAppMessage(order, pdfUrl, language);
+      }
+      const waUrl = "https://wa.me/" + phone + "?text=" + encodeURIComponent(message);
+      if (waWindow && !waWindow.closed) waWindow.location.href = waUrl;
+      else window.open(waUrl, "_blank", "noopener,noreferrer");
+      setPreviewPlaceholderNotice("");
+    } catch (sendError) {
+      if (waWindow && !waWindow.closed) waWindow.close();
+      setPreviewPlaceholderNotice(sendError.message || "Could not open WhatsApp.");
     }
   }
 
@@ -1226,7 +1342,6 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
               <button
                 type="button"
                 className="button receipt-button-whatsapp"
-                title={ui("WhatsApp sending will be added later.")}
                 onClick={() => setPreviewActionConfirm("send_receipt")}
               >
                 {ui("Send to customer")}
@@ -1234,7 +1349,6 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
               <button
                 type="button"
                 className="button receipt-button-review"
-                title={ui("WhatsApp sending will be added later.")}
                 onClick={() => setPreviewActionConfirm("ask_review")}
               >
                 ★ {ui("Ask Google Review")}
@@ -1348,8 +1462,10 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
                 type="button"
                 className={previewActionConfirm === "ask_review" ? "button receipt-button-review" : "button receipt-button-whatsapp"}
                 onClick={() => {
+                  const confirmOrder = previewReceiptOrder;
+                  const confirmAction = previewActionConfirm;
                   setPreviewActionConfirm(null);
-                  setPreviewPlaceholderNotice(ui("WhatsApp sending will be added later."));
+                  sendPreviewWhatsAppMessage(confirmOrder, confirmAction);
                 }}
               >
                 {ui("Yes, send")}
