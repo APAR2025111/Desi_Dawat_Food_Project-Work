@@ -1,4 +1,4 @@
-// Receipt payment request: list all three choices on a separate, clearly divided second page.
+// Receipt payment request: list all three choices on a separate, clearly divided second page (Finnish first, English second).
 export function buildReceiptPaymentDetails(order, formatMoney) {
   if (order.payment_method === "stripe") {
     if (order.payment_status === "paid") {
@@ -6,15 +6,14 @@ export function buildReceiptPaymentDetails(order, formatMoney) {
         ? `${order.stripe_card_brand.charAt(0).toUpperCase()}${order.stripe_card_brand.slice(1)}`
         : "card";
       const card = order.stripe_card_last4 ? ` ···· ${order.stripe_card_last4}` : "";
-      return `<p class="receipt-paid-summary"><strong>Payment successful / Maksu suoritettu:</strong> ${brand}${card}</p>`;
+      return `<p class="receipt-paid-summary"><strong>Maksu suoritettu / Payment successful:</strong> ${brand}${card}</p>`;
     }
-    const status = order.payment_status === "expired" ? "Online checkout expired / Maksuistunto vanhentunut"
-      : order.payment_status === "failed" ? "Online payment failed / Verkkomaksu epäonnistui"
-        : "Awaiting online payment / Odottaa verkkomaksua";
-    return `<p class="receipt-paid-summary"><strong>Payment / Maksu:</strong> ${status}</p>`;
+    const status = order.payment_status === "expired" ? "Maksuistunto vanhentunut / Online checkout expired"
+      : order.payment_status === "failed" ? "Verkkomaksu epäonnistui / Online payment failed"
+        : "Odottaa verkkomaksua / Awaiting online payment";
+    return `<p class="receipt-paid-summary"><strong>Maksu / Payment:</strong> ${status}</p>`;
   }
   const amount = `€${formatMoney(order.total_amount)}`;
-  const pickupOrDelivery = order.order_type === "delivery" ? "delivery" : "pickup";
   const receiptNumber = order.receipt_number || order.order_id || "—";
-  return `<div class="receipt-payment-page"><header class="payment-page-brand"><h1>DESI DAWAT</h1><p>Payment Options / Maksutavat</p><p>Receipt #${receiptNumber} · Amount due: ${amount}</p></header><section class="receipt-payment-details"><div class="payment-method-option"><h2>1. Pay on delivery or pickup</h2><p>Please pay ${amount} when your order is ${pickupOrDelivery === "delivery" ? "delivered" : "collected"}.</p></div><div class="payment-method-option"><h2>2. Bank transfer / IBAN</h2><p>Account holder: Ruchi Srivastava · Bank: OP Bank, Finland</p><p>IBAN: FI6157445020094271</p><p>BIC/SWIFT: OKOYFIHH</p><p>Please transfer ${amount}.</p><p>Please show payment confirmation during delivery or pickup.</p></div><div class="payment-method-option"><h2>3. MobilePay QR</h2><div class="receipt-mobile-payment"><img src="/images/Mobile_Pay_QR.jpeg" alt="MobilePay QR code" width="946" height="1293"><p>Scan to pay ${amount}.<br>Please show payment confirmation during delivery or pickup.</p></div></div></section></div>`;
+  return `<div class="receipt-payment-page"><header class="payment-page-brand"><p class="payment-page-subtitle">Maksutavat / Payment Options</p><p class="payment-page-meta">Kuitti / Receipt #${receiptNumber} · Maksettava / Amount due: ${amount}</p></header><div class="payment-amount-banner"><span>MAKSETTAVA / AMOUNT DUE</span><strong>${amount}</strong></div><section class="receipt-payment-details"><div class="payment-method-option payment-method-mobilepay"><h2>1. Maksa MobilePaylla / MobilePay</h2><div class="receipt-mobile-payment"><img src="/images/Mobile_Pay_QR.jpeg" alt="MobilePay QR-koodi / MobilePay QR code" width="737" height="905"><div class="payment-info-box"><div><span class="payment-info-label">MobilePay-numero / MobilePay number (Ruchi Srivastava)</span><strong class="payment-info-value">+358 44 9803211</strong></div><button type="button" class="copy-btn" data-copy="+358449803211">Kopioi / Copy</button></div><p>Skannaa QR-koodi tai kopioi numero maksaaksesi MobilePaylla.</p><p class="payment-en">Please scan the QR code or copy the number to pay via MobilePay.</p></div></div><div class="payment-method-option"><h2>2. Tilisiirto / Bank Transfer (OP Bank)</h2><p><strong>Tilinomistaja / Account holder:</strong> Ruchi Srivastava · OP Bank, Finland</p><div class="payment-info-box"><div><span class="payment-info-label">IBAN · BIC/SWIFT: OKOYFIHH</span><strong class="payment-info-value">FI61 5744 5020 0942 71</strong></div><button type="button" class="copy-btn" data-copy="FI6157445020094271">Kopioi / Copy</button></div><p>Kopioi yllä oleva tilinumero tilisiirtoa varten (${amount}).</p><p class="payment-en">Please copy the above bank account number for bank transfer (${amount}).</p></div><div class="payment-method-option payment-method-cash"><h2>3. Käteinen / Cash</h2><p>Maksa ${amount} käteisellä noudon tai toimituksen yhteydessä.</p><p class="payment-en">Please pay ${amount} in cash on pickup or delivery.</p></div></section></div>`;
 }

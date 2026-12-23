@@ -9,6 +9,8 @@ export const DEFAULT_HOLIDAY_SETTINGS = Object.freeze({
   to_date: "",
   cue_en: "Vacation",
   cue_fi: "Loma",
+  greeting_en: "",
+  greeting_fi: "",
   updated_at: null,
 });
 
@@ -39,6 +41,14 @@ export function normalizeHolidaySettings(input) {
     typeof raw.cue_fi === "string" && raw.cue_fi.trim()
       ? raw.cue_fi.trim().slice(0, 60)
       : DEFAULT_HOLIDAY_SETTINGS.cue_fi;
+  const greetingEn =
+    typeof raw.greeting_en === "string"
+      ? raw.greeting_en.trim().slice(0, 250)
+      : "";
+  const greetingFi =
+    typeof raw.greeting_fi === "string"
+      ? raw.greeting_fi.trim().slice(0, 250)
+      : "";
 
   return {
     enabled: Boolean(raw.enabled),
@@ -46,6 +56,8 @@ export function normalizeHolidaySettings(input) {
     to_date: isValidIsoDate(toDate) ? toDate : "",
     cue_en: cueEn,
     cue_fi: cueFi,
+    greeting_en: greetingEn,
+    greeting_fi: greetingFi,
     updated_at: typeof raw.updated_at === "string" ? raw.updated_at : null,
   };
 }

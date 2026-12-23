@@ -1706,19 +1706,19 @@ export function buildCustomerReceiptHtml(order, items, receiptNumber) {
   const status = order.order_status === "confirmed" ? "Vahvistettu / Confirmed" : escapeReceiptHtml(order.order_status);
   const paymentStatus = order.payment_method === "stripe"
     ? order.payment_status === "refunded"
-      ? `Refunded €${money(order.refunded_amount)}`
+      ? `Hyvitetty / Refunded €${money(order.refunded_amount)}`
       : order.payment_status === "partially_refunded"
-        ? `Partially refunded €${money(order.refunded_amount)}`
+        ? `Osittain hyvitetty / Partially refunded €${money(order.refunded_amount)}`
         : order.payment_status === "paid"
-      ? `Paid by ${escapeReceiptHtml(order.stripe_card_brand || "card")}${order.stripe_card_last4 ? ` ****${escapeReceiptHtml(order.stripe_card_last4)}` : ""}`
-      : order.payment_status === "failed" ? "Online payment failed"
-        : order.payment_status === "expired" ? "Online checkout expired" : "Awaiting online payment"
-    : order.payment_method === "iban_transfer" ? "Bank transfer"
-      : order.payment_method === "mobile_scan_pay" ? "MobilePay QR" : "Pay on delivery or pickup";
+      ? `Maksettu kortilla / Paid by ${escapeReceiptHtml(order.stripe_card_brand || "card")}${order.stripe_card_last4 ? ` ****${escapeReceiptHtml(order.stripe_card_last4)}` : ""}`
+      : order.payment_status === "failed" ? "Verkkomaksu epäonnistui / Online payment failed"
+        : order.payment_status === "expired" ? "Maksuistunto vanhentunut / Online checkout expired" : "Odottaa verkkomaksua / Awaiting online payment"
+    : order.payment_method === "iban_transfer" ? "Tilisiirto / Bank transfer"
+      : order.payment_method === "mobile_scan_pay" ? "MobilePay QR" : "Maksu noudon tai toimituksen yhteydessä / Pay on delivery or pickup";
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desi Dawat Receipt #${escapeReceiptHtml(receiptNumber)}</title><style>
-*{box-sizing:border-box}body{font:11.5px/1.4 Arial,sans-serif;color:#202124;max-width:760px;margin:18px auto;padding:24px 30px;background:#fff;border:1px solid #c79b35;border-top:6px solid #c79b35}h1,h2{color:#202124}.title{padding:9px 11px;background:#fff7e9;border-left:4px solid #c79b35;color:#791d2a;font-weight:800}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}.details p{margin:4px 0;padding:6px 8px;background:#fcf8f2;border:1px solid #eee4d7;border-radius:4px;overflow-wrap:anywhere}.customer-note-box{height:48px;margin:8px 0;border:1px solid #9aa0a6;border-radius:3px;padding:5px 7px;color:#5f6368;font-size:10px}.customer-note-box span{background:#fff;padding-right:5px}table{width:100%;border-collapse:collapse;margin:12px 0;border:1px solid #ead8b8}th,td{text-align:left;padding:6px 7px;border-bottom:1px solid #eee4d7}thead{background:#791d2a;color:#fff}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.total{margin:10px 0;padding:10px 12px;text-align:right;font-size:19px;background:#fff3d9;border-left:5px solid #c79b35;color:#791d2a}.pending{padding:10px;background:#fff5df;border-left:4px solid #c79b35}.page-one{break-after:page;page-break-after:always}.payment-page{min-height:265mm;margin:0;padding:18mm;border:1px solid #c79b35;border-top:5px solid #c79b35;break-before:page;page-break-before:always}.payment-brand{text-align:center;padding-bottom:12px;margin-bottom:20px;border-bottom:1px solid #dadce0}.payment-brand h1{font:700 24px Georgia,serif;margin:0 0 6px}.payment-brand p{margin:3px 0;color:#5f6368}.payment-option{margin:14px 0;padding:12px;border:1px solid #dadce0;break-inside:avoid}.payment-option h2{margin:0 0 8px;font-size:18px}.payment-option p{margin:5px 0}.qr-row{display:flex;align-items:center;gap:14px}.qr-row img{width:128px;height:128px;object-fit:contain}.receipt-note{margin-top:16px;color:#791d2a;font-weight:600}@page{size:A4;margin:8mm}@media print{body{max-width:none;margin:0;padding:0;border:0;border-top:4px solid #c79b35}.page-one{min-height:270mm;break-after:page;page-break-after:always}.payment-page{min-height:270mm;break-before:page;page-break-before:always}.title,thead,.total,.payment-option{-webkit-print-color-adjust:exact;print-color-adjust:exact}table,.details,.total,header{break-inside:avoid}}
-</style>${letterheadStyles()}</head><body><section class="page-one">${renderLetterheadHtml({ logoSrc: logoImage || LETTERHEAD.logo })}<div class="title">TILAUSKUITTI / ORDER RECEIPT · #${escapeReceiptHtml(receiptNumber)}</div><section class="details"><p><strong>Päivämäärä / Date:</strong><br>${escapeReceiptHtml(date)}</p><p><strong>Asiakas / Customer:</strong><br>${escapeReceiptHtml(order.customer_name)}</p><p><strong>Puhelin / Phone:</strong><br>${escapeReceiptHtml(order.customer_phone)}</p><p><strong>Tilaustapa / Order type:</strong><br>${order.order_type === "delivery" ? "Kotiinkuljetus / Home delivery" : "Nouto / Takeaway"}</p>${address}${preferredTime}${notes}</section><div class="customer-note-box"><span>Asiakkaan huomio / Customer note:</span></div><h2>Tuotteet / Items</h2><table><thead><tr><th>Tuote / Item</th><th>Määrä / Qty</th><th>Hinta / Price</th><th>Yhteensä / Total</th></tr></thead><tbody>${itemRows}</tbody></table><p>Ruokien välisummaa / Food subtotal: <strong>€${money(subtotal)}</strong></p>${Number(order.discount_amount || 0) > 0 ? `<p>Alennus / Discount: −€${money(order.discount_amount)}</p>` : ""}<p>Kuljetusmaksu / Delivery charge: <strong>${charge}</strong></p><h2 class="total">YHTEENSÄ / TOTAL: €${total}</h2><p><strong>Payment / Maksutapa:</strong> ${paymentStatus}</p><p><strong>Tilauksen tila / Order status:</strong> ${status}</p><p>Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat!</p></section>${order.payment_method === "stripe" ? "" : `<section class="payment-page"><header class="payment-brand">${renderLetterheadHtml()}<p>Maksutavat / Payment Options</p><p>Kuitti / Receipt #${escapeReceiptHtml(receiptNumber)} · Maksettava / Amount due: €${total}</p></header><div class="payment-option"><h2>1. Käteinen toimituksen tai noudon yhteydessä / Pay on delivery or pickup</h2><p>Maksa €${total}, kun tilaus toimitetaan tai noudetaan.</p><p>Please pay €${total} when your order is delivered or collected.</p></div><div class="payment-option"><h2>2. Tilisiirto / Bank transfer</h2><p>Tilinomistaja / Account holder: Ruchi Srivastava · OP Bank, Finland</p><p>IBAN: FI6157445020094271</p><p>BIC/SWIFT: OKOYFIHH</p><p>Siirrä €${total}. / Please transfer €${total}.</p><p>Näytä maksuvahvistus noudon tai toimituksen yhteydessä. / Please show payment confirmation during delivery or pickup.</p></div><div class="payment-option"><h2>3. MobilePay QR</h2><div class="qr-row">${mobilePayQr ? `<img src="${mobilePayQr}" alt="MobilePay QR code">` : ""}<p>Skannaa ja maksa €${total}. Näytä maksuvahvistus noudon tai toimituksen yhteydessä.<br>Scan to pay €${total}. Please show payment confirmation during delivery or pickup.</p></div></div></section>`}</body></html>`;
+  return `<!doctype html><html lang="fi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Desi Dawat Tilauskuitti / Receipt #${escapeReceiptHtml(receiptNumber)}</title><style>
+*{box-sizing:border-box}body{font:11.5px/1.4 Arial,sans-serif;color:#202124;max-width:760px;margin:18px auto;padding:24px 30px;background:#fff;border:1px solid #c79b35;border-top:6px solid #c79b35}h1,h2{color:#202124}.title{padding:9px 11px;background:#fff7e9;border-left:4px solid #c79b35;color:#791d2a;font-weight:800}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}.details p{margin:4px 0;padding:6px 8px;background:#fcf8f2;border:1px solid #eee4d7;border-radius:4px;overflow-wrap:anywhere}.customer-note-box{height:48px;margin:8px 0;border:1px solid #9aa0a6;border-radius:3px;padding:5px 7px;color:#5f6368;font-size:10px}.customer-note-box span{background:#fff;padding-right:5px}table{width:100%;border-collapse:collapse;margin:12px 0;border:1px solid #ead8b8}th,td{text-align:left;padding:6px 7px;border-bottom:1px solid #eee4d7}thead{background:#791d2a;color:#fff}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.total{margin:10px 0;padding:10px 12px;text-align:right;font-size:19px;background:#fff3d9;border-left:5px solid #c79b35;color:#791d2a}.pending{padding:10px;background:#fff5df;border-left:4px solid #c79b35}.page-one{break-after:page;page-break-after:always}.payment-page{min-height:265mm;margin:16px 0 0;padding:22px 26px;background:#faf6ef;border:1.5px solid #d5be95;border-top:6px solid #791d2a;border-radius:10px;break-before:page;page-break-before:always;font-family:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;color:#1a1a1a}.payment-brand{text-align:center;padding-bottom:12px;margin-bottom:16px;border-bottom:1.5px solid #e2cfa8}.payment-brand p{margin:3px 0;color:#333333;font-size:13px;font-weight:500}.payment-brand p.payment-subtitle{font-size:15px;font-weight:700;color:#791d2a}.payment-amount-banner{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;margin:0 0 16px;background:#fff4d6;border:1.5px solid #d9b563;border-left:5px solid #c79b35;border-radius:10px}.payment-amount-banner span{font-size:12.5px;font-weight:700;letter-spacing:.4px;color:#4a3412}.payment-amount-banner strong{font-size:21px;font-weight:800;color:#791d2a}.payment-option{margin:16px 0;padding:16px 18px;background:#ffffff;border:1.5px solid #d5be95;border-left:5px solid #791d2a;border-radius:10px;box-shadow:0 2px 8px rgba(48,21,14,.07);break-inside:avoid;text-align:left}.payment-option:last-child{margin-bottom:0}.payment-option h2{margin:0 0 10px;font-size:16px;font-weight:700;color:#791d2a;text-align:left}.payment-option p{margin:5px 0;font-size:13px;font-weight:500;line-height:1.5;color:#1a1a1a;text-align:left}.payment-option p.payment-en{color:#333333;font-size:13px;font-weight:400;line-height:1.5}.qr-col{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:8px}.qr-col img{display:block;width:100%;max-width:260px;height:auto;margin:4px auto;border-radius:12px;object-fit:contain}.payment-info-box{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;max-width:none;margin:6px 0 8px;padding:10px 14px;background:#fcfaf5;border:1px solid #d9c6a3;border-radius:8px;text-align:left}.payment-info-label{display:block;font-size:12px;font-weight:600;color:#4a3b32;margin-bottom:2px}.payment-info-value{display:block;font-size:15.5px;font-weight:700;letter-spacing:.3px;color:#111111}.copy-btn{background:#791d2a;color:#fff;border:0;border-radius:6px;padding:8px 14px;font:700 12.5px/1 'Segoe UI',system-ui,-apple-system,Arial,sans-serif;cursor:pointer;white-space:nowrap;flex-shrink:0}.copy-btn:hover{background:#5e141f}.receipt-note{margin-top:16px;color:#791d2a;font-weight:600}@page{size:A4;margin:8mm}@media print{body{max-width:none;margin:0;padding:0;border:0;border-top:4px solid #c79b35}.page-one{min-height:270mm;break-after:page;page-break-after:always}.payment-page{min-height:268mm;margin:0;padding:10mm 12mm;break-before:page;page-break-before:always}.title,thead,.total,.payment-amount-banner,.payment-option,.payment-info-box{-webkit-print-color-adjust:exact;print-color-adjust:exact}.qr-col img{max-width:235px}.copy-btn{display:none!important}table,.details,.total,header{break-inside:avoid}}
+${letterheadStyles()}</style></head><body><section class="page-one">${renderLetterheadHtml({ logoSrc: logoImage || LETTERHEAD.logo })}<div class="title">TILAUSKUITTI / ORDER RECEIPT · #${escapeReceiptHtml(receiptNumber)}</div><section class="details"><p><strong>Päivämäärä / Date:</strong><br>${escapeReceiptHtml(date)}</p><p><strong>Asiakas / Customer:</strong><br>${escapeReceiptHtml(order.customer_name)}</p><p><strong>Puhelin / Phone:</strong><br>${escapeReceiptHtml(order.customer_phone)}</p><p><strong>Tilaustapa / Order type:</strong><br>${order.order_type === "delivery" ? "Kotiinkuljetus / Home delivery" : "Nouto / Takeaway"}</p>${address}${preferredTime}${notes}</section><div class="customer-note-box"><span>Asiakkaan huomio / Customer note:</span></div><h2>Tuotteet / Items</h2><table><thead><tr><th>Tuote / Item</th><th>Määrä / Qty</th><th>Hinta / Price</th><th>Yhteensä / Total</th></tr></thead><tbody>${itemRows}</tbody></table><p>Ruokien välisumma / Food subtotal: <strong>€${money(subtotal)}</strong></p>${Number(order.discount_amount || 0) > 0 ? `<p>Alennus / Discount: −€${money(order.discount_amount)}</p>` : ""}<p>Kuljetusmaksu / Delivery charge: <strong>${charge}</strong></p><h2 class="total">YHTEENSÄ / TOTAL: €${total}</h2><p><strong>Maksutapa / Payment:</strong> ${paymentStatus}</p><p><strong>Tilauksen tila / Order status:</strong> ${status}</p><p>Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat!</p></section>${order.payment_method === "stripe" ? "" : `<section class="payment-page"><header class="payment-brand"><p class="payment-subtitle">Maksutavat / Payment Options</p><p>Kuitti / Receipt #${escapeReceiptHtml(receiptNumber)} · Maksettava / Amount due: €${total}</p></header><div class="payment-amount-banner"><span>MAKSETTAVA / AMOUNT DUE</span><strong>€${total}</strong></div><div class="payment-option payment-option-mobilepay"><h2>1. Maksa MobilePaylla / MobilePay</h2><div class="qr-col">${mobilePayQr ? `<img src="${mobilePayQr}" alt="MobilePay QR-koodi / MobilePay QR code" width="737" height="905">` : ""}<div class="payment-info-box"><div><span class="payment-info-label">MobilePay-numero / MobilePay number (Ruchi Srivastava)</span><strong class="payment-info-value">+358 44 9803211</strong></div><button type="button" class="copy-btn" data-copy="+358449803211">Kopioi / Copy</button></div><p>Skannaa QR-koodi tai kopioi numero maksaaksesi MobilePaylla.</p><p class="payment-en">Please scan the QR code or copy the number to pay via MobilePay.</p></div></div><div class="payment-option"><h2>2. Tilisiirto / Bank Transfer (OP Bank)</h2><p><strong>Tilinomistaja / Account holder:</strong> Ruchi Srivastava · OP Bank, Finland</p><div class="payment-info-box"><div><span class="payment-info-label">IBAN · BIC/SWIFT: OKOYFIHH</span><strong class="payment-info-value">FI61 5744 5020 0942 71</strong></div><button type="button" class="copy-btn" data-copy="FI6157445020094271">Kopioi / Copy</button></div><p>Kopioi yllä oleva tilinumero tilisiirtoa varten (€${total}).</p><p class="payment-en">Please copy the above bank account number for bank transfer (€${total}).</p></div><div class="payment-option"><h2>3. Käteinen / Cash</h2><p>Maksa €${total} käteisellä noudon tai toimituksen yhteydessä.</p><p class="payment-en">Please pay €${total} in cash on pickup or delivery.</p></div></section>`}<script>(function(){function fb(v,cb){var t=document.createElement("textarea");t.value=v;t.style.position="fixed";t.style.opacity="0";document.body.appendChild(t);t.select();try{document.execCommand("copy");cb();}catch(e){}document.body.removeChild(t);}document.querySelectorAll(".copy-btn").forEach(function(b){b.addEventListener("click",function(){var v=b.getAttribute("data-copy")||"";var orig=b.getAttribute("data-label")||b.textContent;b.setAttribute("data-label",orig);var ok=function(){b.textContent="Kopioitu! / Copied!";setTimeout(function(){b.textContent=orig;},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(ok,function(){fb(v,ok);});}else{fb(v,ok);}});});})();<\/script></body></html>`;
 }
 
 export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePaymentPage = true, language = null, onePage = false } = {}) {
@@ -1750,7 +1750,7 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
       quantity: "Määrä",
       price: "Hinta",
       lineTotal: "Yhteensä",
-      subtotal: "Ruokien välisummaa",
+      subtotal: "Ruokien välisumma",
       discount: "Alennus",
       deliveryCharge: "Kuljetusmaksu",
       pending: "Vahvistetaan",
@@ -1881,10 +1881,10 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     y += fieldGap;
     if (order.payment_method === "stripe") {
       const paymentText = order.payment_status === "paid"
-        ? `Paid by ${order.stripe_card_brand || "card"}${order.stripe_card_last4 ? ` ****${order.stripe_card_last4}` : ""}`
-        : order.payment_status === "expired" ? "Online checkout expired"
-          : order.payment_status === "failed" ? "Online payment failed" : "Awaiting online payment";
-      drawField(labels?.payment || "Payment Receipt", paymentText, left, y, contentWidth);
+        ? `Maksettu kortilla / Paid by ${order.stripe_card_brand || "card"}${order.stripe_card_last4 ? ` ****${order.stripe_card_last4}` : ""}`
+        : order.payment_status === "expired" ? "Maksuistunto vanhentunut / Online checkout expired"
+          : order.payment_status === "failed" ? "Verkkomaksu epäonnistui / Online payment failed" : "Odottaa verkkomaksua / Awaiting online payment";
+      drawField(labels?.payment || "Maksukuitti / Payment Receipt", paymentText, left, y, contentWidth);
       y += fieldGap;
     }
     if (order.delivery_address) {
@@ -1950,7 +1950,7 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     }
     y += onePage ? 5 : 10;
     doc.font("Helvetica").fontSize(onePage ? 8 : 9).fillColor(ink);
-    printText(`${labels?.subtotal || "Ruokien välisummaa / Food subtotal"}: €${money(subtotal)}`, left, y, contentWidth, { height: 12, align: "right" });
+    printText(`${labels?.subtotal || "Ruokien välisumma / Food subtotal"}: €${money(subtotal)}`, left, y, contentWidth, { height: 12, align: "right" });
     y += onePage ? 13 : 17;
     if (Number(order.discount_amount || 0) > 0) {
       // PDFKit's built-in Helvetica font does not render the Unicode minus consistently; use an ASCII hyphen.
@@ -1963,9 +1963,9 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
     y += onePage ? 31 : 39;
     const deliveryFeeNote = order.order_type === "delivery"
       ? deliveryChargePending
-        ? "As applicable (pay at time of delivery/pick-up)"
-        : `€${money(order.delivery_charge)} (included in total)`
-      : "Not applicable";
+        ? "Soveltuvan mukaan / As applicable"
+        : `€${money(order.delivery_charge)} (sisältyy / included)`
+      : "Ei sovellu / Not applicable";
     printText("Kuljetusmaksut / Delivery fees", left, y, 205, { height: 12 });
     printText(deliveryFeeNote, left + 205, y, contentWidth - 205, { height: 12, align: "right" });
     y += onePage ? 14 : 18;
@@ -1990,7 +1990,7 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
       doc.roundedRect(noticeX, noticeY, noticeWidth, noticeHeight, 5).fillAndStroke(cream, "#EAD8B8");
       doc.rect(noticeX, noticeY + 4, 3, noticeHeight - 8).fill(gold);
       doc.font("Helvetica-Bold").fontSize(onePage ? 7.5 : 9).fillColor(maroon)
-        .text("DELIVERY TIME & REFUND POLICY / TOIMITUSAIKA JA HYVITYS", noticeX + noticePadding, noticeY + noticePadding, { width: noticeTextWidth });
+        .text("TOIMITUSAIKA JA HYVITYS / DELIVERY TIME & REFUND POLICY", noticeX + noticePadding, noticeY + noticePadding, { width: noticeTextWidth });
       let noticeTextY = noticeY + noticePadding + 13;
       doc.font("Helvetica").fontSize(noticeFontSize).fillColor(ink)
         .text(finnishNotice, noticeX + noticePadding, noticeTextY, { width: noticeTextWidth, lineGap: 1 });
@@ -1999,40 +1999,36 @@ export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePa
         .text(englishNotice, noticeX + noticePadding, noticeTextY, { width: noticeTextWidth, lineGap: 1 });
       noticeTextY += enHeight + 5;
       doc.font("Helvetica-Bold").fontSize(onePage ? 7.2 : 8.5).fillColor(maroon)
-        .text(`Help / Apua: Call or WhatsApp ${LETTERHEAD.phone}`, noticeX + noticePadding, noticeTextY, { width: noticeTextWidth });
+        .text(`Apua / Help: Soita tai WhatsApp / Call or WhatsApp ${LETTERHEAD.phone}`, noticeX + noticePadding, noticeTextY, { width: noticeTextWidth });
       y = noticeY + noticeHeight + (onePage ? 8 : 12);
     }
     doc.font("Helvetica-Bold").fontSize(onePage ? 8 : 9).fillColor(maroon).text(labels?.thankYou || "Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat!", left, Math.min(y, doc.page.height - 55), { width: contentWidth, align: "center" });
 
     if (includePaymentPage && order.payment_method !== "stripe") {
-    // Page 2 repeats the same centered letterhead stamp.
+    // Page 2 uses a slim header (full letterhead already appears on Page 1).
     doc.addPage({ size: "A4", margin: 40 });
-    if (fs.existsSync(logoPath)) doc.image(logoPath, logoX, 20, { width: brandLogoSize, height: brandLogoSize });
-    doc.font("Helvetica-Bold").fontSize(17).fillColor(maroon).text(LETTERHEAD.name, left, 73, { width: contentWidth, align: "center" });
-    doc.font("Helvetica-Bold").fontSize(10).fillColor(ink).text(LETTERHEAD.finnish, left, 96, { width: contentWidth, align: "center" });
-    doc.font("Helvetica-Bold").fontSize(10).fillColor(ink).text(LETTERHEAD.english, left, 110, { width: contentWidth, align: "center" });
-    doc.font("Helvetica").fontSize(9).fillColor(muted).text(LETTERHEAD.address, left, 126, { width: contentWidth, align: "center" });
-    doc.font("Helvetica").fontSize(9).fillColor(muted).text(`Puh. / Tel. ${LETTERHEAD.phone}`, left, 139, { width: contentWidth, align: "center" });
-    doc.font("Helvetica").fontSize(9).fillColor(muted).text(`Email: ${LETTERHEAD.email}`, left, 152, { width: contentWidth, align: "center" });
-    doc.font("Helvetica-Bold").fontSize(13).fillColor(maroon).text("MAKSUTAVAT / PAYMENT OPTIONS", left, 174, { width: contentWidth, align: "center" });
-    doc.font("Helvetica").fontSize(10).fillColor(muted).text(`Kuitti / Receipt #${receiptNumber} · Maksettava / Amount due: €${total}`, left, 196, { width: contentWidth, align: "center" });
-    doc.moveTo(left, 218).lineTo(right, 218).lineWidth(1).strokeColor(gold).stroke();
+    doc.font("Helvetica-Bold").fontSize(15).fillColor(maroon).text("MAKSUTAVAT / PAYMENT OPTIONS", left, 36, { width: contentWidth, align: "center" });
+    doc.font("Helvetica").fontSize(10).fillColor("#333333").text(`Kuitti / Receipt ${receiptNumber ? "#" + receiptNumber : ""} · Maksettava / Amount due: €${total}`, left, 58, { width: contentWidth, align: "center" });
+    doc.moveTo(left, 80).lineTo(right, 80).lineWidth(1.5).strokeColor(gold).stroke();
 
-    drawPaymentOption("1. Käteinen toimituksen tai noudon yhteydessä / Pay on delivery or pickup", [
-      `Maksa €${total}, kun tilaus toimitetaan tai noudetaan.`,
-      `Please pay €${total} when your order is delivered or collected.`,
-    ], left, 232, contentWidth, 84);
-    drawPaymentOption("2. Tilisiirto / Bank transfer", [
+    doc.roundedRect(left, 98, contentWidth, 330, 6).fillAndStroke("#FFFFFF", "#D5BE95");
+    doc.rect(left, 98, 4, 330).fill(maroon);
+    doc.font("Helvetica-Bold").fontSize(12).fillColor(maroon).text("1. Maksa MobilePaylla / MobilePay", left + 16, 112, { width: contentWidth - 32, align: "left" });
+    if (fs.existsSync(qrPath)) doc.image(qrPath, left + (contentWidth - 190) / 2, 134, { fit: [190, 234], align: "center" });
+    doc.font("Helvetica-Bold").fontSize(10).fillColor("#1A1A1A").text("MobilePay: +358 44 9803211 (Ruchi Srivastava)", left + 16, 376, { width: contentWidth - 32, align: "left" });
+    doc.font("Helvetica").fontSize(8.5).fillColor("#222222").text("Skannaa QR-koodi maksaaksesi MobilePaylla.\nPlease scan the QR code to pay via MobilePay.", left + 16, 392, { width: contentWidth - 32, align: "left" });
+
+    drawPaymentOption("2. Tilisiirto / Bank Transfer (OP Bank)", [
       "Tilinomistaja / Account holder: Ruchi Srivastava · OP Bank, Finland",
-      "IBAN: FI6157445020094271",
-      "BIC/SWIFT: OKOYFIHH",
-      `Siirrä €${total}. / Please transfer €${total}.`,
-      "Näytä maksuvahvistus noudon tai toimituksen yhteydessä. / Show payment confirmation at pickup or delivery.",
-    ], left, 326, contentWidth, 142);
-    doc.roundedRect(left, 484, contentWidth, 315, 6).fillAndStroke("#FFFFFF", "#DADCE0");
-    doc.font("Helvetica-Bold").fontSize(12).fillColor(maroon).text("3. MobilePay QR", left + 14, 498, { width: contentWidth - 28 });
-    if (fs.existsSync(qrPath)) doc.image(qrPath, left + 18, 524, { fit: [264, 264] });
-    doc.font("Helvetica").fontSize(10).fillColor(ink).text(`Skannaa ja maksa €${total}. Näytä maksuvahvistus noudon tai toimituksen yhteydessä.\n\nScan to pay €${total}. Please show payment confirmation during delivery or pickup.`, left + 220, 541, { width: contentWidth - 240, height: 100 });
+      "IBAN: FI61 5744 5020 0942 71 · BIC/SWIFT: OKOYFIHH",
+      `Kopioi yllä oleva tilinumero tilisiirtoa varten (€${total}).`,
+      `Please copy the above bank account number for bank transfer (€${total}).`,
+    ], left, 446, contentWidth, 134);
+
+    drawPaymentOption("3. Käteinen / Cash", [
+      `Maksa €${total} käteisellä noudon tai toimituksen yhteydessä.`,
+      `Please pay €${total} in cash on pickup or delivery.`,
+    ], left, 598, contentWidth, 88);
     // Keep the footer above PDFKit's bottom margin; writing at 812 creates a blank overflow page.
     doc.font("Helvetica").fontSize(9).fillColor(muted).text(`${LETTERHEAD.name} · ${LETTERHEAD.address} · ${LETTERHEAD.phone}`, left, 790, { width: contentWidth, align: "center" });
     }
@@ -2702,6 +2698,40 @@ app.get("/api/admin/orders/:id/receipt.pdf", requireAdmin, async (req, res) => {
     return res.send(receiptPdf);
   } catch (error) {
     console.error("GET admin PDF receipt failed:", error.code || "UNKNOWN");
+    return res.status(500).send("Could not generate this receipt. Please contact Desi Dawat.");
+  }
+});
+
+/* Admin HTML receipt preview: interactive 2-page web receipt with working Copy buttons. */
+app.get("/api/admin/orders/:id/receipt.html", requireAdmin, async (req, res) => {
+  const orderId = Number(req.params.id);
+  if (!Number.isInteger(orderId) || orderId < 1) return res.status(400).send("Invalid order number.");
+  try {
+    const [orderRows] = await pool.execute(
+      `SELECT order_id, customer_name, customer_phone, payment_method, order_type, delivery_address,
+              payment_status, stripe_card_brand, stripe_card_last4, refunded_amount,
+              DATE_FORMAT(preferred_date, '%Y-%m-%d') AS preferred_date, preferred_time, customer_notes, delivery_charge, discount_percent, discount_amount,
+              total_amount, admin_remark, order_status, created_at
+       FROM customer_orders WHERE order_id = ? LIMIT 1`,
+      [orderId]
+    );
+    if (!orderRows.length) return res.status(404).send("Order not found.");
+    const [itemRows] = await pool.execute(
+      `SELECT item_name, quantity, unit_price, line_total
+       FROM customer_order_items WHERE order_id = ? ORDER BY order_item_id`,
+      [orderId]
+    );
+    const [receiptNumberRows] = await pool.execute(
+      `SELECT order_id AS receipt_number FROM customer_orders WHERE order_id = ?`,
+      [orderId]
+    );
+    const receiptNumber = Number(receiptNumberRows[0]?.receipt_number) || orderId;
+    const receiptHtml = buildCustomerReceiptHtml(orderRows[0], itemRows, receiptNumber);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.send(receiptHtml);
+  } catch (error) {
+    console.error("GET admin HTML receipt failed:", error.code || "UNKNOWN");
     return res.status(500).send("Could not generate this receipt. Please contact Desi Dawat.");
   }
 });

@@ -91,7 +91,7 @@ function Header({ onOpenReviews }) {
         <label className="language-selector">
           <span>{t("Kieli", "Language")}</span>
           <select id="site-language" name="language" aria-label={t("Valitse kieli", "Select language")} value={language} onChange={(event) => setLanguage(event.target.value)}>
-            <option value="fi">Suomi</option><option value="en">English</option>
+            <option value="fi">FI</option><option value="en">EN</option>
           </select>
         </label>
       </nav>
@@ -202,20 +202,12 @@ function Storefront() {
             <p>{LETTERHEAD.address}, {t("Suomi", "Finland")}</p>
           </section>
 
-          <section className="site-footer-order">
-            <h2>{t("Tilaa nyt", "Ready to order?")}</h2>
-            <p>{t("Ota yhteyttä WhatsAppilla noutoa tai kotiinkuljetusta varten.", "Contact us on WhatsApp for pickup or home delivery.")}</p>
-            <Link className="site-footer-order-link" to="/order-form">
-              <svg className="whatsapp-brand-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-                <path fill="currentColor" d="M16 2.5A13.4 13.4 0 0 0 4.45 22.7L2.6 29.45l6.92-1.81A13.4 13.4 0 1 0 16 2.5Zm0 24.3a10.8 10.8 0 0 1-5.5-1.5l-.4-.24-4.1 1.07 1.1-4-.27-.42A10.85 10.85 0 1 1 16 26.8Zm5.95-8.13c-.33-.17-1.93-.95-2.23-1.06-.3-.11-.51-.17-.72.17-.22.33-.83 1.05-1.01 1.27-.19.22-.37.25-.7.08-.33-.17-1.39-.51-2.65-1.62-.98-.87-1.63-1.94-1.82-2.27-.19-.33-.02-.51.14-.68.15-.15.33-.39.5-.58.16-.2.22-.33.33-.55.11-.22.06-.42-.03-.59-.08-.17-.72-1.74-.99-2.39-.26-.63-.53-.54-.72-.55h-.62c-.22 0-.58.08-.88.42-.3.33-1.16 1.13-1.16 2.76 0 1.63 1.19 3.2 1.35 3.42.17.22 2.34 3.58 5.67 5.02.79.34 1.41.55 1.89.7.79.25 1.51.21 2.08.13.63-.1 1.93-.79 2.2-1.55.28-.77.28-1.43.2-1.57-.08-.14-.3-.22-.63-.39Z"/>
-              </svg>
-              <span>{t("Tilaa WhatsAppilla", "Order on WhatsApp")}</span>
-              <span className="site-footer-order-arrow" aria-hidden="true">↗</span>
-            </Link>
-            <button type="button" className="site-footer-review-cta" onClick={() => setReviewsOpen(true)}>
-              <span className="footer-review-cta-text">{t("Jätäthän meille Google-arvostelun", "Please leave us a Google review")}</span>
-              <span className="footer-review-stars" aria-hidden="true">★★★★★</span>
-            </button>
+          <section className="site-footer-order site-footer-thanks">
+            <h2>{t("Arvostamme suuresti, jos ehdit jättää meille arvostelun", "We appreciate your time to review us")}</h2>
+            <a className="site-footer-review-btn" href="https://maps.app.goo.gl/m9tC7X394josP3Rr8" target="_blank" rel="noopener noreferrer"><span className="site-footer-google-g" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, borderRadius: "50%", background: "#ffffff", flexShrink: 0 }}><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg></span>
+              <span>{t("Jätä Google-arvostelu", "Leave a Google review")}</span>
+              <span className="site-footer-review-stars" aria-hidden="true">★★★★★</span>
+            </a>
           </section>
         </div>
         <div className="site-footer-bottom">

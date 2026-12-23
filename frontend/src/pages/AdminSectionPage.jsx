@@ -564,6 +564,37 @@ useEffect(() => {
                       </label>
                     </div>
 
+                    <div className="holiday-greeting-grid">
+                      <label className="holiday-field">
+                        <span>{ui(t("Tervehdysviesti (englanti)", "Greeting Message (English)"))}</span>
+                        <textarea
+                          rows={2}
+                          maxLength={250}
+                          placeholder="e.g. Wishing you a Merry Christmas and Happy New Year!"
+                          value={holidaySettings.greeting_en ?? ""}
+                          onChange={(event) => {
+                            setHolidaySettings((current) => ({ ...current, greeting_en: event.target.value }));
+                            setHolidayError("");
+                            setHolidayMessage("");
+                          }}
+                        />
+                      </label>
+                      <label className="holiday-field">
+                        <span>{ui(t("Tervehdysviesti (suomi)", "Greeting Message (Finnish)"))}</span>
+                        <textarea
+                          rows={2}
+                          maxLength={250}
+                          placeholder="esim. Hyvää joulua ja onnellista uutta vuotta!"
+                          value={holidaySettings.greeting_fi ?? ""}
+                          onChange={(event) => {
+                            setHolidaySettings((current) => ({ ...current, greeting_fi: event.target.value }));
+                            setHolidayError("");
+                            setHolidayMessage("");
+                          }}
+                        />
+                      </label>
+                    </div>
+
                     <button
                       type="submit"
                       className="holiday-save-button"

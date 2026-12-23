@@ -104,16 +104,20 @@ export default function HolidayNotice() {
               {notice.heading}
             </div>
             <div className="dd-holiday-popup-body">
-              <div className="dd-holiday-popup-row">
-                <span className="dd-holiday-closed-pill">{notice.closedLabel}</span>
-                <span className="dd-holiday-cue">{notice.cue}</span>
+              {notice.greeting && (
+                <p className="dd-holiday-popup-greeting">{notice.greeting}</p>
+              )}
+              <div className="dd-holiday-popup-status">
+                <div className="dd-holiday-popup-row">
+                  <span className="dd-holiday-closed-pill">{notice.closedTitle}</span>
+                </div>
+                <div className="dd-holiday-popup-dates">{notice.dateRange}</div>
               </div>
-              <div className="dd-holiday-popup-dates">
-                <div>{notice.dateRange}</div>
-                <div>{notice.reopenLabel} {notice.reopenDate}</div>
-              </div>
+              {notice.reopenSentence && (
+                <p className="dd-holiday-popup-reopen">{notice.reopenSentence}</p>
+              )}
               <button type="button" className="dd-holiday-popup-ok" onClick={dismissPopup}>
-                OK
+                {notice.closeLabel}
               </button>
             </div>
           </div>

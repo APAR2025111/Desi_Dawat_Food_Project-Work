@@ -6,6 +6,8 @@ export const DEFAULT_HOLIDAY_SETTINGS = Object.freeze({
   to_date: "",
   cue_en: "Vacation",
   cue_fi: "Loma",
+  greeting_en: "",
+  greeting_fi: "",
 });
 
 export function isValidIsoDate(value) {
@@ -20,6 +22,8 @@ export function normalizeHolidaySettings(input) {
   const toDate = typeof raw.to_date === "string" ? raw.to_date.trim() : "";
   const cueEn = typeof raw.cue_en === "string" && raw.cue_en.trim() ? raw.cue_en.trim().slice(0, 60) : DEFAULT_HOLIDAY_SETTINGS.cue_en;
   const cueFi = typeof raw.cue_fi === "string" && raw.cue_fi.trim() ? raw.cue_fi.trim().slice(0, 60) : DEFAULT_HOLIDAY_SETTINGS.cue_fi;
+  const greetingEn = typeof raw.greeting_en === "string" ? raw.greeting_en.trim().slice(0, 250) : "";
+  const greetingFi = typeof raw.greeting_fi === "string" ? raw.greeting_fi.trim().slice(0, 250) : "";
 
   return {
     enabled: Boolean(raw.enabled),
@@ -27,6 +31,8 @@ export function normalizeHolidaySettings(input) {
     to_date: isValidIsoDate(toDate) ? toDate : "",
     cue_en: cueEn,
     cue_fi: cueFi,
+    greeting_en: greetingEn,
+    greeting_fi: greetingFi,
   };
 }
 
@@ -146,15 +152,25 @@ export function getHolidayNoticeContent(settings, lang = "en") {
   const normalized = normalizeHolidaySettings(settings);
   const fi = lang === "fi";
   const cue = fi ? normalized.cue_fi : normalized.cue_en;
+  const greeting = fi ? normalized.greeting_fi : normalized.greeting_en;
   const dateRange = formatHolidayDateRange(normalized, fi ? "fi" : "en");
   const reopenDate = formatReopenDate(normalized, fi ? "fi" : "en");
+  const reopenSentence = reopenDate
+    ? (fi ? `Avaamme jälleen ${reopenDate}.` : `We will reopen on ${reopenDate}.`)
+    : "";
+  const closedLabel = fi ? "Keittiö suljettu" : "Kitchen Closed";
+  const closedTitle = cue ? `${closedLabel} (${cue})` : closedLabel;
   return {
     heading: fi ? "Lomatiedote" : "Holiday Notice",
-    closedLabel: fi ? "Keittiö suljettu" : "Kitchen Closed",
+    closedLabel,
+    closedTitle,
     cue,
+    greeting,
     dateRange,
     reopenLabel: fi ? "Avoinna" : "Reopens",
     reopenDate,
+    reopenSentence,
+    closeLabel: fi ? "Sulje" : "OK",
   };
 }
 

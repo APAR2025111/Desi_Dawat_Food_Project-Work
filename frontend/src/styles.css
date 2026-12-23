@@ -7036,12 +7036,12 @@ body .customer-access-card .customer-recovery-success { padding: 18px; border: 1
 
 .dd-holiday-popup {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   background: #ffffff;
   border: 2px solid #8a2430;
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 12px 32px rgba(43, 23, 18, 0.24);
+  box-shadow: 0 14px 36px rgba(43, 23, 18, 0.26);
   color: #2b1712;
 }
 
@@ -7052,38 +7052,96 @@ body .customer-access-card .customer-recovery-success { padding: 18px; border: 1
   border-bottom: 3px solid #c79b35;
   font-size: 1rem;
   font-weight: 800;
+  text-align: center;
 }
 
 .dd-holiday-popup-body {
-  padding: 18px;
+  padding: 22px 24px 22px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.dd-holiday-popup-greeting {
+  margin: 0;
+  width: 100%;
+  padding: 12px 14px;
+  background: #fdf6ec;
+  border: 1px solid #e6cda0;
+  border-radius: 9px;
+  color: #5b1822;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.dd-holiday-popup-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
 }
 
 .dd-holiday-popup-row {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
+.dd-holiday-popup .dd-holiday-cue {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.dd-holiday-popup .dd-holiday-closed-pill {
+  white-space: normal;
+  text-align: center;
+  padding: 5px 14px;
+  font-size: 0.86rem;
+}
+
 .dd-holiday-popup-dates {
-  font-size: 0.96rem;
-  font-weight: 600;
-  color: #2b1712;
-  line-height: 1.55;
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: #4a181e;
+  line-height: 1.45;
+}
+
+.dd-holiday-popup-reopen {
+  margin: 0;
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fdf5e2, #f8e8c4);
+  border: 1.5px solid #d4a853;
+  color: #4a151b;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 2px 6px rgba(74, 21, 27, 0.08);
 }
 
 .dd-holiday-popup-ok {
-  align-self: flex-start;
-  margin-top: 4px;
+  align-self: center;
+  min-width: 112px;
+  margin-top: 2px;
   background: #7a1e28;
   color: #ffffff;
   border: 0;
-  border-radius: 7px;
-  padding: 8px 22px;
-  font-size: 0.88rem;
+  border-radius: 8px;
+  padding: 9px 26px;
+  font-size: 0.9rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -7799,3 +7857,95 @@ body .site-footer-order .site-footer-review-cta:hover, body .site-footer-order .
 body .site-footer .footer-review-cta-text { color: #eadbd1 !important; font-size: 0.98rem; line-height: 1.45; text-decoration: none; text-underline-offset: 4px; transition: color .18s ease; }
 body .site-footer-order .site-footer-review-cta:hover .footer-review-cta-text, body .site-footer-order .site-footer-review-cta:focus-visible .footer-review-cta-text { color: #f6d889 !important; text-decoration: underline; }
 body .site-footer-order .footer-review-stars { color: #f4c553 !important; font-size: 1.05rem; letter-spacing: 2px; line-height: 1.2; margin-right: 0; }
+/* Admin Receipt Actions (2-button layout), Edit/Cancel dropdown, Cancel confirmation, & 2-Page Receipt Preview Modal */
+.receipt-action-buttons-compact { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.receipt-action-menu-wrap { position: relative; display: inline-flex; }
+.receipt-action-menu-trigger { white-space: nowrap; }
+.receipt-action-menu-popover { position: fixed; z-index: 2100; min-width: 176px; padding: 6px; border-radius: 10px; background: #fffaf3; border: 1px solid #d7b67c; box-shadow: 0 12px 30px rgba(36, 16, 14, 0.2); display: flex; flex-direction: column; gap: 4px; }
+.receipt-action-menu-item { width: 100%; border: 0; border-radius: 7px; padding: 9px 12px; background: transparent; color: #39291f; font: 600 14px/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: left; cursor: pointer; transition: background .14s ease, color .14s ease; }
+.receipt-action-menu-item:hover:not(:disabled), .receipt-action-menu-item:focus-visible:not(:disabled) { background: #f6e7cf; color: #6f1a22; outline: none; }
+.receipt-action-menu-item.is-danger { color: #b42318; }
+.receipt-action-menu-item.is-danger:hover:not(:disabled), .receipt-action-menu-item.is-danger:focus-visible:not(:disabled) { background: #fdecea; color: #8f1a11; }
+.receipt-action-menu-item:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.receipt-modal-backdrop { position: fixed; inset: 0; z-index: 2200; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(36, 16, 14, 0.58); backdrop-filter: blur(2px); }
+.receipt-modal-card { width: 100%; background: #fffaf3; border: 1px solid #e7d5b8; border-radius: 14px; box-shadow: 0 22px 60px rgba(24, 10, 8, 0.34); overflow: hidden; display: flex; flex-direction: column; animation: reviewsFadeIn 0.16s ease-out; }
+.receipt-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 16px 20px; border-bottom: 1px solid #ead8b8; background: #fff5e4; }
+.receipt-modal-header h3 { margin: 0; font-size: 1.12rem; color: #5b141c; line-height: 1.3; }
+.receipt-modal-subtitle { margin: 3px 0 0; font-size: 0.9rem; color: #6a4d3d; }
+.receipt-modal-close { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 50%; border: 1px solid #e7d5b8; background: #fffaf3; color: #6f1a22; font-size: 1.3rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.receipt-modal-close:hover:not(:disabled) { background: #f6e7cf; }
+
+.receipt-cancel-modal-card { max-width: 460px; }
+.receipt-cancel-modal-body { padding: 18px 20px 8px; }
+.receipt-cancel-order-summary { margin: 0 0 10px; font-size: 0.98rem; color: #39291f; }
+.receipt-cancel-order-note { margin: 0; font-size: 0.9rem; color: #6a4d3d; line-height: 1.45; }
+.receipt-cancel-modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 20px 18px; flex-wrap: wrap; }
+body .app-shell .receipt-button-danger, .receipt-button-danger { background: #b42318 !important; color: #ffffff !important; border-color: #b42318 !important; }
+body .app-shell .receipt-button-danger:hover:not(:disabled), .receipt-button-danger:hover:not(:disabled) { background: #911b12 !important; border-color: #911b12 !important; }
+
+.receipt-preview-modal-card { max-width: 980px; height: min(90vh, 920px); }
+.receipt-preview-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 20px; border-bottom: 1px solid #ead8b8; background: #fffdf8; }
+body .app-shell .receipt-button-whatsapp, .receipt-button-whatsapp { background: #1f7a44 !important; color: #ffffff !important; border-color: #1f7a44 !important; }
+body .app-shell .receipt-button-whatsapp:hover:not(:disabled), .receipt-button-whatsapp:hover:not(:disabled) { background: #186236 !important; border-color: #186236 !important; }
+body .app-shell .receipt-button-review, .receipt-button-review { background: #b97817 !important; color: #ffffff !important; border-color: #b97817 !important; }
+body .app-shell .receipt-button-review:hover:not(:disabled), .receipt-button-review:hover:not(:disabled) { background: #996110 !important; border-color: #996110 !important; }
+.receipt-preview-placeholder-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 20px; background: #fff4df; border-bottom: 1px solid #ead8b8; color: #5d3d18; font-size: 0.9rem; font-weight: 600; }
+.receipt-preview-note-dismiss { border: 0; background: transparent; color: #6f1a22; font-size: 1.15rem; line-height: 1; cursor: pointer; padding: 2px 6px; }
+.receipt-preview-body { flex: 1 1 auto; min-height: 0; background: #f2ece4; display: flex; align-items: stretch; justify-content: center; }
+.receipt-preview-iframe { width: 100%; height: 100%; border: 0; background: #ffffff; }
+.receipt-preview-state { margin: auto; padding: 28px; text-align: center; color: #5c3d32; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.receipt-preview-state.is-error { color: #911b12; }
+
+@media (max-width: 720px) {
+  .receipt-modal-backdrop { padding: 10px; }
+  .receipt-preview-modal-card { height: 94vh; }
+  .receipt-preview-toolbar { padding: 10px 14px; }
+  .receipt-modal-header { padding: 12px 14px; }
+}
+
+/* Ensure Receipt Preview & Cancel confirmation modals always sit above the sticky site header */
+.receipt-preview-backdrop,
+.receipt-preview-overlay,
+.receipt-cancel-backdrop,
+.receipt-cancel-overlay,
+.modal-backdrop {
+  z-index: 2500 !important;
+}
+.receipt-preview-modal,
+.receipt-preview-dialog {
+  max-width: 960px !important;
+  width: min(96vw, 960px) !important;
+}
+
+/* Admin Receipt Actions alignment fix: stacked, equal full-width, centered buttons & no-scroll popover */
+.receipt-action-buttons-compact { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 8px !important; width: 100%; min-width: 152px; }
+.receipt-action-buttons-compact > .button, .receipt-action-buttons-compact > .receipt-action-menu-wrap, .receipt-action-buttons-compact .receipt-action-menu-trigger { width: 100% !important; box-sizing: border-box; }
+.receipt-action-buttons-compact > .button, .receipt-action-buttons-compact .receipt-action-menu-trigger { display: flex !important; align-items: center !important; justify-content: center !important; text-align: center !important; margin: 0 !important; white-space: nowrap; }
+.receipt-action-menu-popover { overflow: visible !important; max-height: none !important; }
+.receipt-confirm-backdrop { z-index: 2600; }
+
+/* Footer review / Namaskar column */
+body .site-footer-thanks { align-items: flex-start; gap: 14px; }
+body .site-footer .site-footer-review-btn { display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px; border: 1px solid #e6c26e; background: rgba(230, 194, 110, 0.06); color: #f6d889; text-decoration: none; font-weight: 600; transition: background .2s, color .2s; }
+body .site-footer .site-footer-review-btn:hover, body .site-footer .site-footer-review-btn:focus-visible { background: #e6c26e; color: #2c1714; }
+body .site-footer .site-footer-review-stars { color: #e6c26e; letter-spacing: 2px; }
+body .site-footer .site-footer-review-btn:hover .site-footer-review-stars, body .site-footer .site-footer-review-btn:focus-visible .site-footer-review-stars { color: #2c1714; }
+/* End footer review column */
+body .site-footer-thanks .footer-review-stars { color: #e6c26e; letter-spacing: 2px; }
+
+/* High-contrast hover text for footer Google review pill button */
+.site-footer .site-footer-review-btn:hover,
+.site-footer .site-footer-review-btn:focus-visible,
+.site-footer a.site-footer-review-btn:hover,
+.site-footer a.site-footer-review-btn:focus-visible {
+  background: #e6c26e !important;
+  border-color: #e6c26e !important;
+  color: #241712 !important;
+}
+.site-footer .site-footer-review-btn:hover *,
+.site-footer .site-footer-review-btn:focus-visible *,
+.site-footer a.site-footer-review-btn:hover *,
+.site-footer a.site-footer-review-btn:focus-visible * {
+  color: #241712 !important;
+}

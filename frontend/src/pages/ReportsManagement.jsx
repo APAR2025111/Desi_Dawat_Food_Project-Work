@@ -151,6 +151,17 @@ export default function ReportsManagement({ token }) {
   const [liveConnection, setLiveConnection] = useState("connecting");
   const [soundAlerts, setSoundAlerts] = useState(() => localStorage.getItem("desiDawatOrderSound") === "on");
   const [desktopAlerts, setDesktopAlerts] = useState(() => localStorage.getItem("desiDawatDesktopAlerts") === "on");
+  const [openActionMenu, setOpenActionMenu] = useState(null);
+  const [cancelConfirmOrder, setCancelConfirmOrder] = useState(null);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
+  const [previewReceiptOrder, setPreviewReceiptOrder] = useState(null);
+  const [previewHtml, setPreviewHtml] = useState("");
+  const [previewHtmlLoading, setPreviewHtmlLoading] = useState(false);
+  const [previewHtmlError, setPreviewHtmlError] = useState("");
+  const [previewPlaceholderNotice, setPreviewPlaceholderNotice] = useState("");
+  const [previewActionConfirm, setPreviewActionConfirm] = useState(null);
+  const previewIframeRef = useRef(null);
+  const previewRequestIdRef = useRef(0);
   const knownOrderIds = useRef(null);
   const liveRefreshInProgress = useRef(false);
   const soundAlertsRef = useRef(soundAlerts);
@@ -339,8 +350,8 @@ export default function ReportsManagement({ token }) {
     }
   }
 
-  async function removeReceiptOrder(order) {
-    if (!window.confirm(ui(`Cancel order #${order.receipt_number || order.order_id} for ${order.customer_name}? Its history and number will be kept. This does not refund a payment.`))) return;
+  async function removeReceiptOrder(order, skipConfirm = false) {
+    if (!skipConfirm && !window.confirm(ui(`Cancel order #${order.receipt_number || order.order_id} for ${order.customer_name}? Its history and number will be kept. This does not refund a payment.`))) return;
     setError("");
     setMessage("");
     try {
@@ -362,6 +373,146 @@ export default function ReportsManagement({ token }) {
       setMessage(`Order #${order.receipt_number || order.order_id} cancelled. Its number and history are preserved.`);
     } catch (deleteError) {
       setError(deleteError.message || "Could not cancel the order.");
+    }
+  }
+
+  useEffect(() => {
+    if (!openActionMenu) return undefined;
+    function handleOutsideClick(event) {
+      if (event.target.closest?.(".receipt-action-menu-wrap") || event.target.closest?.(".receipt-action-menu-popover")) return;
+      setOpenActionMenu(null);
+    }
+    function handleEscapeOrScroll(event) {
+      if (event.type === "keydown" && event.key !== "Escape") return;
+      setOpenActionMenu(null);
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscapeOrScroll);
+    window.addEventListener("scroll", handleEscapeOrScroll, true);
+    window.addEventListener("resize", handleEscapeOrScroll);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscapeOrScroll);
+      window.removeEventListener("scroll", handleEscapeOrScroll, true);
+      window.removeEventListener("resize", handleEscapeOrScroll);
+    };
+  }, [openActionMenu]);
+
+  useEffect(() => {
+    if (!previewReceiptOrder && !cancelConfirmOrder) return undefined;
+    function handleModalEscape(event) {
+      if (event.key !== "Escape") return;
+      if (previewActionConfirm) setPreviewActionConfirm(null);
+      else if (cancelConfirmOrder && !cancellingOrder) setCancelConfirmOrder(null);
+      else if (previewReceiptOrder) closeReceiptPreview();
+    }
+    document.addEventListener("keydown", handleModalEscape);
+    return () => document.removeEventListener("keydown", handleModalEscape);
+  }, [previewReceiptOrder, previewActionConfirm, cancelConfirmOrder, cancellingOrder]);
+
+  function toggleRowActionMenu(order, event) {
+    event.stopPropagation();
+    if (openActionMenu?.order?.order_id === order.order_id) {
+      setOpenActionMenu(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const menuWidth = 176;
+    const menuHeight = 96;
+    const openUpward = rect.bottom + menuHeight + 12 > window.innerHeight && rect.top > menuHeight + 12;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = openUpward ? Math.max(12, rect.top - menuHeight - 6) : Math.min(window.innerHeight - menuHeight - 12, rect.bottom + 6);
+    setOpenActionMenu({ order, top, left });
+  }
+
+  function closeReceiptPreview() {
+    previewRequestIdRef.current += 1;
+    setPreviewReceiptOrder(null);
+    setPreviewHtmlLoading(false);
+    setPreviewHtmlError("");
+    setPreviewPlaceholderNotice("");
+    setPreviewActionConfirm(null);
+    setPreviewHtml("");
+  }
+
+  async function loadReceiptPreviewHtml(order) {
+    const requestId = previewRequestIdRef.current + 1;
+    previewRequestIdRef.current = requestId;
+    setPreviewHtmlLoading(true);
+    setPreviewHtmlError("");
+    setPreviewHtml("");
+    try {
+      const response = await fetch(`${API_BASE}/admin/orders/${order.order_id}/receipt.html`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(detail || "Could not load the receipt preview.");
+      }
+      const html = await response.text();
+      if (previewRequestIdRef.current !== requestId) return;
+      setPreviewHtml(html);
+    } catch (htmlError) {
+      if (previewRequestIdRef.current !== requestId) return;
+      setPreviewHtmlError(htmlError.message || "Could not load the receipt preview.");
+    } finally {
+      if (previewRequestIdRef.current === requestId) setPreviewHtmlLoading(false);
+    }
+  }
+
+  function openReceiptPreview(order) {
+    setOpenActionMenu(null);
+    setPreviewReceiptOrder(order);
+    setPreviewPlaceholderNotice("");
+    loadReceiptPreviewHtml(order);
+  }
+
+  async function downloadPreviewReceiptPdf(order) {
+    const receiptNo = order.receipt_number || order.order_id;
+    try {
+      const response = await fetch(`${API_BASE}/admin/orders/${order.order_id}/receipt.pdf`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(detail || "Could not generate the PDF receipt.");
+      }
+      const href = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = `Desi-Dawat-Receipt-${receiptNo}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 30_000);
+      setMessage(`PDF receipt downloaded for #${receiptNo}.`);
+    } catch (pdfError) {
+      setError(pdfError.message || "Could not download the PDF receipt.");
+    }
+  }
+
+  function printPreviewReceipt(order) {
+    try {
+      const frameWindow = previewIframeRef.current?.contentWindow;
+      if (frameWindow && previewHtml) {
+        frameWindow.focus();
+        frameWindow.print();
+        return;
+      }
+    } catch {
+      // Fall back to opening the PDF in a new tab if direct iframe printing is blocked.
+    }
+    printPdfReceipt(order);
+  }
+
+  async function confirmCancelReceiptOrder() {
+    if (!cancelConfirmOrder || cancellingOrder) return;
+    setCancellingOrder(true);
+    try {
+      await removeReceiptOrder(cancelConfirmOrder, true);
+      setCancelConfirmOrder(null);
+    } finally {
+      setCancellingOrder(false);
     }
   }
 
@@ -722,7 +873,7 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
       {orderManagementView === "live" && <section className="live-orders-panel" aria-labelledby="live-orders-heading">
         <div className="live-orders-heading">
           <div>
-            <div className="live-orders-title-line"><span className={`live-orders-indicator ${liveConnection === "online" ? "is-online" : ""}`} aria-hidden="true" /><h3 id="live-orders-heading">{ui(t("Avoimet tilaukset", "Live Orders"))}</h3><span className="live-orders-count">{ui(openLiveOrders.length)}{ui("open")}</span></div>
+            <div className="live-orders-title-line"><span className={`live-orders-indicator ${liveConnection === "online" ? "is-online" : ""}`} aria-hidden="true" /><h3 id="live-orders-heading">{ui(t("Avoimet tilaukset", "Live Orders"))}</h3><span className="live-orders-count">{ui(openLiveOrders.length)}{" "}{ui("open")}</span></div>
             <p>{ui("New orders appear automatically while this admin page is open. Checks every 10 seconds")}{ui(liveLastChecked ? ` · Last checked ${liveLastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "")}{ui(liveConnection === "retrying" ? " · Reconnecting…" : "")}</p>
           </div>
           <div className="live-orders-controls">
@@ -910,7 +1061,7 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
               <td>{ui(paymentLabel(order))}</td>
               <td><span className={`receipt-order-status status-${String(order.order_status || "pending").toLowerCase()}`}>{ui(String(order.order_status || "pending").replace(/^./, (letter) => letter.toUpperCase()))}</span></td>
               <td><div className="receipt-remark-editor"><textarea aria-label={`Receipt remark for order ${order.receipt_number || order.order_id}`} rows={2} maxLength={1000} value={receiptRemarks[order.order_id] ?? ""} onChange={(event) => setReceiptRemarks((current) => ({ ...current, [order.order_id]: event.target.value }))} /><button type="button" className="button button-outline" disabled={Boolean(savingRemarks[order.order_id])} onClick={() => saveReceiptRemark(order)}>{ui(savingRemarks[order.order_id] ? "Saving…" : "Save remark")}</button></div></td>
-              <td><div className="order-action-buttons"><button type="button" className="button" onClick={() => printPdfReceipt(order)}>{ui("Print PDF receipt")}</button><button type="button" className="button button-outline" onClick={() => printReceipt(order, true)}>{ui("Download first-page image")}</button><button type="button" className="button button-outline" onClick={() => openReceiptEditor(order)}>{ui("Edit receipt")}</button><button type="button" className="button button-outline" disabled={order.order_status === "cancelled"} onClick={() => removeReceiptOrder(order)}>{ui("Cancel order")}</button></div></td>
+              <td><div className="order-action-buttons receipt-action-buttons-compact"><button type="button" className="button" onClick={() => openReceiptPreview(order)}>{ui("Receipt")}</button><div className="receipt-action-menu-wrap"><button type="button" className="button button-outline receipt-action-menu-trigger" aria-haspopup="menu" aria-expanded={openActionMenu?.order?.order_id === order.order_id} onClick={(event) => toggleRowActionMenu(order, event)}>{ui("Edit / Cancel")} <span aria-hidden="true">▾</span></button></div></div></td>
             </tr>)}</tbody>
           </table>
         </div>}
@@ -965,6 +1116,248 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
           </div>}
         </div>
       </section>}
+      {openActionMenu && (
+        <div
+          className="receipt-action-menu-popover"
+          role="menu"
+          style={{ top: `${openActionMenu.top}px`, left: `${openActionMenu.left}px` }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="receipt-action-menu-item"
+            onClick={() => {
+              const target = openActionMenu.order;
+              setOpenActionMenu(null);
+              openReceiptEditor(target);
+            }}
+          >
+            {ui("Edit receipt")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="receipt-action-menu-item is-danger"
+            disabled={openActionMenu.order.order_status === "cancelled"}
+            onClick={() => {
+              const target = openActionMenu.order;
+              setOpenActionMenu(null);
+              setCancelConfirmOrder(target);
+            }}
+          >
+            {ui("Cancel order")}
+          </button>
+        </div>
+      )}
+      {cancelConfirmOrder && (
+        <div
+          className="receipt-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-order-modal-title"
+          onClick={() => { if (!cancellingOrder) setCancelConfirmOrder(null); }}
+        >
+          <div className="receipt-modal-card receipt-cancel-modal-card" onClick={(event) => event.stopPropagation()}>
+            <div className="receipt-modal-header">
+              <h3 id="cancel-order-modal-title">{ui("Do you actually want to cancel this order?")}</h3>
+              <button
+                type="button"
+                className="receipt-modal-close"
+                aria-label={ui("Close")}
+                disabled={cancellingOrder}
+                onClick={() => setCancelConfirmOrder(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="receipt-cancel-modal-body">
+              <p className="receipt-cancel-order-summary">
+                <strong>#{cancelConfirmOrder.receipt_number || cancelConfirmOrder.order_id}</strong> · {cancelConfirmOrder.customer_name} · €{money(cancelConfirmOrder.total_amount)}
+              </p>
+              <p className="receipt-cancel-order-note">
+                {ui("Its history and receipt number will be kept. This does not refund a payment.")}
+              </p>
+            </div>
+            <div className="receipt-cancel-modal-actions">
+              <button
+                type="button"
+                className="button button-outline"
+                disabled={cancellingOrder}
+                onClick={() => setCancelConfirmOrder(null)}
+              >
+                {ui("No, keep order")}
+              </button>
+              <button
+                type="button"
+                className="button receipt-button-danger"
+                disabled={cancellingOrder}
+                onClick={confirmCancelReceiptOrder}
+              >
+                {ui(cancellingOrder ? "Cancelling…" : "Yes, cancel order")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {previewReceiptOrder && (
+        <div
+          className="receipt-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-preview-modal-title"
+          onClick={closeReceiptPreview}
+        >
+          <div className="receipt-modal-card receipt-preview-modal-card" onClick={(event) => event.stopPropagation()}>
+            <div className="receipt-modal-header">
+              <div>
+                <h3 id="receipt-preview-modal-title">{ui("Receipt")} #{previewReceiptOrder.receipt_number || previewReceiptOrder.order_id}</h3>
+                <p className="receipt-modal-subtitle">{previewReceiptOrder.customer_name} · €{money(previewReceiptOrder.total_amount)}</p>
+              </div>
+              <button
+                type="button"
+                className="receipt-modal-close"
+                aria-label={ui("Close receipt preview")}
+                onClick={closeReceiptPreview}
+              >
+                ×
+              </button>
+            </div>
+            <div className="receipt-preview-toolbar">
+              <button
+                type="button"
+                className="button receipt-button-whatsapp"
+                title={ui("WhatsApp sending will be added later.")}
+                onClick={() => setPreviewActionConfirm("send_receipt")}
+              >
+                {ui("Send to customer")}
+              </button>
+              <button
+                type="button"
+                className="button receipt-button-review"
+                title={ui("WhatsApp sending will be added later.")}
+                onClick={() => setPreviewActionConfirm("ask_review")}
+              >
+                ★ {ui("Ask Google Review")}
+              </button>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => downloadPreviewReceiptPdf(previewReceiptOrder)}
+              >
+                {ui("Download PDF")}
+              </button>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => printReceipt(previewReceiptOrder, true)}
+              >
+                {ui("Download first-page image")}
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => printPreviewReceipt(previewReceiptOrder)}
+              >
+                {ui("Print")}
+              </button>
+            </div>
+            {previewPlaceholderNotice && (
+              <div className="receipt-preview-placeholder-note" role="status">
+                <span>{previewPlaceholderNotice}</span>
+                <button
+                  type="button"
+                  className="receipt-preview-note-dismiss"
+                  aria-label={ui("Dismiss")}
+                  onClick={() => setPreviewPlaceholderNotice("")}
+                >
+                  ×
+                </button>
+              </div>
+            )}
+            <div className="receipt-preview-body">
+              {previewHtmlLoading && (
+                <div className="receipt-preview-state">
+                  <p>{ui("Preparing 2-page receipt preview…")}</p>
+                </div>
+              )}
+              {!previewHtmlLoading && previewHtmlError && (
+                <div className="receipt-preview-state is-error">
+                  <p>{previewHtmlError}</p>
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={() => loadReceiptPreviewHtml(previewReceiptOrder)}
+                  >
+                    {ui("Retry")}
+                  </button>
+                </div>
+              )}
+              {!previewHtmlLoading && !previewHtmlError && previewHtml && (
+                <iframe
+                  ref={previewIframeRef}
+                  className="receipt-preview-iframe"
+                  title={`${ui("Receipt")} #${previewReceiptOrder.receipt_number || previewReceiptOrder.order_id}`}
+                  srcDoc={previewHtml}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {previewReceiptOrder && previewActionConfirm && (
+        <div
+          className="receipt-modal-backdrop receipt-confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-action-confirm-title"
+          onClick={() => setPreviewActionConfirm(null)}
+        >
+          <div className="receipt-modal-card receipt-cancel-modal-card" onClick={(event) => event.stopPropagation()}>
+            <div className="receipt-modal-header">
+              <h3 id="receipt-action-confirm-title">
+                {ui(
+                  previewActionConfirm === "ask_review"
+                    ? "Do you want to ask this customer for a Google review?"
+                    : "Do you want to send this receipt to the customer?"
+                )}
+              </h3>
+              <button
+                type="button"
+                className="receipt-modal-close"
+                aria-label={ui("Close")}
+                onClick={() => setPreviewActionConfirm(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="receipt-cancel-modal-body">
+              <p className="receipt-cancel-order-summary">
+                <strong>#{previewReceiptOrder.receipt_number || previewReceiptOrder.order_id}</strong> · {previewReceiptOrder.customer_name}
+                {previewReceiptOrder.customer_phone ? ` · ${previewReceiptOrder.customer_phone}` : ""}
+              </p>
+            </div>
+            <div className="receipt-cancel-modal-actions">
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => setPreviewActionConfirm(null)}
+              >
+                {ui("Cancel")}
+              </button>
+              <button
+                type="button"
+                className={previewActionConfirm === "ask_review" ? "button receipt-button-review" : "button receipt-button-whatsapp"}
+                onClick={() => {
+                  setPreviewActionConfirm(null);
+                  setPreviewPlaceholderNotice(ui("WhatsApp sending will be added later."));
+                }}
+              >
+                {ui("Yes, send")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
