@@ -1721,6 +1721,49 @@ export function buildCustomerReceiptHtml(order, items, receiptNumber) {
 ${letterheadStyles()}</style></head><body><section class="page-one">${renderLetterheadHtml({ logoSrc: logoImage || LETTERHEAD.logo })}<div class="title">TILAUSKUITTI / ORDER RECEIPT · #${escapeReceiptHtml(receiptNumber)}</div><section class="details"><p><strong>Päivämäärä / Date:</strong><br>${escapeReceiptHtml(date)}</p><p><strong>Asiakas / Customer:</strong><br>${escapeReceiptHtml(order.customer_name)}</p><p><strong>Puhelin / Phone:</strong><br>${escapeReceiptHtml(order.customer_phone)}</p><p><strong>Tilaustapa / Order type:</strong><br>${order.order_type === "delivery" ? "Kotiinkuljetus / Home delivery" : "Nouto / Takeaway"}</p>${address}${preferredTime}${notes}</section><div class="customer-note-box"><span>Asiakkaan huomio / Customer note:</span></div><h2>Tuotteet / Items</h2><table><thead><tr><th>Tuote / Item</th><th>Määrä / Qty</th><th>Hinta / Price</th><th>Yhteensä / Total</th></tr></thead><tbody>${itemRows}</tbody></table><div class="totals-summary"><p><span class="totals-label">Ruokien välisumma / Food subtotal:</span> <strong class="totals-value">€${money(subtotal)}</strong></p>${Number(order.discount_amount || 0) > 0 ? `<p><span class="totals-label">Alennus / Discount:</span> <strong class="totals-value">−€${money(order.discount_amount)}</strong></p>` : ""}<p><span class="totals-label">${charge.label}:</span> <strong class="totals-value">${charge.value}</strong></p></div><h2 class="total">YHTEENSÄ / TOTAL: €${total}</h2><div class="receipt-meta"><p><strong>Maksutapa / Payment:</strong> ${paymentStatus}</p><p><strong>Tilauksen tila / Order status:</strong> ${status}</p></div><p class="receipt-thanks">Kiitos, kun tilasit Desi Dawatista! / Thank you for ordering from Desi Dawat!</p></section>${order.payment_method === "stripe" ? "" : `<section class="payment-page"><header class="payment-brand"><p class="payment-subtitle">Maksutavat / Payment Options</p><p>Kuitti / Receipt #${escapeReceiptHtml(receiptNumber)} · Maksettava / Amount due: €${total}</p></header><div class="payment-amount-banner"><span>MAKSETTAVA / AMOUNT DUE</span><strong>€${total}</strong></div><div class="payment-option payment-option-mobilepay"><h2>1. Maksa MobilePaylla / MobilePay</h2><div class="qr-col">${mobilePayQr ? `<img src="${mobilePayQr}" alt="MobilePay QR-koodi / MobilePay QR code" width="737" height="905">` : ""}<div class="payment-info-box"><div><span class="payment-info-label">MobilePay-numero / MobilePay number (Ruchi Srivastava)</span><strong class="payment-info-value">+358 44 9803211</strong></div><button type="button" class="copy-btn" data-copy="+358449803211">Kopioi / Copy</button></div><p>Skannaa QR-koodi tai kopioi numero maksaaksesi MobilePaylla.</p><p class="payment-en">Please scan the QR code or copy the number to pay via MobilePay.</p></div></div><div class="payment-option"><h2>2. Tilisiirto / Bank Transfer (OP Bank)</h2><p><strong>Tilinomistaja / Account holder:</strong> Ruchi Srivastava · OP Bank, Finland</p><div class="payment-info-box"><div><span class="payment-info-label">IBAN · BIC/SWIFT: OKOYFIHH</span><strong class="payment-info-value">FI61 5744 5020 0942 71</strong></div><button type="button" class="copy-btn" data-copy="FI6157445020094271">Kopioi / Copy</button></div><p>Kopioi yllä oleva tilinumero tilisiirtoa varten (€${total}).</p><p class="payment-en">Please copy the above bank account number for bank transfer (€${total}).</p></div><div class="payment-option"><h2>3. Käteinen / Cash</h2><p>Maksa €${total} käteisellä noudon tai toimituksen yhteydessä.</p><p class="payment-en">Please pay €${total} in cash on pickup or delivery.</p></div></section>`}<script>(function(){function fb(v,cb){var t=document.createElement("textarea");t.value=v;t.style.position="fixed";t.style.opacity="0";document.body.appendChild(t);t.select();try{document.execCommand("copy");cb();}catch(e){}document.body.removeChild(t);}document.querySelectorAll(".copy-btn").forEach(function(b){b.addEventListener("click",function(){var v=b.getAttribute("data-copy")||"";var orig=b.getAttribute("data-label")||b.textContent;b.setAttribute("data-label",orig);var ok=function(){b.textContent="Kopioitu! / Copied!";setTimeout(function(){b.textContent=orig;},2000);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(ok,function(){fb(v,ok);});}else{fb(v,ok);}});});})();<\/script></body></html>`;
 }
 
+/* Public customer web receipt for the short link /r/<orderId>-<8-char code>: the same 2-page interactive HTML receipt
+   as the admin preview, plus OpenGraph preview tags, a sticky top bar with Download PDF, and phone-friendly spacing.
+   The admin preview (/api/admin/orders/:id/receipt.html) keeps using buildCustomerReceiptHtml unchanged. */
+function buildPublicCustomerReceiptHtml(order, items, receiptNumber, slug) {
+  const baseHtml = buildCustomerReceiptHtml(order, items, receiptNumber);
+  const numberText = escapeReceiptHtml(receiptNumber);
+  const title = "Desi Dawat \u2014 Your Order Estimate #" + numberText;
+  const pdfHref = "/r/" + encodeURIComponent(String(slug)) + "/pdf";
+  const headExtras =
+    '<meta property="og:title" content="' + title + '" />' +
+    '<meta property="og:description" content="Order estimate and payment details from Desi Dawat, Oulu." />' +
+    '<meta property="og:type" content="website" />' +
+    "<style>" +
+    ".customer-topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-24px -30px 16px;padding:10px 14px;background:#791d2a;color:#fff;font:700 13.5px/1.3 'Segoe UI',system-ui,-apple-system,Arial,sans-serif;box-shadow:0 2px 6px rgba(48,21,14,.18)}" +
+    ".customer-topbar-title{min-width:0;overflow-wrap:anywhere}" +
+    ".customer-download-btn{display:inline-block;flex-shrink:0;padding:8px 14px;background:#fff;color:#791d2a;border-radius:6px;font-weight:700;text-decoration:none;white-space:nowrap}" +
+    "@media print{.no-print{display:none!important}}" +
+    "@media (max-width:600px){" +
+    "body{margin:0 auto;padding:14px 12px 24px;border-left:0;border-right:0}" +
+    ".customer-topbar{margin:-14px -12px 12px;padding:9px 12px;font-size:13px}" +
+    ".customer-download-btn{padding:8px 11px}" +
+    ".details{grid-template-columns:minmax(0,1fr)}" +
+    "th,td{padding:6px 5px;overflow-wrap:anywhere}" +
+    ".total{padding:10px 12px;font-size:17px}" +
+    ".totals-summary p{padding:0 12px;gap:10px}.totals-summary .totals-value{min-width:0}" +
+    ".payment-page{padding:16px 12px;min-height:auto}" +
+    ".payment-option{padding:14px 12px}" +
+    ".payment-info-box{flex-wrap:wrap;padding:10px 12px}" +
+    ".payment-info-value{overflow-wrap:anywhere}" +
+    ".copy-btn{padding:10px 14px;min-height:38px}" +
+    ".payment-amount-banner{flex-wrap:wrap;gap:6px;padding:10px 12px}" +
+    "}" +
+    "</style>";
+  const topBar =
+    '<div class="customer-topbar no-print"><span class="customer-topbar-title">Desi Dawat \u00b7 Order Estimate #' + numberText + "</span>" +
+    '<a class="customer-download-btn" href="' + pdfHref + '" download="Desi-Dawat-Order-Estimate-' + numberText + '.pdf">\u2b07 Download PDF</a></div>';
+  let html = baseHtml;
+  if (!/<meta name="viewport"/.test(html)) html = html.replace("<head>", '<head><meta name="viewport" content="width=device-width, initial-scale=1">');
+  html = html.replace("</head>", headExtras + "</head>");
+  html = html.replace("<body>", "<body>" + topBar);
+  return html;
+}
+
 export function buildCustomerReceiptPdf(order, items, receiptNumber, { includePaymentPage = true, language = null, onePage = false } = {}) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 40, compress: false, info: { Title: `Desi Dawat Receipt #${receiptNumber}`, Author: "Desi Dawat" } });
@@ -2760,7 +2803,7 @@ app.get("/api/orders/:id/estimate.pdf", async (req, res) => {
   }
 });
 /* Public short customer link: /r/<orderId>-<8-char code>. WhatsApp and other link-preview crawlers get a small
-   preview page titled "Desi Dawat — Your Order Estimate #<id>"; browsers get the same 2-page PDF. No admin login needed. */
+   preview page titled "Desi Dawat — Your Order Estimate #<id>"; browsers get the mobile-friendly 2-page web receipt (PDF download at /r/:slug/pdf). No admin login needed. */
 app.get("/r/:slug", async (req, res) => {
   const match = /^(\d+)-([A-Za-z0-9_-]{8})$/.exec(String(req.params.slug || ""));
   const orderId = match ? Number(match[1]) : NaN;
@@ -2799,16 +2842,52 @@ app.get("/r/:slug", async (req, res) => {
       [orderId]
     );
     const receiptNumber = Number(orderRows[0].order_id) || orderId;
+    // Mobile-friendly 2-page web receipt (order estimate + payment details with Copy buttons); PDF stays at /r/:slug/pdf.
+    const receiptHtml = buildPublicCustomerReceiptHtml(orderRows[0], itemRows, receiptNumber, String(req.params.slug));
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    return res.send(receiptHtml);
+  } catch (error) {
+    console.error("GET short customer order estimate failed:", error.code || "UNKNOWN");
+    return res.status(500).send("Could not generate this order estimate. Please contact Desi Dawat.");
+  }
+});
+/* Public short customer link, PDF download: /r/<orderId>-<8-char code>/pdf. Same validation as /r/:slug. No admin login needed. */
+app.get("/r/:slug/pdf", async (req, res) => {
+  const match = /^(\d+)-([A-Za-z0-9_-]{8})$/.exec(String(req.params.slug || ""));
+  const orderId = match ? Number(match[1]) : NaN;
+  if (!match || !Number.isSafeInteger(orderId) || orderId < 1 || !verifyOrderEstimateShortCode(orderId, match[2])) {
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(401).json({ error: "Invalid or unauthorized estimate link" });
+  }
+  try {
+    const [orderRows] = await pool.execute(
+      "SELECT order_id, customer_name, customer_phone, payment_method, order_type, delivery_address,\n" +
+      "              payment_status, stripe_card_brand, stripe_card_last4, refunded_amount,\n" +
+      "              DATE_FORMAT(preferred_date, '%Y-%m-%d') AS preferred_date, preferred_time, customer_notes, delivery_charge, discount_percent, discount_amount,\n" +
+      "              total_amount, admin_remark, order_status, created_at\n" +
+      "       FROM customer_orders WHERE order_id = ? LIMIT 1",
+      [orderId]
+    );
+    if (!orderRows.length) return res.status(404).send("Order not found.");
+    const [itemRows] = await pool.execute(
+      "SELECT item_name, quantity, unit_price, line_total\n" +
+      "       FROM customer_order_items WHERE order_id = ? ORDER BY order_item_id",
+      [orderId]
+    );
+    const receiptNumber = Number(orderRows[0].order_id) || orderId;
     // Same renderer call as the admin PDF receipt: Page 1 order estimate + Page 2 payment details (non-Stripe orders).
     const receiptPdf = await buildCustomerReceiptPdf(orderRows[0], itemRows, receiptNumber);
+    const disposition = String(req.query.inline || "") === "1" ? "inline" : "attachment";
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Content-Disposition", 'inline; filename="Desi-Dawat-Order-Estimate-' + receiptNumber + '.pdf"');
+    res.setHeader("Content-Disposition", disposition + '; filename="Desi-Dawat-Order-Estimate-' + receiptNumber + '.pdf"');
     res.setHeader("Content-Length", receiptPdf.length);
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     return res.send(receiptPdf);
   } catch (error) {
-    console.error("GET short customer order estimate failed:", error.code || "UNKNOWN");
+    console.error("GET short customer order estimate PDF failed:", error.code || "UNKNOWN");
     return res.status(500).send("Could not generate this order estimate. Please contact Desi Dawat.");
   }
 });
