@@ -5,7 +5,7 @@ import { API_BASE, getAdminCustomers, getAdminMenu, getAdminOrders, refreshStrip
 import { buildReceiptPaymentDetails } from "../utils/receiptPayment.js";
 import { getCustomerNoteForReceipt } from "../utils/orderNotes.js";
 import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
-import { downloadReceiptFirstPageImage } from "../utils/receiptImage.js";
+import { downloadReceiptFirstPageImage, downloadReceiptSecondPageImage } from "../utils/receiptImage.js";
 
 // Reports dashboard: provide date/status-filtered order summaries and printable customer receipts.
 const scheduledDateKey = order => String(order.scheduled_date || order.preferred_date || "").slice(0,10) || businessDateKey(order.created_at);
@@ -964,6 +964,51 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
     receiptWindow.document.close();
   }
 
+  // Downloads page 2 (Payment Options) of the server receipt as a PNG, using the same
+  // receipt HTML the admin preview shows. Copy buttons are left out of the image.
+  async function downloadSecondPageImage(order, fromPreview = false) {
+    if (!order) return;
+    const receiptNo = order.receipt_number || order.order_id;
+    const showNotice = (text) => {
+      if (fromPreview) setPreviewPlaceholderNotice(text);
+      else setMessage(text);
+    };
+    setError("");
+    setMessage("Preparing second-page receipt image...");
+    if (fromPreview) setPreviewPlaceholderNotice("");
+    const frame = document.createElement("iframe");
+    frame.title = "Receipt second-page image renderer";
+    frame.tabIndex = -1;
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:900px;height:1400px;border:0;pointer-events:none";
+    document.body.appendChild(frame);
+    try {
+      const response = await fetch(`${API_BASE}/admin/orders/${order.order_id}/receipt.html`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error("Could not load the receipt.");
+      const html = await response.text();
+      await new Promise((resolve) => {
+        frame.onload = resolve;
+        frame.srcdoc = html;
+      });
+      const frameDocument = frame.contentDocument;
+      const paymentPage = frameDocument.querySelector(".payment-page");
+      if (!paymentPage) {
+        setMessage("");
+        showNotice("This receipt has no second page because it is an online card (Stripe) payment.");
+        return;
+      }
+      await downloadReceiptSecondPageImage(paymentPage, receiptNo);
+      setMessage(`Second-page image downloaded for receipt #${receiptNo}.`);
+    } catch (imageError) {
+      setMessage("");
+      setError(imageError.message || "Could not download the receipt image.");
+    } finally {
+      frame.remove();
+    }
+  }
+
   return (
     <div className="time-management receipts-reports">
       <div className="order-management-navigation" role="group" aria-label={ui("Order management views")}>
@@ -1105,7 +1150,7 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
             <div className="form-actions"><button type="submit" className="button button-primary" disabled={manualSaving || manualLoading}>{ui(manualSaving ? "Saving order..." : "Create order and receipt")}</button></div>
           </form>
         )}
-        {createdOrder && <div className="manual-receipt-result"><strong>{ui("Receipt #")}{ui(createdOrder.receipt_number || createdOrder.order_id)}{ui("is ready.")}</strong><div className="order-action-buttons"><button type="button" className="button" onClick={() => printReceipt(createdOrder)}>{ui("Print receipt")}</button><button type="button" className="button button-outline" onClick={() => printReceipt(createdOrder, true)}>{ui("Download first-page image")}</button><button type="button" className="button button-outline" onClick={() => { if(editingReceipt){setEditingReceipt(false);setReceiptEdit(null);}else beginReceiptEdit(createdOrder); }}>{ui(editingReceipt ? "Close editor" : "Edit receipt")}</button></div></div>}
+        {createdOrder && <div className="manual-receipt-result"><strong>{ui("Receipt #")}{ui(createdOrder.receipt_number || createdOrder.order_id)}{ui("is ready.")}</strong><div className="order-action-buttons"><button type="button" className="button" onClick={() => printReceipt(createdOrder)}>{ui("Print receipt")}</button><button type="button" className="button button-outline" onClick={() => printReceipt(createdOrder, true)}>{ui("Download first-page image")}</button><button type="button" className="button button-outline" onClick={() => downloadSecondPageImage(createdOrder)}>{ui("Download second-page image")}</button><button type="button" className="button button-outline" onClick={() => { if(editingReceipt){setEditingReceipt(false);setReceiptEdit(null);}else beginReceiptEdit(createdOrder); }}>{ui(editingReceipt ? "Close editor" : "Edit receipt")}</button></div></div>}
         {createdOrder?.payment_method === "stripe" && <section className="manual-receipt-result" aria-label="Receipt corrections">
           <h4>{t("Kuitin korjaushistoria", "Receipt correction history")}</h4>
           <p>{t("Alkuperäinen maksu ja kuitti säilyvät. Korjaukset eivät siirrä rahaa. Uusin korjaus korvaa aiemmat korjauskopiot.", "The original payment and receipt are preserved. Corrections do not move money. The newest correction supersedes earlier copies.")}</p>
@@ -1366,6 +1411,13 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
                 onClick={() => printReceipt(previewReceiptOrder, true)}
               >
                 {ui("Download first-page image")}
+              </button>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => downloadSecondPageImage(previewReceiptOrder, true)}
+              >
+                {ui("Download second-page image")}
               </button>
               <button
                 type="button"

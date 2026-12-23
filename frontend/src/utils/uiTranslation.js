@@ -13,6 +13,7 @@ const templates = [
   [/^Order #(\d+) status updated\.$/, "Tilauksen #$1 tila päivitetty."],
   [/^Order #(\d+) completed\. Its receipt is available below in Receipts and orders\.$/, "Tilaus #$1 valmis. Kuitti on saatavilla kohdassa Kuitit ja tilaukset."],
   [/^First-page image downloaded for receipt #(\d+)\.$/, "Kuitin #$1 ensimmäisen sivun kuva ladattu."],
+  [/^Second-page image downloaded for receipt #(\d+)\.$/, "Kuitin #$1 toisen sivun kuva ladattu."],
   [/^Delete (.+) from inventory\?$/, "Poistetaanko $1 varastosta?"],
   [/^Permanently delete order #(\d+) for (.+)\? This cannot be undone\.$/, "Poistetaanko asiakkaan $2 tilaus #$1 pysyvästi? Tätä ei voi perua."],
   [/^Paid · (.+)$/, "Maksettu · $1"],
