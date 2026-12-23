@@ -2688,17 +2688,27 @@ function customerEstimateLinkOrigin(req) {
   return proto + "://" + host;
 }
 
+/* Short, unguessable customer estimate code: 8 base64url characters of an HMAC tied to the order number. No database change needed. */
+function createOrderEstimateShortCode(orderId) {
+  return createHmac("sha256", process.env.JWT_SECRET)
+    .update("desi-dawat-estimate-v1:" + String(orderId))
+    .digest("base64url")
+    .slice(0, 8);
+}
+function verifyOrderEstimateShortCode(orderId, code) {
+  const expected = Buffer.from(createOrderEstimateShortCode(orderId), "utf8");
+  const received = Buffer.from(String(code || ""), "utf8");
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+const ORDER_ESTIMATE_PREVIEW_BOTS = /WhatsApp|facebookexternalhit|Facebot|Twitterbot|Slackbot|TelegramBot|LinkedInBot|Discordbot/i;
+
 app.get("/api/admin/orders/:id/customer-estimate-link", requireAdmin, async (req, res) => {
   const orderId = Number(req.params.id);
   if (!Number.isInteger(orderId) || orderId < 1) return res.status(400).json({ error: "Invalid order number." });
   try {
     const [rows] = await pool.execute("SELECT order_id FROM customer_orders WHERE order_id = ? LIMIT 1", [orderId]);
     if (!rows.length) return res.status(404).json({ error: "Order not found." });
-    const linkToken = jwt.sign(
-      { orderId, purpose: "customer-order-estimate" },
-      process.env.JWT_SECRET,
-    );
-    const url = customerEstimateLinkOrigin(req) + "/api/orders/" + orderId + "/estimate.pdf?token=" + encodeURIComponent(linkToken);
+    const url = customerEstimateLinkOrigin(req) + "/r/" + orderId + "-" + createOrderEstimateShortCode(orderId);
     res.setHeader("Cache-Control", "private, no-store");
     return res.json({ url });
   } catch (error) {
@@ -2746,6 +2756,59 @@ app.get("/api/orders/:id/estimate.pdf", async (req, res) => {
     return res.send(receiptPdf);
   } catch (error) {
     console.error("GET customer order estimate failed:", error.code || "UNKNOWN");
+    return res.status(500).send("Could not generate this order estimate. Please contact Desi Dawat.");
+  }
+});
+/* Public short customer link: /r/<orderId>-<8-char code>. WhatsApp and other link-preview crawlers get a small
+   preview page titled "Desi Dawat — Your Order Estimate #<id>"; browsers get the same 2-page PDF. No admin login needed. */
+app.get("/r/:slug", async (req, res) => {
+  const match = /^(\d+)-([A-Za-z0-9_-]{8})$/.exec(String(req.params.slug || ""));
+  const orderId = match ? Number(match[1]) : NaN;
+  if (!match || !Number.isSafeInteger(orderId) || orderId < 1 || !verifyOrderEstimateShortCode(orderId, match[2])) {
+    res.setHeader("Cache-Control", "private, no-store");
+    return res.status(401).json({ error: "Invalid or unauthorized estimate link" });
+  }
+  try {
+    if (ORDER_ESTIMATE_PREVIEW_BOTS.test(String(req.headers["user-agent"] || ""))) {
+      const [exists] = await pool.execute("SELECT order_id FROM customer_orders WHERE order_id = ? LIMIT 1", [orderId]);
+      if (!exists.length) return res.status(404).send("Order not found.");
+      const title = "Desi Dawat — Your Order Estimate #" + orderId;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.status(200).send(
+        '<!doctype html>\n<html lang="en"><head><meta charset="utf-8" />\n' +
+        "<title>" + title + "</title>\n" +
+        '<meta property="og:title" content="' + title + '" />\n' +
+        '<meta property="og:description" content="Order estimate and payment details from Desi Dawat, Oulu." />\n' +
+        '<meta property="og:type" content="website" />\n' +
+        "</head><body><p>" + title + "</p></body></html>\n"
+      );
+    }
+    const [orderRows] = await pool.execute(
+      "SELECT order_id, customer_name, customer_phone, payment_method, order_type, delivery_address,\n" +
+      "              payment_status, stripe_card_brand, stripe_card_last4, refunded_amount,\n" +
+      "              DATE_FORMAT(preferred_date, '%Y-%m-%d') AS preferred_date, preferred_time, customer_notes, delivery_charge, discount_percent, discount_amount,\n" +
+      "              total_amount, admin_remark, order_status, created_at\n" +
+      "       FROM customer_orders WHERE order_id = ? LIMIT 1",
+      [orderId]
+    );
+    if (!orderRows.length) return res.status(404).send("Order not found.");
+    const [itemRows] = await pool.execute(
+      "SELECT item_name, quantity, unit_price, line_total\n" +
+      "       FROM customer_order_items WHERE order_id = ? ORDER BY order_item_id",
+      [orderId]
+    );
+    const receiptNumber = Number(orderRows[0].order_id) || orderId;
+    // Same renderer call as the admin PDF receipt: Page 1 order estimate + Page 2 payment details (non-Stripe orders).
+    const receiptPdf = await buildCustomerReceiptPdf(orderRows[0], itemRows, receiptNumber);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", 'inline; filename="Desi-Dawat-Order-Estimate-' + receiptNumber + '.pdf"');
+    res.setHeader("Content-Length", receiptPdf.length);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    return res.send(receiptPdf);
+  } catch (error) {
+    console.error("GET short customer order estimate failed:", error.code || "UNKNOWN");
     return res.status(500).send("Could not generate this order estimate. Please contact Desi Dawat.");
   }
 });

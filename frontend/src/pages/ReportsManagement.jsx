@@ -597,7 +597,7 @@ export default function ReportsManagement({ token }) {
         if (!/^https?:\/\//i.test(pdfUrl)) throw new Error("Could not create the customer order estimate link.");
         message = buildOrderEstimateWhatsAppMessage(order, pdfUrl, language);
       }
-      const waUrl = "https://wa.me/" + phone + "?text=" + encodeURIComponent(message);
+      const waUrl = "https://api.whatsapp.com/send?phone=" + phone + "&text=" + encodeURIComponent(message);
       if (waWindow && !waWindow.closed) waWindow.location.href = waUrl;
       else window.open(waUrl, "_blank", "noopener,noreferrer");
       setPreviewPlaceholderNotice("");
