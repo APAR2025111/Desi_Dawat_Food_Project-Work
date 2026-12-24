@@ -1,0 +1,83 @@
+/* Live Order Queue tab (frontend only) */
+.loq-panel{margin-top:18px;padding:20px;border:1px solid #e3cb9d;border-radius:18px;background:linear-gradient(160deg,#fffdf8,#fbf3e2);color:#3d2418;box-shadow:0 8px 22px rgba(0,0,0,.12);overflow-x:hidden}
+.loq-header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.loq-title-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.loq-title-line h3{margin:0;font-size:1.35rem;color:#4f1b24}
+.loq-pill{padding:4px 12px;border-radius:999px;background:#6f4a2a;color:#fff6e4;font-size:.82rem;font-weight:700}
+.loq-sync-note{color:#8a6a4a;font-size:.85rem}
+.loq-controls{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:12px 14px;border:1px solid #ead8b8;border-radius:14px;background:#fffaf0;margin-bottom:16px}
+.loq-control{display:flex;align-items:center;gap:10px;font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#6b4a2e}
+.loq-control select{min-width:170px;padding:9px 12px;border:1.5px solid #dfc184;border-radius:10px;background:#fff;color:#3d2418;font-weight:700;font-size:.95rem;text-transform:none;letter-spacing:0}
+.loq-controls-note{margin-left:auto;color:#8a6a4a;font-size:.82rem}
+.loq-section-heading,.loq-column-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin:6px 0 10px}
+.loq-section-heading h4,.loq-column-heading h4{margin:0;font-size:.95rem;letter-spacing:.05em;text-transform:uppercase;color:#5a2a22}
+.loq-section-heading small,.loq-column-heading small{font-weight:600;text-transform:none;letter-spacing:0;color:#8a6a4a}
+.loq-section-heading span,.loq-column-heading span{color:#8a6a4a;font-size:.82rem}
+.loq-timing-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:14px;margin-bottom:20px}
+.loq-timing-card{min-width:0;padding:14px;border:1.5px solid #e3cb9d;border-radius:14px;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,.06)}
+.loq-timing-card.is-delivery{border-color:#e2a35a;background:#fffaf2}
+.loq-timing-top{display:flex;justify-content:space-between;gap:10px}
+.loq-timing-id{display:flex;flex-direction:column;gap:4px;min-width:0}
+.loq-timing-id small{color:#6b4a2e;font-weight:700}
+.loq-order-time{font-weight:700;color:#5a3a26}
+.loq-timing-expected{display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.loq-timing-expected small{font-size:.7rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8a6a4a}
+.loq-timing-expected strong{font-size:1.45rem;color:#6f182a;line-height:1.2}
+.loq-wait{font-size:.82rem;font-weight:700;color:#6b4a2e}
+.loq-timing-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+.loq-toggle{display:inline-flex;padding:3px;border-radius:999px;background:#f1e6d0;border:1px solid #e3cb9d}
+.loq-toggle button{border:0;background:transparent;padding:5px 14px;border-radius:999px;font-weight:700;color:#6b4a2e;cursor:pointer}
+.loq-toggle button.is-active.is-pickup{background:#2f6b4f;color:#fff}
+.loq-toggle button.is-active.is-delivery{background:#d9741c;color:#fff}
+.loq-travel{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;font-weight:700;color:#6b4a2e}
+.loq-travel input{width:62px;padding:5px 6px;border:1.5px solid #dfc184;border-radius:8px;text-align:center;font-weight:700}
+.loq-order-badge{display:inline-block;align-self:flex-start;padding:3px 10px;border-radius:999px;color:#fff;font-size:.8rem;font-weight:800;white-space:nowrap}
+.loq-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.loq-column{min-width:0;padding:14px;border:1px solid #ead8b8;border-radius:14px;background:#fffdf9}
+.loq-order-group{margin-bottom:10px;border:1px solid #f0e2c8;border-radius:12px;overflow:hidden;background:#fff}
+.loq-order-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;background:#f8ecd6}
+.loq-customer-name{color:#4f1b24}
+.loq-order-strip a{color:#6b4a2e;text-decoration:none;font-weight:600}
+.loq-strip-time{margin-left:auto;font-weight:800;color:#8a3b2a}
+.loq-dish-list{list-style:none;margin:0;padding:0}
+.loq-dish-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 12px;border-top:1px solid #f4ead8}
+.loq-dish-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600}
+.loq-qty{padding:1px 7px;border-radius:999px;background:#f3e4c5;color:#6f182a;font-size:.78rem;font-weight:800}
+.loq-zero{padding:1px 6px;border-radius:6px;background:#fff1cf;color:#a0641a;font-size:.72rem;font-weight:800}
+.loq-photo{flex:0 0 auto;width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid #ead8b8;background:#fff}
+.loq-photo-fallback{display:inline-grid;place-items:center}
+.loq-club-card{display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:10px;border:1px solid #ead8b8;border-radius:12px;background:#fff}
+.loq-club-card.is-ready{background:#fffaf0}
+.loq-club-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px}
+.loq-club-body strong{color:#4f1b24}
+.loq-chips{display:flex;flex-wrap:wrap;gap:6px}
+.loq-chip{display:inline-block;padding:2px 9px;border-radius:999px;color:#fff;font-size:.76rem;font-weight:700;white-space:nowrap}
+.loq-slot{color:#7a5a3c}
+.loq-portions{flex:0 0 auto;padding:3px 10px;border-radius:999px;background:#7b1e32;color:#fff;font-size:.78rem;font-weight:800;white-space:nowrap}
+.loq-separate-heading{margin-top:16px;padding-top:12px;border-top:1px dashed #e3cb9d}
+.loq-muted{color:#8a6a4a}
+.loq-none{margin:4px 0 12px}
+.loq-empty{padding:34px 16px;text-align:center;border:1px dashed #dfc184;border-radius:14px;background:#fffaf0;color:#6b4a2e;font-weight:700}
+@media(max-width:900px){.loq-workspace{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.loq-panel{padding:12px}.loq-controls-note{margin-left:0}.loq-control{width:100%;justify-content:space-between}.loq-control select{min-width:0;flex:1 1 auto}}
+/* Five top cards in Order Management: wrap cleanly instead of overflowing */
+@media(min-width:1121px){html body .admin-dashboard.admin-dashboard .order-management-navigation.loq-five-tabs{grid-template-columns:repeat(5,minmax(0,1fr))!important}}
+@media(min-width:641px) and (max-width:1120px){html body .admin-dashboard.admin-dashboard .order-management-navigation.loq-five-tabs{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+
+/* Active Pickup/Delivery toggle: strong contrast (overrides the admin glass button background) */
+.loq-panel .loq-toggle button{background-color:transparent!important;background-image:none!important;color:#5a3a26!important;box-shadow:none!important;min-height:0!important;border:0!important}
+.loq-panel .loq-toggle button.is-active,.loq-panel .loq-toggle button.is-active.is-pickup,.loq-panel .loq-toggle button.is-active.is-delivery{background-color:#6e1d2a!important;background-image:none!important;color:#ffffff!important;box-shadow:0 1px 4px rgba(0,0,0,.25)!important;font-weight:800!important}
+.loq-panel .loq-toggle button.is-active:hover{background-color:#5a1622!important;color:#ffffff!important}
+.loq-strip-actions{margin-left:auto;display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.loq-strip-actions .loq-strip-time{margin-left:0;white-space:nowrap}
+.loq-panel .loq-complete-btn{min-height:0!important;padding:5px 12px!important;border:1px solid #2f6b4f!important;border-radius:999px!important;background-color:#2f6b4f!important;background-image:none!important;color:#ffffff!important;font-size:.8rem!important;font-weight:800!important;cursor:pointer;box-shadow:none!important}
+.loq-panel .loq-complete-btn:hover:not(:disabled){background-color:#24563f!important;color:#ffffff!important}
+.loq-panel .loq-complete-btn:disabled{opacity:.65;cursor:wait}
+
+/* Dish tick checkboxes in the Active Order List */
+.loq-dish-list li .loq-dish-check{flex:0 0 auto;width:20px;height:20px;margin:0 4px 0 0;accent-color:#2f6b4f;cursor:pointer}
+.loq-dish-list li .loq-dish-name{flex:1 1 auto}
+.loq-dish-list li.is-done{background:#f4f1ea}
+.loq-dish-list li.is-done .loq-dish-name{text-decoration:line-through;color:#9a8a78;opacity:.75}
+.loq-dish-list li.is-done .loq-photo{opacity:.45;filter:grayscale(.6)}
+.loq-dish-list li.is-done .loq-qty{opacity:.6}

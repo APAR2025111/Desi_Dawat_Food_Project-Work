@@ -6,6 +6,8 @@ import { buildReceiptPaymentDetails } from "../utils/receiptPayment.js";
 import { getCustomerNoteForReceipt } from "../utils/orderNotes.js";
 import { renderLetterheadHtml, letterheadStyles } from "../letterhead.js";
 import { downloadReceiptFirstPageImage, downloadReceiptSecondPageImage } from "../utils/receiptImage.js";
+import LiveOrderQueue from "../components/LiveOrderQueue.jsx";
+import { buildKitchenQueue } from "../components/liveOrderQueueLogic.js";
 
 // Reports dashboard: provide date/status-filtered order summaries and printable customer receipts.
 const scheduledDateKey = order => String(order.scheduled_date || order.preferred_date || "").slice(0,10) || businessDateKey(order.created_at);
@@ -882,6 +884,7 @@ export default function ReportsManagement({ token }) {
       || String(first.preferred_time || "").localeCompare(String(second.preferred_time || ""))
       || Number(first.order_id) - Number(second.order_id)), [liveRows]);
   const openLiveOrders = liveOrders.filter((order) => order.order_status !== "completed");
+  const queueItemCount = useMemo(() => buildKitchenQueue(openLiveOrders).totalItems, [openLiveOrders]);
   const liveOrderGroups = [
     { status: "pending", title: "Pending / Odottaa", orders: liveOrders.filter((order) => order.order_status === "pending") },
     { status: "preparing", title: "Preparing / Valmistetaan", orders: liveOrders.filter((order) => order.order_status === "preparing") },
@@ -1011,10 +1014,13 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
 
   return (
     <div className="time-management receipts-reports">
-      <div className="order-management-navigation" role="group" aria-label={ui("Order management views")}>
+      <div className="order-management-navigation loq-five-tabs" role="group" aria-label={ui("Order management views")}>
         <div className="order-management-primary-actions">
           <button type="button" className={`order-management-view-card${orderManagementView === "live" ? " is-active" : ""}`} aria-pressed={orderManagementView === "live"} onClick={() => setOrderManagementView((current) => current === "live" ? "" : "live")}>
             <span className="order-management-view-icon" aria-hidden="true">●</span><span className="order-management-view-copy"><strong>{ui(t("Avoimet tilaukset", "Live Orders"))}</strong><small>{ui(t("Avoimet tilaukset", "Open queue"))}</small></span><span className="order-management-view-count">{ui(openLiveOrders.length)}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
+          </button>
+          <button type="button" className={`order-management-view-card${orderManagementView === "queue" ? " is-active" : ""}`} aria-pressed={orderManagementView === "queue"} onClick={() => setOrderManagementView((current) => current === "queue" ? "" : "queue")}>
+            <span className="order-management-view-icon" aria-hidden="true">♨</span><span className="order-management-view-copy"><strong>{ui("Live Order Queue")}</strong><small>{ui("Clubbed dishes & ETA")}</small></span><span className="order-management-view-count">{ui(queueItemCount)}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
           </button>
           <button type="button" className={`order-management-view-card${orderManagementView === "history" ? " is-active" : ""}`} aria-pressed={orderManagementView === "history"} onClick={() => setOrderManagementView((current) => current === "history" ? "" : "history")}>
             <span className="order-management-view-icon" aria-hidden="true">▤</span><span className="order-management-view-copy"><strong>{ui(t("Tilaushistoria", "Order History"))}</strong><small>{ui(t("Kuitit ja tilaukset", "Receipts and orders"))}</small></span><span className="order-management-view-count">{ui(dashboard?.allCount || 0)}</span><span className="order-management-view-arrow" aria-hidden="true">→</span>
@@ -1030,6 +1036,8 @@ const notes = [customerNote ? `<p style="white-space: pre-wrap"><strong>Lisätie
 
       {error && <p className="form-error" role="alert">{ui(error)}</p>}
       {message && <p className="form-success" role="status">{ui(message)}</p>}
+
+      {orderManagementView === "queue" && <LiveOrderQueue orders={openLiveOrders} connection={liveConnection} lastChecked={liveLastChecked} onMarkCompleted={(order) => changeReceiptStatus(order, "completed")} updatingStatuses={updatingStatuses} />}
 
       {orderManagementView === "live" && <section className="live-orders-panel" aria-labelledby="live-orders-heading">
         <div className="live-orders-heading">
