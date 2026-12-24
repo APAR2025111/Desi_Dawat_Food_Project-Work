@@ -81,3 +81,13 @@
 .loq-dish-list li.is-done .loq-dish-name{text-decoration:line-through;color:#9a8a78;opacity:.75}
 .loq-dish-list li.is-done .loq-photo{opacity:.45;filter:grayscale(.6)}
 .loq-dish-list li.is-done .loq-qty{opacity:.6}
+
+/* Pre-order labels and upcoming (later-day) pre-orders */
+.loq-preorder-badge{display:inline-block;align-self:flex-start;padding:3px 10px;border-radius:999px;background:#7a4a8c;color:#fff;font-size:.82rem;font-weight:800;white-space:nowrap}
+.loq-order-time.loq-preorder-start{color:#6f182a;font-weight:800}
+.loq-placed-note{color:#8a6a4a!important;font-weight:600!important}
+.loq-upcoming{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px;padding:8px 12px;border:1px dashed #c9a8d6;border-radius:12px;background:#faf5fc}
+.loq-upcoming-title{color:#5e3470;font-size:.88rem}
+.loq-upcoming-chips{display:flex;flex-wrap:wrap;gap:6px}
+.loq-upcoming-chip{display:inline-block;padding:2px 10px;border-radius:999px;background:#7a4a8c;color:#fff;font-size:.78rem;font-weight:700;white-space:nowrap}
+.loq-upcoming-note{color:#8a6a4a;font-size:.78rem}

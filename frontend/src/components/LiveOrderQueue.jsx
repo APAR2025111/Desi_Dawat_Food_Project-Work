@@ -10,6 +10,9 @@ const CHIP_COLORS = ["#7b1e32", "#c2621a", "#2f6b4f", "#3b4f8a", "#7a4a8c", "#8a
 function formatClock(ms) {
   return new Date(ms).toLocaleTimeString("en-US", { timeZone: "Europe/Helsinki", hour: "numeric", minute: "2-digit" });
 }
+function formatDayShort(ms) {
+  return new Date(ms).toLocaleDateString("en-US", { timeZone: "Europe/Helsinki", month: "short", day: "numeric" });
+}
 function formatClockShort(ms) {
   return formatClock(ms).replace(/\s?[AP]M$/i, "");
 }
@@ -54,7 +57,14 @@ export default function LiveOrderQueue({ orders = [], connection = "online", las
   });
   const menu = useQueueMenu();
 
-  const queue = useMemo(() => buildKitchenQueue(orders, { burners, avgDishTime, modes, travel, done }), [orders, burners, avgDishTime, modes, travel, done]);
+  // Re-check "today" every minute so pre-orders for a later day move into the queue on their own day.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const queue = useMemo(() => buildKitchenQueue(orders, { burners, avgDishTime, modes, travel, done, now: nowTick }), [orders, burners, avgDishTime, modes, travel, done, nowTick]);
+  const futurePreOrders = queue.futurePreOrders || [];
 
   const photoFor = useMemo(() => {
     const byId = new Map();
@@ -110,6 +120,18 @@ export default function LiveOrderQueue({ orders = [], connection = "online", las
         <span className="loq-controls-note">Order cards auto-wrap into rows · 5 min start + 3 min lag + 5 min packing</span>
       </div>
 
+      {futurePreOrders.length > 0 && (
+        <div className="loq-upcoming" aria-label="Upcoming pre-orders for later days">
+          <strong className="loq-upcoming-title">Upcoming pre-orders: {futurePreOrders.length}</strong>
+          <div className="loq-upcoming-chips">
+            {futurePreOrders.map((entry) => (
+              <span className="loq-upcoming-chip" key={entry.id} title={`Kitchen start ${formatClock(entry.startMs)}`}>#{entry.label} · {formatDayShort(entry.scheduledAt)} · {formatClock(entry.scheduledAt)}</span>
+            ))}
+          </div>
+          <small className="loq-upcoming-note">For later days · not in today's cooking queue</small>
+        </div>
+      )}
+
       {!queue.orders.length ? (
         <p className="loq-empty">No active orders in the kitchen queue right now</p>
       ) : (
@@ -124,7 +146,15 @@ export default function LiveOrderQueue({ orders = [], connection = "online", las
                 <div className="loq-timing-top">
                   <div className="loq-timing-id">
                     <span className="loq-order-badge" style={{ background: chipColor(order.index) }}>Order #{order.label}</span>
-                    <span className="loq-order-time">{formatClock(order.timeMs)}</span>
+                    {order.isPreOrder ? (
+                      <>
+                        <span className="loq-preorder-badge">Pre-order · {formatClock(order.scheduledAt)}</span>
+                        <span className="loq-order-time loq-preorder-start">Start {formatClock(order.startMs)}</span>
+                        <small className="loq-placed-note">Placed {formatDayShort(order.timeMs)} {formatClock(order.timeMs)}</small>
+                      </>
+                    ) : (
+                      <span className="loq-order-time">{formatClock(order.timeMs)}</span>
+                    )}
                     <small>{order.itemCount} item{order.itemCount === 1 ? "" : "s"}</small>
                   </div>
                   <div className="loq-timing-expected">
@@ -172,7 +202,7 @@ export default function LiveOrderQueue({ orders = [], connection = "online", las
                           {updatingStatuses[order.source?.order_id ?? order.id] ? "Saving..." : "Mark Completed"}
                         </button>
                       )}
-                      <span className="loq-strip-time">Start time {formatClock(order.startMs)}</span>
+                      <span className="loq-strip-time">{order.isPreOrder ? `Pre-order for ${formatClock(order.scheduledAt)} · Start time ${formatClock(order.startMs)}` : `Start time ${formatClock(order.startMs)}`}</span>
                     </span>
                   </div>
                   <ul className="loq-dish-list">
@@ -199,7 +229,7 @@ export default function LiveOrderQueue({ orders = [], connection = "online", las
                     <strong>{group.name}{group.ready ? " (Ready Accompaniment)" : ""}</strong>
                     <div className="loq-chips">
                       {group.orders.map((entry) => (
-                        <span className="loq-chip" key={entry.id} style={{ background: chipColor(orderIndex.get(entry.id) ?? 0) }}>Order #{entry.label} · {formatClockShort(entry.timeMs)}{entry.qty > 1 ? ` · ×${entry.qty}` : ""}</span>
+                        <span className="loq-chip" key={entry.id} style={{ background: chipColor(orderIndex.get(entry.id) ?? 0) }}>Order #{entry.label} · {entry.isPreOrder ? `Pre-order ${formatClockShort(entry.scheduledAt)}` : formatClockShort(entry.timeMs)}{entry.qty > 1 ? ` · ×${entry.qty}` : ""}</span>
                       ))}
                     </div>
                     <small className="loq-slot">{slotNote(group)}</small>
