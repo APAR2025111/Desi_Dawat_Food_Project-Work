@@ -1,4 +1,5 @@
 import ModalDialog from "../components/ModalDialog.jsx";
+import HolidayDatePicker from "../components/HolidayDatePicker.jsx";
 import MenuScreenImage from "../components/MenuScreenImage.jsx";
 import { useLanguage } from "../Language.jsx";
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
@@ -1941,21 +1942,7 @@ async function confirmOrder() {
               <label htmlFor="preferred-order-date">{ui(t("Tilauspäivä", "Order date"))} *</label>
               <div className="scheduled-order-date-control">
                 <span aria-hidden="true" className="scheduled-order-date-icon"></span>
-                <input
-                  id="preferred-order-date"
-                  type="date"
-                  min={earliestBookableDate}
-                  value={preferredDate}
-                  onChange={(event) => {
-                    setPreferredDate(event.target.value);
-                    setPreferredTime("");
-                    setCheckoutError((current) => current === "Please select an available preferred delivery or pickup time." ? "" : current);
-                    hasInitializedDeliveryTime.current = false;
-                    setManualDeliveryHour("19");
-                    setManualDeliveryMinute("00");
-                  }}
-                  required
-                />
+                <HolidayDatePicker id="preferred-order-date" value={preferredDate} minDate={todayDateValue} holidaySettings={holidaySettings} language={language} onChange={(d)=>{setPreferredDate(d);setPreferredTime("");setCheckoutError((c)=>c==="Please select an available preferred delivery or pickup time."?"":c);hasInitializedDeliveryTime.current=false;setManualDeliveryHour("19");setManualDeliveryMinute("00")}} />
                 <span className="scheduled-order-date-caption">
                   {ui(preferredDate === todayDateValue ? <>{ui(t("Tänään", "Today"))}</> : !selectedOrderDate ? t("Valitse päivä", "Select a date") : new Intl.DateTimeFormat(language === "fi" ? "fi-FI" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Helsinki" }).format(selectedOrderDate))}
                 </span>

@@ -1,8 +1,10 @@
 {
   "enabled": true,
   "from_date": "2026-12-25",
-  "to_date": "2027-01-03",
+  "to_date": "2027-01-01",
   "cue_en": "Vacation",
   "cue_fi": "Loma",
-  "updated_at": "2026-12-18T19:06:20.809Z"
+  "greeting_en": "🎅 Merry Christmas & Happy New Year!",
+  "greeting_fi": "🎅 Hyvää joulua & uutta vuotta!",
+  "updated_at": "2026-12-24T22:46:41.953Z"
 }
