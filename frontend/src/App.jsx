@@ -76,7 +76,7 @@ function Header({ onOpenReviews }) {
           </NavLink>
         ) : !customer && (
           <NavLink to="/order-now">
-            {t("Rekisteröitynyt asiakas", "Registered user")}
+            {t("Liity etuohjelmaan", "Join Rewards")}
           </NavLink>
         )}
 
@@ -129,7 +129,7 @@ function Storefront() {
           <Route path="/order-now/forgot-password" element={<PasswordRecoveryPage key="forgot" />} />
           <Route path="/order-now/reset-password" element={<PasswordRecoveryPage key="reset" reset />} />
           <Route path="/order-now/login" element={<OrderNowPage mode="login" />} />
-          <Route path="/order-now/sign-up" element={<OrderNowPage mode="sign-up" />} />
+          <Route path="/order-now/sign-up" element={<OrderNowPage mode="sign-up" />} />{/* dd75 */}<Route path="/order-now/register" element={<Navigate to="/order-now/sign-up" replace />} />
           <Route element={<CustomerAccountPage />}>
             <Route path="/order-now/account" element={<Navigate to="/order-now/offers" replace />} />
             <Route path="/order-now/offers" element={<CustomerOffers />} />

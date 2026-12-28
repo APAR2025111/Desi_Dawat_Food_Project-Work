@@ -1,10 +1,11 @@
 const pages = {
   "/privacy-ordering": ["Privacy & Ordering", "Tietosuoja ja tilaaminen", "How Desi Dawat handles orders, payments and your personal information.", "Tietoa Desi Dawatin tilauksista, maksuista ja henkilötietojen käsittelystä."],
+  "/reviews": ["Reviews", "Arvostelut", "Read customer reviews of Desi Dawat, a vegetarian Indian home kitchen in Oulu.", "Lue Desi Dawatin asiakasarvosteluja."],
   "/": ["Menu", "Ruokalista", "Explore freshly prepared vegetarian Indian food from Desi Dawat, a home kitchen in Oulu. Order for pickup or delivery.", "Tutustu Desi Dawatin Oulussa valmistamaan intialaiseen kasvisruokaan. Tilaa noutoon tai kotiinkuljetuksella."],
   "/about": ["About Us", "Tietoa meistä", "Discover Desi Dawat, a family-run Indian vegetarian home kitchen in Pateniemi, Oulu.", "Tutustu Desi Dawatiin, intialaista kasvisruokaa valmistavaan perhekeittiöön Oulun Pateniemessä."],
   "/menu-card": ["Menu PDF", "Ruokalista PDF", "View and download the current Desi Dawat menu with available dishes and prices.", "Katso ja lataa Desi Dawatin ajantasainen ruokalista annoksineen ja hintoineen."],
   "/order-form": ["Order via WhatsApp", "Tilaa WhatsAppissa"],
-  "/order-now": ["Customer Sign In", "Asiakkaan kirjautuminen"],
+  "/order-now": ["Join Rewards", "Liity etuohjelmaan"],
   "/order-now/login": ["Customer Sign In", "Asiakkaan kirjautuminen"],
   "/order-now/sign-up": ["Create Account", "Luo asiakastili"],
   "/order-now/profile": ["My Profile", "Oma profiili"],

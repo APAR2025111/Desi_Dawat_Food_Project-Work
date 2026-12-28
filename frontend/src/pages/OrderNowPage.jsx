@@ -5,6 +5,49 @@ import { useCustomerAccount } from "../CustomerAccount.jsx";
 import { useLanguage } from "../Language.jsx";
 import TurnstileWidget from "../components/TurnstileWidget.jsx";
 
+function RewardsHub() { /* dd75 */
+const { t } = useLanguage();
+const [more, setMore] = useState(false);
+const join = () => {
+const box = document.getElementById("dd75-join-options");
+if (!box) return;
+box.scrollIntoView({ behavior: "smooth", block: "start" });
+const link = box.querySelector("a.order-entry-login-button");
+if (link) link.focus({ preventScroll: true });
+};
+return (
+<>
+<header className="dd75-banner">
+<h1 id="order-now-title">{t("Etuohjelma", "Rewards Hub")}</h1>
+<p>{t("Kaikki Desi Dawatin jäsenedut yhdessä paikassa.", "All of your Desi Dawat perks and rewards in one place.")}</p>
+</header>
+<div className="dd75-stage">
+<article className="dd75-card">
+<h2>{t("Desi Dawat -kanta-asiakkaat", "Desi Dawat Regulars")}</h2>
+<p className="dd75-sub">{t("Tilaa suosikkiannoksesi ja nauti kanta-asiakkaan eduista.", "Order your favourite home-cooked dishes and unlock exclusive member perks.")}</p>
+<div className="dd75-polaroids" aria-hidden="true">
+{["butter-paneer-masala", "paneer-tikka-masala", "dal-makhani", "dahi-vada-6pcs"].map((name) => <img key={name} src={"/images/order-menu/" + name + ".jpg"} alt="" loading="lazy" width="240" height="240" />)}
+</div>
+<ul className="dd75-perks">
+<li><span aria-hidden="true">✦</span><span>{t("10 % alennus ensimmäisestä kirjautuneena tehdystä ruokatilauksesta", "10% off your first signed-in food order")}</span></li>
+<li><span aria-hidden="true">✦</span><span>{t("10 % alennus ruoasta kerran vuodessa syntymäpäiväviikollasi", "10% off food once a year during your birthday week")}</span></li>
+<li><span aria-hidden="true">✦</span><span>{t("Yllätysedut etuun oikeuttavista valmiista tilauksista: alennuksia jopa 10 % tai ilmainen lisäannos", "Surprise Rewards on qualifying completed orders: discounts up to 10% or a free add-on dish")}</span></li>
+</ul>
+<button type="button" className="dd75-join" onClick={join}>{t("Kirjaudu ja liity", "Sign in to join")}</button>
+<button type="button" className="dd75-more" aria-expanded={more} aria-controls="dd75-how" onClick={() => setMore((v) => !v)}>{t("Lue lisää", "Learn more")}</button>
+{more && (
+<div className="dd75-how" id="dd75-how">
+<h3>{t("Näin Desi Dawatin edut toimivat", "How Desi Dawat Rewards works")}</h3>
+<p><strong>{t("Kertaluonteinen 10 %:n rekisteröitymisetu", "One-time 10% sign-up offer")}</strong>{" — "}{t("Käytettävissä seuraavalla kirjautuneena tekemälläsi tilauksella. Koskee ruokaa.", "Available on your next signed-in order. Applies to food.")}</p>
+<p><strong>{t("Syntymäpäiväviikon tarjous", "Birthday-week offer")}</strong>{" — "}{t("10 %:n alennus ruoasta yhdellä tilauksella syntymäpäiväviikollasi kerran vuodessa. Lisää syntymäaikasi tilillesi.", "10% off food on one order during your birthday week, once a year. Add your date of birth to your account.")}</p>
+<p><strong>{t("Yllätysetu", "Surprise reward")}</strong>{" — "}{t("Jokainen loppuun toimitettu, kirjautuneena tehty tilaus, jonka ruokien välisumma on yli 30 €, tuo yhden yllätysedun: 1–10 %:n alennuksen tai ilmaisen lisäannoksen. Kuponki on oletuksena voimassa 15 päivää.", "Each completed signed-in order with a food subtotal over €30 earns one surprise reward: 1–10% off or a free add-on dish. Each coupon is valid for 15 days by default.")}</p>
+</div>
+)}
+</article>
+</div>
+</>
+);
+}
 export default function OrderNowPage({ mode = "choose" }) {
   const { ui } = useLanguage();
   const { customer, isChecking } = useCustomerAccount();
@@ -21,9 +64,9 @@ export default function OrderNowPage({ mode = "choose" }) {
   if (isChecking) return <p className="notice" role="status">{ui(t("Tarkistetaan asiakastiliä…", "Checking your account…"))}</p>;
 
   return (
-    <section className="order-entry-page order-entry-member-page" aria-labelledby="order-now-title">
+    <div className="dd75-hub"><RewardsHub /><section id="dd75-join-options" className="order-entry-page order-entry-member-page" aria-labelledby="dd75-join-title">
       <p className="eyebrow"><span className="order-entry-member-sparkle" aria-hidden="true">✦</span>{ui("DESI DAWAT · OULU ·")}{ui(t("ASIAKASTILI", "MEMBER ACCESS"))}</p>
-      <h1 id="order-now-title">{ui(t("Tervetuloa Desi Dawatiin", "Welcome to Desi Dawat"))}</h1>
+      <h2 id="dd75-join-title" className="dd75-join-title">{ui(t("Kirjaudu sisään tai luo asiakastili", "Sign in or create an account"))}</h2>
       <p className="order-entry-member-intro">{ui(t("Kirjaudu sisään tai luo asiakastili.", "Log in or create an account."))}</p>
       <div className="order-entry-member-columns">
         <article className="order-entry-member-card order-entry-login-card">
@@ -46,7 +89,7 @@ export default function OrderNowPage({ mode = "choose" }) {
           </div>
         </article>
       </div>
-    </section>
+    </section></div>
   );
 }
 

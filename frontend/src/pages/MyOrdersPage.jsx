@@ -1,8 +1,11 @@
 import { useLanguage } from "../Language.jsx";
 import React, { useEffect, useState } from "react";
-import { getCustomerOrders, getCustomerOrderReceiptPdf } from "../api.js";
+import { getCustomerOrders, getCustomerOrderReceiptPdf, getOrderConfirmation, getMenu } from "../api.js";
+import { useNavigate } from "react-router-dom";
 import { useCustomerAccount } from "../CustomerAccount.jsx";
 
+const rn=v=>String(v||"").toLowerCase().replace(/\s+/g," ").trim();
+function buildReorderCart(lines,menu){const live=(menu||[]).filter(i=>i&&Number(i.is_available)!==0),q=new Map,skipped=[];for(const l of lines||[]){if(Number(l.unitPrice??l.unit_price)===0)continue;const id=l.item_id,w=rn(l.name??l.item_name);let m=id!=null&&id!==""?live.find(i=>String(i.item_id)===String(id)):0;if(!m)m=live.find(i=>[i.item_name,...String(i.item_name||"").split(/\s*\|\s*/)].some(x=>rn(x)===w||rn(x+" ("+i.display_code+")")===w));const k=Math.round(Number(l.quantity));if(!m||!(k>0)){skipped.push(l);continue}q.set(m.item_id,Math.min(100,(q.get(m.item_id)||0)+k))}return{cart:[...q].map(([id,k])=>({...live.find(i=>i.item_id===id),quantity:k})),skipped}}
 const euro = new Intl.NumberFormat("fi-FI", { style: "currency", currency: "EUR" });
 
 export default function MyOrdersPage() {
@@ -14,7 +17,7 @@ export default function MyOrdersPage() {
   timeZone: "Europe/Helsinki",
 });
 
-  const { token, signOut } = useCustomerAccount();
+  const { token, signOut } = useCustomerAccount();const navigate=useNavigate();const [reorderAction,setReorderAction]=useState(null);const [reorderMessages,setReorderMessages]=useState({});
   const [result, setResult] = useState(null);
   const [receiptAction, setReceiptAction] = useState(null);
   const [receiptMessages, setReceiptMessages] = useState({});
@@ -62,6 +65,7 @@ export default function MyOrdersPage() {
     }
   }
 
+  async function handleReorder(order){const id=Number(order.order_id);setReorderAction(id);setReorderMessages(m=>({...m,[id]:null}));try{const [c,menu]=await Promise.all([getOrderConfirmation(id,token),getMenu()]);const {cart,skipped}=buildReorderCart(c?.items,menu);if(!cart.length){setReorderMessages(m=>({...m,[id]:"none"}));return}sessionStorage.setItem("desiDawatCart",JSON.stringify(cart));let note=null;if(skipped.length){const nm=g=>skipped.map(l=>{const p=String(l.name??l.item_name??"").replace(/\s*\(\d+\)\s*$/,"").split(/\s*\|\s*/).map(x=>x.trim());return p.length>1?(g?p[1]:p[0]):p[0]}).join(", ");note={en:"Some dishes from this order are no longer available and were not added: "+nm(0)+".",fi:"Joitakin tämän tilauksen annoksia ei ole enää saatavilla, eikä niitä lisätty: "+nm(1)+"."}}navigate("/",{state:{scrollToCart:true,reorderNotice:note}})}catch(e){if(e.status===401||e.status===403)signOut();else setReorderMessages(m=>({...m,[id]:"error"}))}finally{setReorderAction(null)}}
   return (
     <section aria-labelledby="my-orders-title">
       <h1 id="my-orders-title">{ui(t("Omat tilaukset", "My Orders"))}</h1>
@@ -103,8 +107,9 @@ export default function MyOrdersPage() {
                 <button className="button button-secondary" type="button" disabled={receiptAction?.orderId === Number(order.order_id)} onClick={() => handleReceipt(order)}>
                   {ui(receiptAction?.orderId === Number(order.order_id) ? "Preparing PDF…" : "Download one-page receipt PDF")}
                 </button>
+                <button className="button button-primary" type="button" disabled={reorderAction===Number(order.order_id)} onClick={()=>handleReorder(order)}>{reorderAction===Number(order.order_id)?t("Lisätään…","Adding…"):t("Tilaa uudelleen","Reorder now")}</button>{/* dd76 */}
               </div>
-              {receiptMessages[order.order_id] && <p className="order-receipt-message" aria-live="polite">{ui(t(({"Preparing your one-page bilingual receipt.": "Valmistellaan yksisivuista kaksikielistä kuittiasi…", "Receipt downloaded.": "Kuitti ladattu.", "Could not load this receipt.": "Kuittia ei voitu ladata."})[receiptMessages[order.order_id]] || "Kuittia ei voitu ladata. Yritä uudelleen.", receiptMessages[order.order_id]))}</p>}
+              {reorderMessages[order.order_id]&&<p className="order-receipt-message" role="status">{reorderMessages[order.order_id]==="none"?t("Yhtään tämän tilauksen annoksista ei ole juuri nyt saatavilla ruokalistalla.","None of the dishes from this order are currently available on the menu."):t("Tätä uudelleentilausta ei voitu valmistella. Yritä uudelleen.","Could not prepare this reorder. Please try again.")}</p>}{receiptMessages[order.order_id] && <p className="order-receipt-message" aria-live="polite">{ui(t(({"Preparing your one-page bilingual receipt.": "Valmistellaan yksisivuista kaksikielistä kuittiasi…", "Receipt downloaded.": "Kuitti ladattu.", "Could not load this receipt.": "Kuittia ei voitu ladata."})[receiptMessages[order.order_id]] || "Kuittia ei voitu ladata. Yritä uudelleen.", receiptMessages[order.order_id]))}</p>}
             </li>
           ))}
         </ul>
