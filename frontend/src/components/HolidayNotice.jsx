@@ -16,7 +16,7 @@ export default function HolidayNotice() {
   const [settings, setSettings] = useState(DEFAULT_HOLIDAY_SETTINGS);
   const [popupOpen, setPopupOpen] = useState(false);
 
-  const isExcludedRoute = pathname.startsWith("/admin") || pathname === "/order-form";
+  const isExcludedRoute = pathname.startsWith("/admin") || pathname === "/order-form" || pathname === "/menu-card";
 
   useEffect(() => {
     let cancelled = false;
