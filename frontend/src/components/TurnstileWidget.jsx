@@ -52,6 +52,7 @@ export default function TurnstileWidget({ siteKey, onToken }) {
             setMessage("Security check could not load. Please refresh and try again.");
           },
         });
+        setMessage("");
       })
       .catch((error) => {
         if (active) setMessage(error.message);
@@ -70,7 +71,7 @@ export default function TurnstileWidget({ siteKey, onToken }) {
   return (
     <div className="turnstile-field" aria-live="polite">
       <div ref={containerRef} />
-      {message && <p className="hint" role="status">{t(({"Loading security check.": "Ladataan turvatarkistusta…", "Security check expired. Please complete it again.": "Turvatarkistus vanheni. Suorita se uudelleen.", "Security check could not load. Please refresh and try again.": "Turvatarkistusta ei voitu ladata. Päivitä sivu ja yritä uudelleen.", "Could not load the login security check.": "Kirjautumisen turvatarkistusta ei voitu ladata."})[message] || message, message)}</p>}
+      {message && <p className="hint" role="status">{t(({"Loading security check…": "Ladataan turvatarkistusta…", "Security check expired. Please complete it again.": "Turvatarkistus vanheni. Suorita se uudelleen.", "Security check could not load. Please refresh and try again.": "Turvatarkistusta ei voitu ladata. Päivitä sivu ja yritä uudelleen.", "Could not load the login security check.": "Kirjautumisen turvatarkistusta ei voitu ladata."})[message] || message, message)}</p>}
     </div>
   );
 }

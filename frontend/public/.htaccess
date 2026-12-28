@@ -11,6 +11,14 @@ RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ /index.html [L]
 
 
+# ---- Security headers ----
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
 # ---- Performance: browser caching (returning visitors reuse saved files) ----
 <IfModule mod_headers.c>
   # Main page is always re-checked so updates show up right away.

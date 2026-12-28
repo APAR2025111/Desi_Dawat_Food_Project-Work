@@ -8007,3 +8007,9 @@ body .site-footer-thanks .footer-review-stars { color: #e6c26e; letter-spacing: 
 .dd75-hub .order-entry-member-page{margin-top:22px}
 .dd75-join-title{margin:6px 0 8px;color:#681d26;font-size:clamp(1.5rem,3vw,2.1rem)}
 @media (max-width:520px){.dd75-banner{min-height:180px;padding:30px 18px 70px}.dd75-stage{margin-top:-48px;padding:0 12px}.dd75-card{padding:26px 16px 22px}.dd75-polaroids img{width:74px;height:90px;padding:4px 4px 12px;margin:0 -5px}}
+/* dd82 floating cart clearance */
+body:has(.floating-cart) .site-footer { padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 600px) {
+  body:has(.floating-cart) .site-footer { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  body:has(.floating-cart) .menu-section { padding-bottom: 72px; }
+}

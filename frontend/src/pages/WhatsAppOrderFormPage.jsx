@@ -9,7 +9,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 const MENU_GROUPS = [
   {
     title: "Curries",
-    titleFi: "Curry-annokset",
+    titleFi: "Curryt",
     items: [
       { id: "chole", name: "Chole", nameFi: "Kikhernecurry", price: 6.99, description: "Chickpeas cooked in a flavorful Indian onion-tomato gravy with aromatic spices.", descriptionFi: "Mausteisia kikherneitä haudutettuna maukkaassa intialaisessa sipuli-tomaattikastikkeessa.", image: "/images/order-menu/chole.jpg", allergenCodes: [] },
       { id: "rajma", name: "Rajma", nameFi: "Kidneypapucurry", price: 6.99, description: "Red kidney beans slow-cooked in a rich, spiced tomato-based gravy.", descriptionFi: "Punaisia kidneypapuja haudutetaan täyteläisessä, mausteisessa tomaattikastikkeessa.", image: "/images/order-menu/rajma.jpg", allergenCodes: [] },
@@ -35,7 +35,7 @@ const MENU_GROUPS = [
   },
   {
     title: "Starters & Drinks",
-    titleFi: "Alkupalat ja juomat",
+    titleFi: "Alkuruoat ja juomat",
     items: [
       { id: "dahi-vada", name: "Dahi Vada (6 pcs)", nameFi: "Dahi Vada (6 kpl)", price: 5.99, description: "Soft lentil dumplings topped with yogurt and flavorful Indian seasonings.", descriptionFi: "Pehmeitä linssipyöryköitä jogurtilla ja maukkailla intialaisilla mausteilla.", image: "/images/order-menu/dahi-vada-6pcs.jpg", allergenCodes: ["A1", "A4"] },
       { id: "soft-drinks", name: "Diet Soft Drinks (Coke/Pepsi/Jaffa)", nameFi: "Kevyet virvoitusjuomat (Coke/Pepsi/Jaffa)", price: 2.99, description: "330 ml diet soft drink; choose Coke, Pepsi or Jaffa below.", descriptionFi: "330 ml:n kevyt virvoitusjuoma; valitse Coke, Pepsi tai Jaffa alta.", image: "/images/order-menu/diet-soft-drinks.jpg", allergenCodes: [], choices: ["Coke", "Pepsi", "Jaffa"], choiceLabelFi: "Valitse juoma", choiceLabelEn: "Choose a drink" },
@@ -44,7 +44,7 @@ const MENU_GROUPS = [
   },
   {
     title: "Combo Meals",
-    titleFi: "Yhdistelmäateriat",
+    titleFi: "Ateriat",
     items: [
       { id: "curry-puri-rice", name: "Regular Curry + Puri (5 pcs) + Basmati Jeera Rice", nameFi: "Tavallinen curry + puri (5 kpl) + jeeralla maustettu basmatiriisi", price: 12.99, description: "Chole served with five puris and jeera rice.", descriptionFi: "Chole-kikhernecurry tarjoillaan viiden purin ja jeera-riisin kanssa.", image: "/images/order-menu/regular-curry-puri-rice.jpg", allergenCodes: ["A1"] },
       { id: "regular-meal-one", name: "Regular Curry Meal for One", nameFi: "Tavallinen curryateria yhdelle", price: 15.99, description: "Puri (5 pcs), basmati jeera rice, Dahi Vada (6 pcs), pickle and Chole or Rajma.", descriptionFi: "Puri (5 kpl), jeera-riisi, Dahi Vada (6 kpl), suolakurkku sekä Chole- tai Rajma-curry.", image: "/images/order-menu/regular-curry-meal-one.jpg", allergenCodes: ["A1", "A4"], choices: ["Chole", "Rajma"] },

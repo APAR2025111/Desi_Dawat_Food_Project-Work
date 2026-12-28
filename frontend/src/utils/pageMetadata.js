@@ -32,7 +32,7 @@ export function getPageMetadata(pathname, language) {
   const path = pathname.replace(/\/+$/, "") || "/";
   const page = pages[path];
   const fi = language === "fi";
-  const publicPage = ["/", "/about", "/menu-card", "/privacy-ordering"].includes(path);
+  const publicPage = ["/", "/about", "/reviews", "/menu-card", "/privacy-ordering"].includes(path);
   return {
     title: `${page?.[fi ? 1 : 0] || (fi ? "Sivua ei löydy" : "Page Not Found")} | Desi Dawat`,
     description: page?.[fi ? 3 : 2] || (fi ? "Desi Dawat – intialainen kasvisruokaperhekeittiö Oulussa." : "Desi Dawat – a vegetarian Indian family kitchen in Oulu."),

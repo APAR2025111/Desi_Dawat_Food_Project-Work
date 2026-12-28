@@ -18,6 +18,28 @@ export default function PageMetadata() {
       }
       tag.content = content;
     }
+    const cleanPath = pathname.replace(/\/+$/, "") || "/";
+    const canonicalUrl = `${window.location.origin}${cleanPath}`;
+    let canonical = document.head.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.appendChild(canonical);
+    }
+    canonical.href = canonicalUrl;
+    for (const [property, content] of Object.entries({
+      "og:url": canonicalUrl,
+      "og:title": metadata.title,
+      "og:description": metadata.description,
+    })) {
+      let ogTag = document.head.querySelector(`meta[property="${property}"]`);
+      if (!ogTag) {
+        ogTag = document.createElement("meta");
+        ogTag.setAttribute("property", property);
+        document.head.appendChild(ogTag);
+      }
+      ogTag.content = content;
+    }
   }, [pathname, language]);
   return null;
 }

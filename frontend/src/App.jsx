@@ -165,8 +165,8 @@ function Storefront() {
             path="*"
             element={
               <div className="notice">
-                Page not found.{" "}
-                <Link to="/">Return to menu</Link>
+                {t("Sivua ei löytynyt.", "Page not found.")}{" "}
+                <Link to="/">{t("Palaa ruokalistalle", "Return to menu")}</Link>
               </div>
             }
           />

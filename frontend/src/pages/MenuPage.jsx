@@ -340,6 +340,7 @@ export default function MenuPage() {
   const [openingHours, setOpeningHours] = useState([]);
   const [hoursLoading, setHoursLoading] = useState(true);
   const [holidaySettings, setHolidaySettings] = useState(DEFAULT_HOLIDAY_SETTINGS);
+  const [holidayLoading, setHolidayLoading] = useState(true);
   const hasInitializedDeliveryTime = useRef(false);
   const openingHoursRows = useMemo(() => buildOpeningHoursRows(openingHours), [openingHours]);
   const todayDateValue = getHelsinkiDateInputValue();
@@ -415,7 +416,7 @@ export default function MenuPage() {
     }
   }, [cart]);
   useEffect(() => {
-    if (hoursLoading || hasInitializedDeliveryTime.current) return;
+    if (hoursLoading || holidayLoading || hasInitializedDeliveryTime.current) return;
     if (!deliveryHours.length) return;
     const firstAvailable = deliveryTimeRanges
       .map(({ start, end }) => start <= end ? start : null)
@@ -431,9 +432,9 @@ export default function MenuPage() {
     setManualDeliveryMinute(minute);
     setPreferredTime(`${hour}:${minute}`);
     hasInitializedDeliveryTime.current = true;
-  }, [deliveryHours, deliveryTimeRanges, hoursLoading, manualDeliveryHour, orderType, preferredDate, preferredTimeSlots, todayDateValue]);
+  }, [deliveryHours, deliveryTimeRanges, holidayLoading, hoursLoading, manualDeliveryHour, orderType, preferredDate, preferredTimeSlots, todayDateValue]);
   useEffect(() => {
-    if (isReviewingOrder || hoursLoading || !deliveryHours.length) return;
+    if (isReviewingOrder || hoursLoading || holidayLoading || !deliveryHours.length) return;
     const currentTime = `${String(manualHourValue).padStart(2, "0")}:${String(manualDeliveryMinute).padStart(2, "0")}`;
     if (isTimeWithinDeliveryHours(currentTime, deliveryTimeRanges)) return;
 
@@ -447,7 +448,7 @@ export default function MenuPage() {
     setManualDeliveryMinute(minute);
     setPreferredTime(`${hour}:${minute}`);
     setCheckoutError((current) => current.includes("available preferred delivery or pickup time") ? "" : current);
-  }, [deliveryHours, deliveryTimeRanges, hoursLoading, manualDeliveryMinute, manualHourValue, orderType, isReviewingOrder]);
+  }, [deliveryHours, deliveryTimeRanges, holidayLoading, hoursLoading, manualDeliveryMinute, manualHourValue, orderType, isReviewingOrder]);
   function openDeliveryTimePicker() {
     const [hour, minute] = preferredTime ? preferredTime.split(":").map(Number) : [NaN, NaN];
     const selectedHour = deliveryHours.includes(hour) ? hour : Number(manualHourValue);
@@ -541,9 +542,13 @@ export default function MenuPage() {
             ? getEarliestBookableDate(getHelsinkiDateInputValue(), normalized) || current
             : current
         );
+        setHolidayLoading(false);
       })
       .catch(() => {
-        if (!cancelled) setHolidaySettings(DEFAULT_HOLIDAY_SETTINGS);
+        if (!cancelled) {
+          setHolidaySettings(DEFAULT_HOLIDAY_SETTINGS);
+          setHolidayLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -1379,7 +1384,6 @@ async function confirmOrder() {
             <button
             type="button"
             className="promo-direct-order-callout promo-direct-order-callout-btn"
-            aria-label={ui(t("Lue lisää suorasta toimituksestamme", "Learn more about our direct delivery"))}
             onClick={() => setShowDirectDeliveryModal(true)}
           >
             <span className="promo-direct-order-label">
@@ -1389,7 +1393,7 @@ async function confirmOrder() {
               {ui(t("Keittiöstämme suoraan kotiovellesi", "From Our Kitchen to Your Doorstep"))}
             </strong>
             <span className="promo-direct-order-hint">
-              {t("Lue lisää ↗", "Learn more ↗")}
+              {t("Lue lisää", "Learn more")} <span aria-hidden="true">↗</span>
             </span>
           </button>
             <div className="promo-services">
