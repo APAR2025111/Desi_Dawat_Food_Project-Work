@@ -154,7 +154,7 @@ app.use(
     },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
-    maxAge: 600,
+    maxAge: 86400,
   })
 );
 app.disable("x-powered-by");
@@ -654,6 +654,7 @@ app.get("/api/about", async (_req, res) => {
       pool.query("SELECT media_id, media_url, media_type, alt_text FROM about_page_media ORDER BY sort_order, media_id"),
     ]);
     const content = contentRows[0] || {};
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     return res.json({
       title: content.title || "About Desi Dawat",
       description: content.description || "",
@@ -712,6 +713,7 @@ FROM opening_hours
 ORDER BY day_order`
     );
 
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     res.json(rows);
   } catch (error) {
     console.error("GET /api/opening-hours:", error);
@@ -899,6 +901,7 @@ app.get("/api/menu", async (_req, res) => {
        ORDER BY main_category, item_name`
     );
 
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     res.json(rows);
   } catch (error) {
     console.error("GET /api/menu failed:", error.code || "UNKNOWN");
@@ -918,6 +921,7 @@ app.get("/api/allergens", async (_req, res) => {
        FROM menu_allergens
        ORDER BY display_order, code`
     );
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
     res.json(rows);
   } catch (error) {
     console.error("GET /api/allergens failed:", error.code || "UNKNOWN");
@@ -2935,6 +2939,20 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
       try { return res.json(await orderDashboard(pool, req.query)); }
       catch (error) { if (error.message === "Invalid date filter.") return res.status(400).json({error:error.message}); throw error; }
     }
+    const hasLimit = !req.query.orderId && req.query.limit !== undefined && String(req.query.limit).trim() !== "";
+    const parsedLimit = hasLimit ? Math.max(1, Math.min(200, Number.parseInt(req.query.limit, 10) || 50)) : null;
+    const parsedOffset = hasLimit ? Math.max(0, Number.parseInt(req.query.offset, 10) || 0) : 0;
+    const orderQueryParams = [];
+    let orderWhereClause = "";
+    if (req.query.orderId) {
+      orderWhereClause = "WHERE o.order_id = ?";
+      orderQueryParams.push(Number(req.query.orderId));
+    }
+    let orderLimitClause = "";
+    if (hasLimit) {
+      orderLimitClause = "LIMIT ? OFFSET ?";
+      orderQueryParams.push(parsedLimit, parsedOffset);
+    }
     const [orders] = await pool.query(`
       SELECT
         o.order_id,
@@ -2962,13 +2980,15 @@ app.get("/api/admin/orders", requireAdmin, async (req, res) => {
         o.created_at, UNIX_TIMESTAMP(o.created_at) AS created_at_epoch
       FROM customer_orders AS o
       LEFT JOIN customers AS c ON c.customer_id = o.customer_id
+      ${orderWhereClause}
       ORDER BY o.created_at DESC, o.order_id DESC
-    `);
-orders.forEach((order) => {
-  order.receipt_number = order.order_id;
-});
+      ${orderLimitClause}
+    `, orderQueryParams);
+    orders.forEach((order) => {
+      order.receipt_number = order.order_id;
+    });
 
-    const selected = req.query.orderId ? orders.filter(order => String(order.order_id) === String(req.query.orderId)) : orders;
+    const selected = orders;
     if (selected.length) {
       const [items] = await pool.query(`SELECT order_items.order_item_id, order_items.order_id, order_items.item_id, menu_items.display_code, order_items.item_name,
         order_items.quantity, order_items.unit_price, order_items.line_total
@@ -3002,7 +3022,7 @@ app.put("/api/admin/orders/:id/remark", requireAdmin, async (req, res) => {
 });
 
 /* Admin: list saved customer profiles with lifetime order statistics. */
-app.get("/api/admin/customers", requireAdmin, async (_req, res) => {
+app.get("/api/admin/customers", requireAdmin, async (req, res) => {
   try {
     const [customers] = await pool.query(`
       SELECT
@@ -3056,6 +3076,12 @@ app.get("/api/admin/customers", requireAdmin, async (_req, res) => {
     });
     const customerNumbers = new Map(chronologicalCustomers.map((customer, index) => [Number(customer.customer_id), index + 1]));
     customers.forEach((customer) => { customer.customer_number = customerNumbers.get(Number(customer.customer_id)); });
+    const hasLimit = req.query.limit !== undefined && String(req.query.limit).trim() !== "";
+    if (hasLimit) {
+      const parsedLimit = Math.max(1, Math.min(200, Number.parseInt(req.query.limit, 10) || 50));
+      const parsedOffset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
+      return res.json(customers.slice(parsedOffset, parsedOffset + parsedLimit));
+    }
     return res.json(customers);
   } catch (error) {
     console.error("GET /api/admin/customers failed:", error.code || "UNKNOWN");
@@ -3961,8 +3987,6 @@ app.delete("/api/admin/about/media/:id", requireAdmin, async (req, res) => {
     return res.status(500).json({ error: "Could not remove About Us media." });
   }
 });
-
-app.use("/uploads", express.static(uploadDir, { maxAge: "365d", immutable: true, etag: true, lastModified: true }));
 
 // Inventory size validation: the Size column accepts gm/ml measurements only; package counts belong in Unit.
 function isValidInventorySize(value) {

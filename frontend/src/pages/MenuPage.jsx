@@ -874,6 +874,8 @@ function handleFood3dPointerUp(event) {
   }
   // Decrease quantity.
   function decreaseQuantity(itemId) {
+    clearTimeout(addedTimers.current[itemId]);
+    setAddedFlash((p) => { if (!p[itemId]) return p; const n = { ...p }; delete n[itemId]; return n; });
     setCart((previousCart) =>
       previousCart
         .map((item) =>
@@ -1297,16 +1299,18 @@ async function confirmOrder() {
         </ModalDialog>
       </div>}
       {!checkoutOpen && <>
-      {/* Floating cart at the top-right. */}
-      <button
-        type="button"
-        className="floating-cart"
-        onClick={scrollToCart}
-        aria-label={`${ui(t("Ostoskori", "Cart"))} (${ui(cartCount)}) ${ui(euro.format(cartTotal))}`}
-      >
-        <span className="floating-cart-label"><strong>{ui(t("Ostoskori", "Cart"))} ({ui(cartCount)})</strong></span>
-        <span>{ui(euro.format(cartTotal))}</span>
-      </button>
+      {/* Floating cart at the top-right: hidden while the cart is empty. */}
+      {cartCount > 0 && (
+        <button
+          type="button"
+          className="floating-cart"
+          onClick={scrollToCart}
+          aria-label={`${ui(t("Ostoskori", "Cart"))} (${ui(cartCount)}) ${ui(euro.format(cartTotal))}`}
+        >
+          <span className="floating-cart-label"><strong>{ui(t("Ostoskori", "Cart"))} ({ui(cartCount)})</strong></span>
+          <span>{ui(euro.format(cartTotal))}</span>
+        </button>
+      )}
       {activeTodaysSpecial ? (
           <div
             className="dd-special-overlay"
@@ -1663,17 +1667,60 @@ async function confirmOrder() {
           </ModalDialog>
         </div>
       )}
-      {detailsItem && (
-        <div className="dish-details-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailsItem(null); }}>
-          <ModalDialog onClose={() => setDetailsItem(null)} className="dish-details-dialog"   aria-labelledby="dish-details-title">
-            <button type="button" className="dish-details-close" aria-label={ui("Close details")} onClick={() => setDetailsItem(null)}>{ui("×")}</button>{(() => { const src = resolveImageUrl(detailsItem.image_url) || getDishImage(detailsItem.item_name); return src ? <div className="dish-details-photo"><MenuScreenImage src={src} alt={detailsItem.item_name} width="900" height="507" className="dish-details-photo-img" /></div> : null; })()}
-            <span className="dish-details-kicker">{ui(detailsItem.subcategory || detailsItem.main_category)}</span>
-            <h2 id="dish-details-title">{localizedLines(detailsItem.item_name).map((line, index) => <span key={index}>{ui(line)}</span>)}</h2>
-            <div className="dish-details-copy">{localizedLines(detailsItem.short_information || "A delicious Indian vegetarian favourite.").map((line, index) => <p key={index}>{ui(line)}</p>)}</div>
-            <div className="dish-details-footer"><strong>{ui(euro.format(Number(detailsItem.price_eur)))}</strong></div>
-          </ModalDialog>
-        </div>
-      )}
+      {detailsItem && (() => {
+        const detailsCartItem = cart.find((cartItem) => cartItem.item_id === detailsItem.item_id);
+        const detailsUnavailable = detailsItem.is_available !== undefined && !Boolean(Number(detailsItem.is_available));
+        const src = resolveImageUrl(detailsItem.image_url) || getDishImage(detailsItem.item_name);
+        return (
+          <div className="dish-details-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetailsItem(null); }}>
+            <ModalDialog onClose={() => setDetailsItem(null)} className="dish-details-dialog" aria-labelledby="dish-details-title">
+              <button type="button" className="dish-details-close" aria-label={ui(t("Sulje tiedot", "Close details"))} onClick={() => setDetailsItem(null)}>{ui("×")}</button>
+              {src ? <div className="dish-details-photo"><MenuScreenImage src={src} alt={detailsItem.item_name} width="900" height="507" className="dish-details-photo-img" /></div> : null}
+              <span className="dish-details-kicker">{ui(detailsItem.subcategory || detailsItem.main_category)}</span>
+              <h2 id="dish-details-title">{localizedLines(detailsItem.item_name).map((line, index) => <span key={index}>{ui(line)}</span>)}</h2>
+              <div className="dish-details-copy">{localizedLines(detailsItem.short_information || "A delicious Indian vegetarian favourite.").map((line, index) => <p key={index}>{ui(line)}</p>)}</div>
+              <div className="dish-details-footer">
+                <strong>{ui(euro.format(Number(detailsItem.price_eur)))}</strong>
+                <div className="dish-details-actions">
+                  {detailsUnavailable ? (
+                    <button type="button" className="add-to-cart-btn" disabled>
+                      <span>{ui(t("Ei saatavilla", "Unavailable"))}</span>
+                    </button>
+                  ) : detailsCartItem ? (
+                    <div className="dish-details-qty" role="group" aria-label={ui(t("Määrä ostoskorissa", "Quantity in cart"))}>
+                      <button
+                        type="button"
+                        className="dish-details-qty-btn"
+                        aria-label={ui(t("Vähennä määrää", "Decrease quantity"))}
+                        onClick={() => decreaseQuantity(detailsItem.item_id)}
+                      >−</button>
+                      <span className="dish-details-qty-value" aria-live="polite">{ui(detailsCartItem.quantity)}</span>
+                      <button
+                        type="button"
+                        className="dish-details-qty-btn"
+                        aria-label={ui(t("Lisää määrää", "Increase quantity"))}
+                        onClick={() => addToCart(detailsItem)}
+                      >+</button>
+                      {addedFlash[detailsItem.item_id] && (
+                        <span className="dish-details-added-pill" aria-live="polite">{ui(t("Lisätty ✓", "Added ✓"))}</span>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={"add-to-cart-btn" + (addedFlash[detailsItem.item_id] ? " is-added" : "")}
+                      aria-live="polite"
+                      onClick={() => addToCart(detailsItem)}
+                    >
+                      <span>{addedFlash[detailsItem.item_id] ? ui(t("Lisätty ✓", "Added ✓")) : ui(t("Lisää koriin", "Add to cart"))}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </ModalDialog>
+          </div>
+        );
+      })()}
       {/* Keep cart content in the DOM, but hide it on review/payment steps to avoid repeating order details. */}
       <section className="cart-section" id="cart" hidden={checkoutOpen}>
         {reorderNotice&&<p className="notice" role="status">{language==="fi"?reorderNotice.fi:reorderNotice.en}</p>}

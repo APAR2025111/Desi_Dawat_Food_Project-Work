@@ -70,7 +70,10 @@ export default function AdminPage() {
 });
 
 
-  const [orders, setOrders] = useState([]);
+  const ADMIN_ORDERS_PAGE_SIZE = 50;
+const [orders, setOrders] = useState([]);
+const [ordersHasMore, setOrdersHasMore] = useState(false);
+const [ordersLoadingMore, setOrdersLoadingMore] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
   
@@ -630,8 +633,6 @@ name.prepend(dishName);
                 price.className = "price";
                 price.textContent =
                   "€" + Number(dish.price_eur).toFixed(2);
-console.log("Dish name element:", name.textContent);
-console.log("Dish name HTML:", name.innerHTML);
                 row.append(name, price);
                 root.appendChild(row);
               });
@@ -660,14 +661,37 @@ const loadOrders = useCallback(async (activeToken = token) => {
   setOrdersLoading(true);
 
   try {
-    const data = await getAdminOrders(activeToken);
-    setOrders(data);
+    const data = await getAdminOrders(activeToken, { limit: ADMIN_ORDERS_PAGE_SIZE, offset: 0 });
+    const list = Array.isArray(data) ? data : [];
+    setOrders(list);
+    setOrdersHasMore(list.length === ADMIN_ORDERS_PAGE_SIZE);
   } catch (err) {
     setError(err.message);
   } finally {
     setOrdersLoading(false);
   }
 }, []);
+
+const loadMoreOrders = useCallback(async () => {
+  if (!token || ordersLoadingMore || !ordersHasMore) return;
+  setOrdersLoadingMore(true);
+  try {
+    const data = await getAdminOrders(token, { limit: ADMIN_ORDERS_PAGE_SIZE, offset: orders.length });
+    const list = Array.isArray(data) ? data : [];
+    let addedCount = 0;
+    setOrders((previous) => {
+      const seen = new Set(previous.map((o) => o.order_id));
+      const fresh = list.filter((o) => !seen.has(o.order_id));
+      addedCount = fresh.length;
+      return [...previous, ...fresh];
+    });
+    setOrdersHasMore(list.length === ADMIN_ORDERS_PAGE_SIZE && addedCount > 0);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setOrdersLoadingMore(false);
+  }
+}, [token, ordersLoadingMore, ordersHasMore, orders.length]);
 
 const loadInventory = useCallback(async (activeToken = token) => {
   if (!activeToken) return;
@@ -1733,6 +1757,13 @@ disabled={flyerGenerating}
         ))}
       </tbody>
     </table>
+    {ordersHasMore && (
+      <div className="admin-load-more-row">
+        <button type="button" className="button button-outline" onClick={loadMoreOrders} disabled={ordersLoadingMore}>
+          {ui(ordersLoadingMore ? "Loading…" : "Load more / Näytä lisää")}
+        </button>
+      </div>
+    )}
   </div>
 ))}
 

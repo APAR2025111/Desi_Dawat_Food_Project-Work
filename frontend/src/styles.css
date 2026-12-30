@@ -8013,3 +8013,17 @@ body:has(.floating-cart) .site-footer { padding-bottom: calc(108px + env(safe-ar
   body:has(.floating-cart) .site-footer { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   body:has(.floating-cart) .menu-section { padding-bottom: 72px; }
 }
+
+/* Dish details modal: close button breathing room and add-to-cart / quantity controls */
+.dish-details-close { z-index: 2; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(49, 30, 19, 0.14); }
+.dish-details-dialog .dish-details-photo { margin-top: 28px; }
+.dish-details-footer { justify-content: space-between; flex-wrap: wrap; }
+.dish-details-actions { display: inline-flex; align-items: center; gap: 10px; }
+.dish-details-actions .add-to-cart-btn { min-height: 44px; padding: 10px 20px; }
+.dish-details-qty { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid #d8bd83; border-radius: 999px; background: #fffaf1; }
+.dish-details-qty-btn { width: 36px; height: 36px; border: 1px solid #b9975d; border-radius: 50%; background: #6d2028; color: #fff8ea; font-size: 1.2rem; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.16s ease, transform 0.12s ease; }
+.dish-details-qty-btn:hover { background: #52161d; }
+.dish-details-qty-btn:active { transform: scale(0.96); }
+.dish-details-qty-value { min-width: 28px; text-align: center; font-weight: 700; font-size: 1.05rem; color: #38211e; }
+.dish-details-added-pill { padding: 4px 10px; border-radius: 999px; background: linear-gradient(135deg, #d9b45f, #b9913d); color: #2d1612; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
+.admin-load-more-row { display: flex; justify-content: center; margin-top: 14px; }

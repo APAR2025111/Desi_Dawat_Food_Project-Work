@@ -208,7 +208,11 @@ export async function setReviewVisibility(pool, id, isVisible) {
 
 export function registerGoogleReviewsRoutes(app, { requireAdmin, pool }) {
   app.get("/api/reviews", async (_req, res) => {
-    try { return res.json(await getPublicReviews(pool)); }
+    try {
+      const data = await getPublicReviews(pool);
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      return res.json(data);
+    }
     catch (e) { console.error("GET /api/reviews failed:", e.code || e.message); return res.status(500).json({ error: "Could not load customer reviews." }); }
   });
   app.get("/api/admin/reviews", requireAdmin, async (_req, res) => {

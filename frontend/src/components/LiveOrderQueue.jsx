@@ -8,7 +8,7 @@ const DISH_TIME_OPTIONS = [5, 10, 15, 20, 30];
 const CHIP_COLORS = ["#7b1e32", "#c2621a", "#2f6b4f", "#3b4f8a", "#7a4a8c", "#8a6d1f", "#1f6f7a", "#8a3b5c", "#4f6b1f", "#5c4a3b"];
 
 function formatClock(ms) {
-  return new Date(ms).toLocaleTimeString("en-US", { timeZone: "Europe/Helsinki", hour: "numeric", minute: "2-digit" });
+  return new Date(ms).toLocaleTimeString("en-GB", { timeZone: "Europe/Helsinki", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 function formatDayShort(ms) {
   return new Date(ms).toLocaleDateString("en-US", { timeZone: "Europe/Helsinki", month: "short", day: "numeric" });
@@ -101,7 +101,7 @@ export default function LiveOrderQueue({ orders = [], connection = "online", las
           <h3 id="loq-heading">Live Order Queue</h3>
           <span className="loq-pill">{queue.orders.length} active order{queue.orders.length === 1 ? "" : "s"} · {queue.totalItems} item{queue.totalItems === 1 ? "" : "s"}</span>
         </div>
-        <span className="loq-sync-note">Auto-updates live every 10s during operating hours{lastChecked ? ` · Last checked ${lastChecked.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}</span>
+        <span className="loq-sync-note">Auto-updates live every 10s during operating hours{lastChecked ? ` · Last checked ${new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Helsinki", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(lastChecked)}` : ""}</span>
       </div>
 
       <div className="loq-controls">
@@ -220,7 +220,7 @@ export default function LiveOrderQueue({ orders = [], connection = "online", las
             </div>
 
             <div className="loq-column">
-              <div className="loq-column-heading"><h4>Can be clubbed together</h4><span>{queue.clubbed.length} common component{queue.clubbed.length === 1 ? "" : "s"}</span></div>
+              <div className="loq-column-heading"><h4>Can be grouped together</h4><span>{queue.clubbed.length} common component{queue.clubbed.length === 1 ? "" : "s"}</span></div>
               {!queue.clubbed.length && <p className="loq-muted loq-none">No dishes are shared between active orders right now.</p>}
               {queue.clubbed.map((group) => (
                 <div className={`loq-club-card${group.ready ? " is-ready" : ""}`} key={group.key}>

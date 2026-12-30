@@ -61,7 +61,16 @@ async function request(path, options = {}) {
   return data;
 }
 
-export const getMenu = () => request("/menu");
+const _deduped = new Map();
+function cachedReq(k, fn, ttl = 5000) {
+  const now = Date.now(), hit = _deduped.get(k);
+  if (hit && (hit.p || now - hit.t < ttl)) return hit.r;
+  const e = { t: now, p: true, r: null };
+  e.r = fn().then((v) => { e.p = false; e.t = Date.now(); return v; }, (err) => { _deduped.delete(k); throw err; });
+  _deduped.set(k, e); return e.r;
+}
+
+export const getMenu = () => cachedReq("menu", () => request("/menu"), 60000);
 export const getAllergens = () => request("/allergens");
 const orderAttempts = createOrderAttempts(() => sessionStorage, () => crypto.randomUUID());
 
@@ -178,6 +187,7 @@ export const getAdminMenu = (token) =>
   request("/admin/menu", { cache: "no-store", headers: { Authorization: `Bearer ${token}` } });
 
 export const saveMenuItem = (token, item) => {
+  _deduped.delete("menu");
   const editing = Boolean(item.item_id);
   return request(editing ? `/admin/menu/${item.item_id}` : "/admin/menu", {
     method: editing ? "PUT" : "POST",
@@ -186,11 +196,13 @@ export const saveMenuItem = (token, item) => {
   });
 };
 
-export const deleteMenuItem = (token, id) =>
-  request(`/admin/menu/${id}`, {
+export const deleteMenuItem = (token, id) => {
+  _deduped.delete("menu");
+  return request(`/admin/menu/${id}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
+};
 
 export const getAdminOrders = (token, filters = {}) =>
   request(`/admin/orders?${new URLSearchParams(filters)}`, {
@@ -198,10 +210,13 @@ export const getAdminOrders = (token, filters = {}) =>
     headers: { Authorization: `Bearer ${token}` },
   });
 
-export const getAdminCustomers = (token) =>
-  request("/admin/customers", {
+export const getAdminCustomers = (token, filters = {}) => {
+  const qs = new URLSearchParams(filters).toString();
+  return request(qs ? `/admin/customers?${qs}` : "/admin/customers", {
+    cache: "no-store",
     headers: { Authorization: `Bearer ${token}` },
   });
+};
 
 export const addAdminCustomer = (token, customer) =>
   request("/admin/customers", {
@@ -276,19 +291,11 @@ export const updateAdminOrderReceipt = (token, orderId, receipt) =>
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(receipt),
   });
-const _deduped = new Map();
-function cachedReq(k, fn, ttl = 5000) {
-  const now = Date.now(), hit = _deduped.get(k);
-  if (hit && (hit.p || now - hit.t < ttl)) return hit.r;
-  const e = { t: now, p: true, r: null };
-  e.r = fn().then((v) => { e.p = false; e.t = Date.now(); return v; }, (err) => { _deduped.delete(k); throw err; });
-  _deduped.set(k, e); return e.r;
-}
-export const getOpeningHours = () => cachedReq("opening-hours", () => request("/opening-hours", { cache: "no-store" }));
+export const getOpeningHours = () => cachedReq("opening-hours", () => request("/opening-hours"), 60000);
 export const getHolidaySettings = () => cachedReq("holiday-settings", () => request("/holiday-settings", { cache: "no-store" }));
 
 export const getAboutPage = () => request("/about");
-export const getReviews = () => request("/reviews", { cache: "no-store" });
+export const getReviews = () => cachedReq("reviews", () => request("/reviews"), 60000);
 
 export const saveAboutPage = (token, content) =>
   request("/admin/about", {

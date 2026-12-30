@@ -14,7 +14,10 @@ export default function CustomerManagement({ token, mode = "active", compact = f
   const [sortDirection, setSortDirection] = useState("asc");
   const [activeCustomerCategory, setActiveCustomerCategory] = useState("");
   const [customerEditorOpen, setCustomerEditorOpen] = useState(false);
+  const CUSTOMER_PAGE_SIZE = 50;
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMoreCustomers, setHasMoreCustomers] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -23,12 +26,36 @@ export default function CustomerManagement({ token, mode = "active", compact = f
     setLoading(true);
     setError("");
     try {
-      const rows = await getAdminCustomers(token);
-      setCustomers(Array.isArray(rows) ? rows : []);
+      const rows = await getAdminCustomers(token, { limit: CUSTOMER_PAGE_SIZE, offset: 0 });
+      const list = Array.isArray(rows) ? rows : [];
+      setCustomers(list);
+      setHasMoreCustomers(list.length === CUSTOMER_PAGE_SIZE);
     } catch (loadError) {
       setError(loadError.message || "Could not load customers.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadMoreCustomers() {
+    if (loadingMore || !hasMoreCustomers) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const rows = await getAdminCustomers(token, { limit: CUSTOMER_PAGE_SIZE, offset: customers.length });
+      const list = Array.isArray(rows) ? rows : [];
+      let addedCount = 0;
+      setCustomers((previous) => {
+        const seen = new Set(previous.map((c) => c.customer_id));
+        const fresh = list.filter((c) => !seen.has(c.customer_id));
+        addedCount = fresh.length;
+        return [...previous, ...fresh];
+      });
+      setHasMoreCustomers(list.length === CUSTOMER_PAGE_SIZE && addedCount > 0);
+    } catch (loadError) {
+      setError(loadError.message || "Could not load more customers.");
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -236,6 +263,13 @@ export default function CustomerManagement({ token, mode = "active", compact = f
             </tbody>
           </table>
         </div>
+        {hasMoreCustomers && (
+          <div className="admin-load-more-row">
+            <button type="button" className="button button-outline" onClick={loadMoreCustomers} disabled={loadingMore}>
+              {ui(loadingMore ? t("Ladataan…", "Loading…") : t("Näytä lisää", "Load more"))}
+            </button>
+          </div>
+        )}
         </>
       )))}
     </section>

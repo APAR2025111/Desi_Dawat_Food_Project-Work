@@ -418,30 +418,6 @@ export function createDocumentRouter({ pool, requireAdmin, storageDir }) {
     }
   });
 
-  router.get("/:id/content", requireAdmin, async (req, res) => {
-    const documentId = Number(req.params.id);
-    if (!Number.isSafeInteger(documentId) || documentId < 1) return res.status(400).json({ error: "Invalid document ID." });
-    try {
-      const [rows] = await pool.execute(
-        "SELECT title, document_type, source, content_text FROM business_documents WHERE document_id = ? LIMIT 1",
-        [documentId]
-      );
-      if (!rows.length) return res.status(404).json({ error: "Document not found." });
-      const savedDocument = rows[0];
-      if (savedDocument.source !== "ai_draft" || !savedDocument.content_text) {
-        return res.status(400).json({ error: "Only saved AI drafts can be printed with the Desi Dawat letterhead." });
-      }
-      return res.json({
-        title: savedDocument.title,
-        document_type: savedDocument.document_type,
-        content_text: savedDocument.content_text,
-      });
-    } catch (error) {
-      console.error("GET /api/admin/documents/:id/content failed:", error.code || "UNKNOWN");
-      return res.status(500).json({ error: "Could not prepare this report." });
-    }
-  });
-
   router.delete("/:id", requireAdmin, async (req, res) => {
     const documentId = Number(req.params.id);
     if (!Number.isSafeInteger(documentId) || documentId < 1) return res.status(400).json({ error: "Invalid document ID." });

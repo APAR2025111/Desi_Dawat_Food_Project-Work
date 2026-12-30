@@ -463,6 +463,7 @@ export const uiMessages = {
   "Store business records and draft documents with local AI": "Tallenna yritysasiakirjoja ja laadi luonnoksia paikallisella tekoälyllä",
   "Sign out": "Kirjaudu ulos",
   "Open full admin console": "Avaa koko ylläpitonäkymä",
+  "Grouped dishes & ETA": "Yhdistetyt annokset ja ETA",
   "Return to customer menu": "Palaa asiakkaiden ruokalistaan",
   "PRIVATE AREA": "YLLÄPITO",
   "Admin sign in": "Ylläpitäjän kirjautuminen",

@@ -86,9 +86,6 @@ export default function AdminDashboard() {
         
  
 
-        {/* Admin console entry: keep the existing management tools available after sign-in. */}
-        <Link to="/admin/console" className="button button-primary">{ui("Open full admin console")}</Link>
-
         <div className="admin-dashboard-grid">
           {sections.map((section) => (
             <Link
@@ -107,6 +104,9 @@ export default function AdminDashboard() {
         </div>
 
         <Link to="/" className="admin-dashboard-back">{ui("Return to customer menu")}</Link>
+
+        {/* Admin console entry: the older full admin screen stays available as a small link at the bottom. */}
+        <p className="admin-dashboard-legacy-link"><Link to="/admin/console">{ui("Open full admin console")}</Link></p>
       </section>
     </div>
   );
