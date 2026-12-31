@@ -8,6 +8,8 @@ const pages = {
   "/order-now": ["Join Rewards", "Liity etuohjelmaan"],
   "/order-now/login": ["Customer Sign In", "Asiakkaan kirjautuminen"],
   "/order-now/sign-up": ["Create Account", "Luo asiakastili"],
+  "/order-now/forgot-password": ["Forgot Password", "Unohtunut salasana"],
+  "/order-now/reset-password": ["Reset Password", "Vaihda salasana"],
   "/order-now/profile": ["My Profile", "Oma profiili"],
   "/order-now/my-orders": ["My Orders", "Omat tilaukset"],
   "/order-now/offers": ["My Offers", "Omat tarjoukset"],

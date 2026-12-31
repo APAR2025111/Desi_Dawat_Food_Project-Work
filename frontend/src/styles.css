@@ -8027,3 +8027,241 @@ body:has(.floating-cart) .site-footer { padding-bottom: calc(108px + env(safe-ar
 .dish-details-qty-value { min-width: 28px; text-align: center; font-weight: 700; font-size: 1.05rem; color: #38211e; }
 .dish-details-added-pill { padding: 4px 10px; border-radius: 999px; background: linear-gradient(135deg, #d9b45f, #b9913d); color: #2d1612; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 .admin-load-more-row { display: flex; justify-content: center; margin-top: 14px; }
+
+/* Phone tap targets: public pages only, screens up to 600 px */
+@media screen and (max-width: 600px) {
+  /* Header navigation and language menu */
+  html body:not(:has(.app-shell[data-admin-area])) .site-header nav > a,
+  html body:not(:has(.app-shell[data-admin-area])) .site-header nav button {
+    min-height: 44px !important;
+    min-width: 44px !important;
+    box-sizing: border-box !important;
+    align-items: center;
+    justify-content: center;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .site-header #site-language {
+    height: 44px !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+    box-sizing: border-box !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  /* Invisible enlarged tap areas; the visible controls keep their size */
+  html body:not(:has(.app-shell[data-admin-area])) .site-header .header-reviews-badge,
+  html body:not(:has(.app-shell[data-admin-area])) .dd-holiday-popup .dd-holiday-popup-ok,
+  html body:not(:has(.app-shell[data-admin-area])) .dish-allergen-code-link,
+  html body:not(:has(.app-shell[data-admin-area])) .dish-details-qty-btn {
+    position: relative;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .site-header .header-reviews-badge::after,
+  html body:not(:has(.app-shell[data-admin-area])) .dd-holiday-popup .dd-holiday-popup-ok::after,
+  html body:not(:has(.app-shell[data-admin-area])) .dish-allergen-code-link::after,
+  html body:not(:has(.app-shell[data-admin-area])) .dish-details-close::after,
+  html body:not(:has(.app-shell[data-admin-area])) .dish-details-qty-btn::after,
+  html body:not(:has(.app-shell[data-admin-area])) .allergen-dialog-close::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    transform: translate(-50%, -50%);
+    background: transparent;
+    display: block;
+  }
+
+  /* Allergen chips stay small, with separate 44 px slots so their tap areas do not overlap */
+  html body:not(:has(.app-shell[data-admin-area])) .dish-allergen-links,
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-allergen-badges {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 44px;
+    grid-template-columns: none;
+    align-items: center;
+    justify-items: center;
+    gap: 0;
+    max-width: 100%;
+  }
+
+  /* Footer links */
+  html body:not(:has(.app-shell[data-admin-area])) .site-footer .site-footer-column {
+    gap: 0;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .site-footer .site-footer-column a {
+    display: flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Standalone text links */
+  html body:not(:has(.app-shell[data-admin-area])) .promo-contact .promo-phone,
+  html body:not(:has(.app-shell[data-admin-area])) .promo-contact .promo-address a,
+  html body:not(:has(.app-shell[data-admin-area])) #main-content > .notice a,
+  html body:not(:has(.app-shell[data-admin-area])) .privacy-inline-link a,
+  html body:not(:has(.app-shell[data-admin-area])) .customer-access-recovery a,
+  html body:not(:has(.app-shell[data-admin-area])) .order-entry-back a,
+  html body:not(:has(.app-shell[data-admin-area])) .customer-access-footer a,
+  html body:not(:has(.app-shell[data-admin-area])) .privacy-business-contact a,
+  html body:not(:has(.app-shell[data-admin-area])) .privacy-back a,
+  html body:not(:has(.app-shell[data-admin-area])) .privacy-details a,
+  html body:not(:has(.app-shell[data-admin-area])) .privacy-ordering-page > details details a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+    box-sizing: border-box;
+    vertical-align: middle;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .promo-contact {
+    gap: 0;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .promo-contact .promo-phone {
+    display: flex;
+  }
+
+  /* Cart and checkout */
+  html body:not(:has(.app-shell[data-admin-area])) .floating-cart {
+    min-height: 44px !important;
+    min-width: 44px !important;
+    box-sizing: border-box !important;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .cart-item-actions button {
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .checkout-section label:has(> input[type=radio]),
+  html body:not(:has(.app-shell[data-admin-area])) .checkout-section label:has(> input[type=checkbox]),
+  html body:not(:has(.app-shell[data-admin-area])) .order-entry-page label:has(> input[type=radio]),
+  html body:not(:has(.app-shell[data-admin-area])) .order-entry-page label:has(> input[type=checkbox]),
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-fulfilment label {
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    align-items: center;
+  }
+
+  /* WhatsApp order form (sizes only) */
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-order-back {
+    min-height: 44px;
+    min-width: 44px;
+    box-sizing: border-box;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-quantity-control button,
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-quantity-control input {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-order-page .whatsapp-checkout-fields input:not([type=radio]):not([type=checkbox]),
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-order-page .whatsapp-checkout-fields select,
+  html body:not(:has(.app-shell[data-admin-area])) .whatsapp-order-page .whatsapp-checkout-fields textarea {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  /* Public popup buttons */
+  html body:not(:has(.app-shell[data-admin-area])) .dd-direct-delivery-ok,
+  html body:not(:has(.app-shell[data-admin-area])) .menu-search-close,
+  html body:not(:has(.app-shell[data-admin-area])) .dd-special-close,
+  html body:not(:has(.app-shell[data-admin-area])) .menu-search-field > button {
+    position: relative;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .reviews-modal-close::after,
+  html body:not(:has(.app-shell[data-admin-area])) .dd-direct-delivery-close::after,
+  html body:not(:has(.app-shell[data-admin-area])) .dd-direct-delivery-ok::after,
+  html body:not(:has(.app-shell[data-admin-area])) .menu-search-close::after,
+  html body:not(:has(.app-shell[data-admin-area])) .dd-special-close::after,
+  html body:not(:has(.app-shell[data-admin-area])) .delivery-time-picker-close::after,
+  html body:not(:has(.app-shell[data-admin-area])) .menu-search-field > button::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    min-width: 44px;
+    min-height: 44px;
+    box-sizing: border-box;
+    transform: translate(-50%, -50%);
+    background: transparent;
+    display: block;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .menu-search-field input {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .delivery-review-dialog a {
+    display: flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  html body:not(:has(.app-shell[data-admin-area])) .delivery-review-dialog summary {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    box-sizing: border-box;
+  }
+
+  /* Checkout calendar: seven 44 px day cells need a wider popup */
+  html body:not(:has(.app-shell[data-admin-area])) .ots-modal .hdp-pop {
+    left: -55px;
+    width: 330px;
+    padding: 8px 10px;
+    box-sizing: border-box;
+  }
+  html body:not(:has(.app-shell[data-admin-area])) .ots-modal .hdp-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0;
+    row-gap: 0;
+  }
+  html body:not(:has(.app-shell[data-admin-area])) .ots-modal .hdp-day {
+    min-height: 44px;
+    min-width: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  html body:not(:has(.app-shell[data-admin-area])) .ots-modal .hdp-head button {
+    position: relative;
+  }
+  html body:not(:has(.app-shell[data-admin-area])) .ots-modal .hdp-head button::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+    background: transparent;
+    display: block;
+  }
+}

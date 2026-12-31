@@ -105,9 +105,10 @@ export default function App() {
 
 function Storefront() {
   const { t } = useLanguage();
+  const { pathname } = useLocation();
   const [reviewsOpen, setReviewsOpen] = useState(false);
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-admin-area={pathname === "/admin" || pathname.startsWith("/admin/") ? "true" : undefined}>
       <PageMetadata />
       <Header onOpenReviews={() => setReviewsOpen(true)} />
       <HolidayNotice />
