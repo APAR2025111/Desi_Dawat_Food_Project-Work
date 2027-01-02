@@ -175,6 +175,7 @@ function Storefront() {
         </Suspense>
       </main>
 
+      {pathname !== "/order-form" && (
       <footer className="site-footer" role="contentinfo">
         <div className="site-footer-main">
           <section className="site-footer-brand" aria-label="Tietoa Desi Dawatista / About Desi Dawat">
@@ -216,6 +217,7 @@ function Storefront() {
           <span>{t("Kasvisintialainen keittiö · Oulu, Suomi", "Vegetarian Indian Kitchen · Oulu, Finland")}</span>
         </div>
       </footer>
+      )}
       <ReviewsModal open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
     </div>
   );
